@@ -10,6 +10,8 @@ Can your bot beat Kestrel? Enter a single JavaScript file in a tiny, determinist
 
 ## 公开赛
 
+打开赛场就能看交战特写。点战场暂停，拖动时间轴回看，按 **▶▶** 跳到下一处交战。切换 [林地](https://xbxfk-twh.github.io/ai-battle-rts/#small)、[双湖](https://xbxfk-twh.github.io/ai-battle-rts/#medium) 或 [河谷](https://xbxfk-twh.github.io/ai-battle-rts/#large)，战绩榜和对局记录会一起切换。点选手名看他的比赛，点挑战分只看他与红隼的交手。打开完整回放后，点左上角「返回赛场」回到对应地图。
+
 每张图单独计分。你可以主攻一张图，也可以挑战三榜第一。比赛固定种子 51、52、53，同一张地图换边再打。胜 1 分、平 0.5 分、负 0 分。
 
 | 地图 | 排位赛 | 红隼挑战赛 |

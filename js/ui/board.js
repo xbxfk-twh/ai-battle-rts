@@ -14,8 +14,8 @@ function start(data) {
     ['rush',['疾风','Rush']],['forge',['铁砧','Forge']],['flank',['游隼','Flank']],
     ['kestrel',['红隼','Kestrel']],['bastion',['堡垒','Bastion']],['starter',['新兵','Starter']]
   ]);
-  const pageSize=8;
-  let english=false, size=maps.find(m=>data.boards[m]?.length)||'small';
+  const pageSize=10;
+  let english=false, size=maps.includes(location.hash.slice(1))?location.hash.slice(1):maps[0];
   let type='', player='', seed='', page=0, matches=[];
   const t=(zh,en)=>english?en:zh;
   const name=id=>{
@@ -27,31 +27,119 @@ function start(data) {
     const symbol=id==='kestrel'?'hawk':id==='bastion'?'castle':'flag';
     return '<svg class="avatar" aria-hidden="true"><use href="#'+symbol+'"/></svg>';
   }
+  let clip=null,tick=0,running=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let previous=0,raf=0,loading=0,visible=true;
+  const stage=$('#screen'),seek=$('#scrub');
+  const bars=[...document.querySelectorAll('.fixture meter')];
+  const mapName=()=>t(['林地','双湖','河谷'][maps.indexOf(size)],['Woodlands','Twin Lakes','River Valley'][maps.indexOf(size)]);
   function ranking() {
     const rows=data.boards[size]||[];
     $('#standings').innerHTML=rows.map(r=>{
-      const p=players.get(r.id);
       const duel=r.duel?
-        `<button class="duel-score" data-id="${esc(r.id)}" title="${t('查看红隼挑战赛','Show Kestrel challenges')}" data-cleared="${!!r.cleared}">${r.cleared?'✓ ':''}${esc(r.duel.points)}</button>`:'—';
-      return `<tr><td><b${r.rank===1?' data-top':''}>${esc(r.rank)}</b></td><td>
-        <button class="bot" data-id="${esc(r.id)}" title="${t('查看该选手的比赛','Show matches')}">
-          ${icon(r.id)}<span>${name(r.id)}${p?.house?'<em>'+t('官方示例','House')+'</em>':''}
-          <small>${esc(p?.author??'')}</small></span></button></td>
+        `<button class="duel-score" data-id="${esc(r.id)}" title="${t('查看与红隼的交手','Show Kestrel duels')}" data-cleared="${!!r.cleared}">${r.cleared?'✓ ':''}${esc(r.duel.points)}</button>`:'—';
+      return `<tr><td><b${r.rank===1?' data-top':''}>${esc(r.rank)}</b></td>
+        <td><button class="bot" data-id="${esc(r.id)}" title="${t('查看比赛','Show matches')} · ${name(r.id)}">
+        ${icon(r.id)}<span>${name(r.id)}</span></button></td>
         <td>${esc(r.wins)}</td><td>${esc(r.draws)}</td><td>${esc(r.losses)}</td><td>${esc(r.points)}</td><td>${duel}</td></tr>`;
     }).join('');
-    $('#empty').hidden=rows.length>0;
     const duels=matches.filter(g=>g.challenge);
     const draws=duels.filter(g=>g.winner===-1).length;
     const wins=duels.filter(g=>g.winner!==-1 && [g.blue,g.red][g.winner]==='kestrel').length;
-    $('#challenge-summary').textContent=duels.length?
-      t(`红隼 ${wins} 胜 · ${draws} 平 · ${duels.length-wins-draws} 负`,
-        `Kestrel · ${wins} W · ${draws} D · ${duels.length-wins-draws} L`):
-      t('这张地图暂未收到挑战','No challenges on this map yet');
+    const losses=duels.length-wins-draws;
+    $('#challenge-summary').textContent=t(`${wins} 胜　${draws} 平　${losses} 负`,`${wins} W　${draws} D　${losses} L`);
     $('#challenge').disabled=!duels.length;
-    $('#challenge-count').textContent=duels.length;
-    $('#map-caption').textContent=t(['林地','双湖','河谷'][maps.indexOf(size)],['Woodlands','Twin Lakes','River Valley'][maps.indexOf(size)]);
+    $('#map-caption').textContent=mapName();
+    $('#ladder').scrollTop=0;
   }
 
+  function paint() {
+    const hp=clip.draw(tick);
+    bars.forEach((bar,side)=>{
+      if (bar.value===hp[side]) return;
+      bar.value=hp[side];
+      bar.title=bar.value+' / '+bar.max;
+    });
+    seek.value=Math.floor(tick);
+    seek.style.setProperty('--progress',100*tick/clip.end+'%');
+    $('#now').textContent=clock(tick);
+    seek.setAttribute('aria-valuetext',clock(tick));
+    $('#finished').hidden=tick<clip.end;
+  }
+  function nextFrame(time) {
+    if (previous && time-previous<1000/30) { raf=requestAnimationFrame(nextFrame); return; }
+    if (previous) tick=Math.min(clip.end,tick+Math.min(time-previous,200)*Pine.HZ/1000);
+    previous=time;
+    paint();
+    if (tick===clip.end) { running=false; updatePlayback(); }
+    else raf=requestAnimationFrame(nextFrame);
+  }
+  function updatePlayback() {
+    cancelAnimationFrame(raf);
+    const label=running?t('暂停','Pause'):t('播放','Play');
+    const button=$('#toggle');
+    button.title=label;
+    button.setAttribute('aria-label',label);
+    button.classList.toggle('paused',!running);
+    previous=0;
+    if (clip && running && visible && !document.hidden) raf=requestAnimationFrame(nextFrame);
+  }
+  function showGame() {
+    const {href,log}=data.clips[size];
+    const game=matches.find(g=>g.href===href);
+    $('#blue').innerHTML=name(game.blue);
+    $('#red').innerHTML=name(game.red);
+    $('#event').textContent=(game.challenge?t('挑战赛','Duel'):t('排位赛','Ranked'))+'  #'+game.seed;
+    $('#full').href=href;
+    $('#duration').textContent=clock(game.tick);
+    $('#finished').innerHTML=game.winner===-1?t('平局','Draw'):name(log.players[game.winner])+t(' 获胜',' wins');
+  }
+  function loadGame() {
+    clip?.destroy();
+    clip=null;
+    updatePlayback();
+    clearTimeout(loading);
+    $('#now').textContent='--:--';
+    seek.style.setProperty('--progress','0%');
+    seek.value=0;
+    seek.disabled=$('#toggle').disabled=$('#highlight').disabled=true;
+    $('#finished').hidden=true;
+    $('#loading').hidden=false;
+    // Let the new map and its heading paint before simulating a full game.
+    loading=setTimeout(()=>{
+      try {
+        clip=preview(stage,data.clips[size].log);
+        tick=clip.start;
+        seek.max=clip.end;
+        seek.disabled=$('#toggle').disabled=false;
+        $('#highlight').disabled=clip.highlights.length<2;
+        paint();
+        $('#loading').hidden=true;
+        updatePlayback();
+      } catch(err) {
+        $('#loading').textContent=t('请打开完整回放','Open the full replay');
+        console.error(err);
+      }
+    },40);
+  }
+  $('#toggle').onclick=stage.onclick=()=>{
+    if (!clip) return;
+    if (tick===clip.end) tick=0;
+    running=!running;
+    updatePlayback();
+  };
+  seek.oninput=()=>{
+    tick=Number(seek.value);
+    previous=0;
+    paint();
+  };
+  $('#highlight').onclick=()=>{
+    const points=clip.highlights;
+    tick=Math.max(0,(points.find(h=>h.tick>tick+24)||points[0]).tick-20);
+    paint();
+    updatePlayback();
+  };
+  document.addEventListener('visibilitychange',updatePlayback);
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;updatePlayback()}).observe(stage);
   function historyRows() {
     const filtered=matches.filter(g=>(!type||Boolean(g.challenge)===(type==='challenge')) &&
       (!player || player===g.blue || player===g.red) && (!seed || String(g.seed)===seed));
@@ -64,8 +152,8 @@ function start(data) {
       const reason=g.winner===-1?t('平局','Draw'):g.reason==='base'?t('主城被摧毁','Base destroyed'):t('战力决胜','Points');
       return `<a class="match" href="${esc(g.href)}">
         <span class="${g.challenge?'duel':''}">${g.challenge?t('挑战赛','Duel'):t('排位赛','Ranked')}</span>
-        <small>#${esc(g.seed)}</small>${team(g.blue,0)}<i>${g.winner===-1?t('平','='):'VS'}</i>${team(g.red,1)}
-        <span class="reason">${reason}</span><time>${clock(g.tick)}</time><strong>▶ ${t('回放','Replay')}</strong></a>`;
+        <small>#${esc(g.seed)}</small>${team(g.blue,0)}<i class="vs">${g.winner===-1?t('平','='):'VS'}</i>${team(g.red,1)}
+        <span class="reason">${reason}</span><time>${clock(g.tick)}</time><strong><i class="play"></i> ${t('回放','Replay')}</strong></a>`;
     }).join('');
     $('#pager').hidden=count<=1;
     $('#page').textContent=(page+1)+' / '+count;
@@ -89,13 +177,23 @@ function start(data) {
       el.dataset.zh??=el.textContent;
       el.textContent=t(el.dataset.zh,el.dataset.en);
     }
-    $('#seeds').textContent=data.seeds.join(' / ');
+    updatePlayback();
     $('#player').innerHTML='<option value="">'+t('全部选手','All players')+'</option>'+
-      data.players.map(p=>'<option value="'+esc(p.id)+'">'+name(p.id)+'</option>').join('');
+      [...players.keys(),'rush','forge','flank'].map(id=>'<option value="'+esc(id)+'">'+name(id)+'</option>').join('');
     $('#seed').innerHTML='<option value="">'+t('全部种子','All seeds')+'</option>'+
       data.seeds.map(n=>'<option value="'+esc(n)+'">#'+esc(n)+'</option>').join('');
     for (const b of document.querySelectorAll('[data-map]')) b.setAttribute('aria-pressed',b.dataset.map===size);
-    matches=data.games.filter(g=>g.size===size);
+    // Interleave opponents so six mirrored games never bury the next pairing.
+    const groups=new Map();
+    for (const game of data.games.filter(g=>g.size===size)) {
+      const key=[game.blue,game.red].sort().join('/');
+      if(!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(game);
+    }
+    const pairs=[...groups.values()].sort((a,b)=>Number(b[0].challenge)-Number(a[0].challenge));
+    matches=Array.from({length:Math.max(0,...pairs.map(g=>g.length))},
+      (_,n)=>pairs.map(g=>g[n]).filter(Boolean)).flat();
+    showGame();
     ranking();
     showMatches();
   }
@@ -103,8 +201,9 @@ function start(data) {
   $('#language').onclick=()=>{ english=!english; render(); };
   $('#maps').onclick=e=>{
     const key=e.target.closest('[data-map]')?.dataset.map;
-    if (key && key!==size) { size=key; render(); }
+    if (key && key!==size) { size=key; location.replace('#'+size); render(); loadGame(); }
   };
+  $('#rules').onclick=()=>$('#scoring').showModal();
   $('#standings').onclick=e=>{
     const btn=e.target.closest('button');
     if (btn) {
@@ -126,12 +225,20 @@ function start(data) {
   }
   $('#prev').onclick=()=>turn(-1);
   $('#next').onclick=()=>turn(1);
+  for (const bar of bars) bar.max=Pine.HP;
+  drawValley($('#sky'));
+  let resizing;
+  addEventListener('resize',()=>{
+    cancelAnimationFrame(resizing);
+    resizing=requestAnimationFrame(()=>drawValley($('#sky')));
+  });
+  document.querySelectorAll('#maps canvas').forEach(drawAtlas);
   render();
+  loadGame();
 }
 
 // Tiles and crests use the same pixel grid as the spectator client.
 const art=`<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<symbol id="pines" viewBox="0 0 38 34"><path fill="#81b19a" d="M7 8 1 18h3L0 26h6v4h3v-4h6L9 17h3Zm24 0 6 10h-3l4 8h-6v4h-3v-4h-6l6-9h-3Z"/><path fill="#ffd17b" d="M19 0 11 13h4L8 23h4l-5 6h10v5h4v-5h10l-5-6h4l-7-10h4Z"/></symbol>
 <symbol id="hawk" viewBox="0 0 32 32">
 <path fill="#efb45d" d="M4 3h5V2h5V1h4v1h5v1h5v16h-2v4h-3v3h-3v2h-2v2h-4v-2h-2v-2H9v-3H6v-4H4Z"/>
 <path fill="#682a32" d="M6 5h7V4h6v1h7v13h-2v4h-3v2h-3v2h-4v-2h-3v-2H8v-4H6Z"/>
@@ -144,31 +251,22 @@ const art=`<svg width="0" height="0" style="position:absolute" aria-hidden="true
 <symbol id="flag" viewBox="0 0 32 32"><path fill="#efce8b" d="M7 3h3v25H7Z"/><path fill="#60baa1" d="M10 5h16v3h-3v4h3v5H10Z"/><path fill="#d7ffd2" d="M15 9h5v4h-5Z"/></symbol>
 <symbol id="swords" viewBox="0 0 24 24" fill="currentColor">
 <path id="blade" d="M1 1h4l12 12 2-2 2 2-3 3 5 5-2 2-5-5-3 3-2-2 2-2L1 5Z"/><use href="#blade" transform="translate(24) scale(-1 1)"/></symbol>
+<symbol id="cup" viewBox="0 0 20 20">
+<path fill="#cc842e" d="M1 3h18v5h-1v2h-3v2H5v-2H2V8H1Zm2 2v3h3V5Zm11 0v3h3V5ZM8 11h4v4h3v2H5v-2h3Z" fill-rule="evenodd"/>
+<path fill="#ffd46c" d="M5 1h10v9h-2v2h-2v4H9v-4H7v-2H5Z M5 15h10v2H5Z"/>
+<path fill="#fff6c1" d="M5 1h10v2H5ZM7 4h2v4H7Z"/><path fill="#88502d" d="M4 17h12v2H4z"/></symbol>
+<symbol id="book" viewBox="0 0 20 20" fill="currentColor">
+<path fill-rule="evenodd" d="M1 3h7v1h4V3h7v13h-7v1H8v-1H1Zm2 2v9h5v1h1V6H8V5Zm14 0h-5v1h-1v9h1v-1h5Z"/></symbol>
+<symbol id="flagpole" viewBox="0 0 20 20"><path fill="#edcc87" d="M3 1h2v18H3Z"/><path fill="currentColor" d="M5 3h8v1h5l-2 4 2 4h-5v-1H5Z"/><path fill="#fff7" d="M5 3h7v1H5Z"/></symbol>
 </svg>`;
 
-function horizon() {
-  const forest=(y,h,color)=>Array.from({length:80},(_,i)=>{
-    const x=i*6, base=y+Math.round(6*Math.sin(i*.3)), peak=base-h-i*7%16;
-    return `M${x} ${peak}l-3 7h2l-4 7h3l-5 8h6v4h2v-4h6l-5-8h3l-4-7h2Z`;
-  }).join('');
-  const stars=Array.from({length:40},(_,i)=>`M${i*137%480} ${4+i*43%52}h1v1h-1Z`).join('');
-  return `<svg class="vista" aria-hidden="true" viewBox="0 0 480 124" preserveAspectRatio="none" shape-rendering="crispEdges">
-    <path fill="#739484" d="${stars}"/>
-    <path fill="#2c5151" d="M0 73 38 41 73 71 105 63 144 88 178 73 214 45 233 62 255 37 346 85 402 66 464 28 480 41V124H0Z"/>
-    <path fill="#426560" d="m196 59 18-14 11 10-10-4-2 4-4-2zm37 3 22-25 16 10-13-4-4 6-4-1zm207-19 24-15 16 13-17-7-3 5-3-2Z"/>
-    <path fill="#173838" d="M0 52 66 93 116 75 180 100 261 66 323 81 406 85 480 52V124H0Z"/>
-    <path fill="#102d2b" d="${forest(101,8)}"/>
-    <path fill="#0b1e20" d="${forest(114,12)}"/>
-    <path fill="#0b1e20" d="M0 111h480v13H0Z"/></svg>`;
-}
-
-module.exports=function renderBoard({repo,season,seeds,players,games,boards}) {
+module.exports=function renderBoard({repo,season,seeds,players,games,boards},clips) {
   const url=String(repo).replace(/\/$/,'');
   if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(url)) throw Error('Expected a GitHub project URL');
   if (games.some(g=>! /^(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.html(?:#.*)?$/i.test(g.href)))
     throw Error('Expected a local replay link');
   const css=readFileSync(join(__dirname,'board.css'),'utf8');
-  const payload=JSON.stringify({players,games,boards,seeds}).replaceAll('<','\\u003c');
+  const payload=JSON.stringify({players,games,boards,seeds,clips}).replaceAll('<','\\u003c');
   const enter=url+'/blob/main/CONTRIBUTING.md';
   const no=String(Number(season)).padStart(2,'0');
   return `<!doctype html>
@@ -177,61 +275,72 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards}) {
 <meta name="description" content="Pinefront AI Open · 提交一个 .bot.js，向红隼发起挑战。查看分图排名和每局完整回放。">
 <style>${css}</style></head>
 <body>${art}
-<header><nav class="wrap">
-  <a class="brand" href="#top"><svg><use href="#pines"/></svg><b data-en="Pinefront">松谷前线</b><span>AI OPEN</span></a>
-  <a href="#league" data-en="Standings">排行榜</a>
-  <a href="#replays" data-en="Replays">比赛回放</a>
-  <a id="guide-link" href="${enter}" data-en="How to enter ↗">参赛指南 ↗</a>
-  <button id="language" data-en="中文">English</button>
-</nav></header>
-<main id="top"><div class="hero">${horizon()}<div class="wrap banner">
-<div class="pitch">
-  <div class="eyebrow"><svg><use href="#swords"/></svg><span data-en="SEASON ${no} · RTS BOT TOURNAMENT">第 ${no} 赛季　·　RTS AI 公开赛</span></div>
-  <h1><span data-en="Can your bot beat ">写个 AI，</span><strong data-en="Kestrel?">挑战红隼</strong></h1>
-  <p data-en="Submit one .bot.js file. Your bot mines gold, builds its base and commands an army on three maps.">用一个 .bot.js 文件指挥工人采矿、建造基地、调兵攻城，在三张地图上争夺排名。</p>
-  <div class="actions"><a class="primary" id="enter" href="${enter}" data-en="Enter the Open ↗">参加比赛 ↗</a>
-  <a href="${url}/archive/refs/heads/main.zip"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 1v12m-5-5 5 5 5-5M2 13v5h16v-5"/></svg><span data-en="Download ZIP">下载源码</span></a></div>
-</div>
-<a class="battle" href="#replays"><svg aria-hidden="true"><use href="#hawk"/></svg>
-<img width="672" height="378" src="assets/battle.gif" alt="Pinefront" onerror="this.hidden=true">
-<span data-en="▶　Browse replays">▶　查看回放</span></a>
-</div></div>
-
-<section id="league" class="wrap">
-  <div class="heading"><h2 data-en="Map standings">地图排行榜</h2>
-    <small><span data-en="Seeds">对战种子</span>　<b id="seeds"></b></small>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main id="top">
+<header>
+  <div class="brand"><h1 data-en="Pinefront">松谷前线</h1>
+    <div data-en="AI OPEN · SEASON ${no}">AI 公开赛 · 第 ${no} 赛季</div>
   </div>
-  <div id="maps" role="group" aria-label="地图 · Maps">
-    <button data-map="small"><svg><use href="#pines"/></svg><b data-en="Small">小图</b><small>48 × 24</small></button>
-    <button data-map="medium"><svg viewBox="0 0 38 34"><path fill="#59bea9" d="M2 10h13v3h7v-3h14v3h-6v3H9v-3H2Zm0 8h13v3h7v-3h14v3h-6v3H9v-3H2Zm0 8h13v3h7v-3h14v3h-6v3H9v-3H2Z"/><path fill="#ffce7b" d="M13 8V4h3V1h7v3h3v4Z"/></svg><b data-en="Medium">中图</b><small>80 × 40</small></button>
-    <button data-map="large"><svg viewBox="0 0 38 34"><path fill="#638c9f" d="M0 30 16 4 32 30Z"/><path fill="#88b2be" d="M10 30 25 8 38 30Z"/><path fill="#ecdfb9" d="M9 15 16 4 22 14 17 12 15 16 13 13Zm10 2 6-9 5 9-5-3Z"/></svg><b data-en="Large">大图</b><small>128 × 64</small></button>
-  </div>
-  <div class="deck">
-    <div class="panel ranking">
-      <table><thead><tr><th data-en="#">名次</th><th data-en="Bot / Author">选手 / 作者</th>
-      <th data-en="W">胜</th><th data-en="D">平</th><th data-en="L">负</th><th data-en="Pts">积分</th><th data-en="Duel">挑战分</th></tr></thead><tbody id="standings"></tbody></table>
-      <p id="empty" data-en="No ranked results on this map yet.">这张地图还没有排位成绩。</p>
-      <p data-en="Face Rush, Forge and Flank twice per seed, swapping sides. A win earns 1 point and a draw earns ½.">与疾风、铁砧、游隼对战，每个种子交换红蓝方各打一局。胜得 1 分，平得 0.5 分。</p>
+  <nav><a id="enter" href="${enter}"><svg><use href="#book"/></svg><span data-en="Enter">参赛指南</span></a>
+    <button id="language" data-en="中文">EN</button></nav>
+</header>
+<div class="desk">
+  <section class="theater">
+    <div class="fixture">
+      <div class="blue"><meter aria-label="蓝方主城 · Blue base"></meter><svg><use href="#flagpole"/></svg><b id="blue"></b></div>
+      <svg class="cross"><use href="#swords"/></svg>
+      <div class="red"><b id="red"></b><svg><use href="#flagpole"/></svg><meter aria-label="红方主城 · Red base"></meter></div>
     </div>
-    <aside class="panel">
-      <svg aria-hidden="true"><use href="#hawk"/></svg>
-      <h3 data-en="Challenge Kestrel">红隼挑战赛</h3>
-      <strong id="challenge-summary"></strong>
-      <p data-en="Score over 3 points in 6 duels with Kestrel to earn a ✓ on this map. Duels do not affect your rank.">在本图与红隼交手 6 局，超过 3 分即攻擂成功 ✓。挑战分不计入排名。</p>
-      <button id="challenge"><span data-en="Challenge replays">挑战赛回放</span> <b id="challenge-count"></b>　↓</button>
-    </aside>
-  </div>
-</section>
-
-<section id="replays" class="wrap">
-  <div class="heading"><h2><span id="map-caption"></span> · <span data-en="Replays">比赛回放</span> <small id="replay-count"></small></h2>
+    <div id="focus">
+      <canvas id="screen" aria-label="交战特写 · Match highlights"></canvas>
+      <span id="event"></span>
+      <b id="finished" hidden></b>
+      <div id="loading" data-en="Drawing the battlefield…">正在绘制战场…</div>
+    </div>
+    <div class="controls">
+      <button id="toggle" disabled><i></i></button>
+      <time id="now"></time>
+      <input id="scrub" type="range" min="0" step="1" value="0" aria-label="进度 · Time">
+      <time id="duration"></time>
+      <button id="highlight" title="下一处交战 · Next clash" aria-label="下一处交战 · Next clash"><i class="play"></i><i class="play"></i></button>
+      <a id="full"><span data-en="Full replay">完整回放</span><svg viewBox="0 0 16 16"><path fill="currentColor" d="M1 1h5v2H3v3H1zm9 0h5v5h-2V3h-3zM1 10h2v3h3v2H1zm12 0h2v5h-5v-2h3z"/></svg></a>
+    </div>
+  </section>
+  <aside>
+    <div id="maps" role="group" aria-label="地图 · Maps">
+      <button data-map="small" title="48 × 24"><canvas aria-hidden="true"></canvas><b data-en="Woods">林地</b><small data-en="S">小</small></button>
+      <button data-map="medium" title="80 × 40"><canvas aria-hidden="true"></canvas><b data-en="Lakes">双湖</b><small data-en="M">中</small></button>
+      <button data-map="large" title="128 × 64"><canvas aria-hidden="true"></canvas><b data-en="Valley">河谷</b><small data-en="L">大</small></button>
+    </div>
+    <div class="ranking">
+      <div class="heading">
+        <h2><svg><use href="#cup"/></svg><span data-en="Standings">战绩榜</span></h2>
+        <button id="rules" data-en="Scoring ?">计分规则 ？</button>
+      </div>
+      <div id="ladder"><table>
+        <thead><tr><th data-en="#">排名</th><th data-en="Player">选手</th><th data-en="W">胜</th><th data-en="D">平</th>
+        <th data-en="L">负</th><th data-en="Pts">积分</th><th data-en="Duel">挑战分</th></tr></thead>
+        <tbody id="standings"></tbody>
+      </table></div>
+    </div>
+    <div class="challenge">
+      <svg class="crest"><use href="#hawk"/></svg>
+      <div><h3 data-en="Kestrel defense">红隼守擂</h3><div id="challenge-summary"></div></div>
+      <button id="challenge"><span data-en="Duels">挑战回放</span> ↓</button>
+    </div>
+  </aside>
+</div>
+<section id="replays">
+  <div class="heading">
+    <h2><span id="map-caption"></span><span data-en="Replays">对局记录</span><small id="replay-count"></small></h2>
     <div id="filters">
       <select id="type" aria-label="赛种 · Event"><option value="" data-en="All events">全部赛种</option><option value="ranked" data-en="Ranked">排位赛</option><option value="challenge" data-en="Duels">挑战赛</option></select>
       <select id="player" aria-label="选手 · Bot"></select>
       <select id="seed" aria-label="种子 · Seed"></select>
     </div>
   </div>
-  <div class="panel log">
+
+  <div class="log">
     <div class="match headings"><span data-en="Event">赛种</span><span data-en="Seed">种子</span>
       <span data-en="Blue">蓝方</span><i></i><span data-en="Red">红方</span><span class="reason" data-en="Result">结局</span>
       <span data-en="Time">时长</span><span data-en="Watch">观战</span>
@@ -239,7 +348,24 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards}) {
     <div id="list"></div><p id="no-games" data-en="No replays for these filters.">当前条件下没有比赛。</p>
     <div id="pager"><button id="prev" data-en="← Previous">← 上一页</button><small id="page"></small><button id="next" data-en="Next →">下一页 →</button></div>
   </div>
-</section></main>
-<footer class="wrap"><span>PINEFRONT　/　AI OPEN　·　S${no}</span><a href="${url}">GitHub ↗</a></footer>
+
+</section>
+<footer><a href="${url}">GitHub ↗</a><a href="${url}/archive/refs/heads/main.zip" data-en="Download ZIP">下载源码</a>
+  <a href="assets/font-licenses.txt" data-en="Font credits">字体许可</a>
+  <span>PINEFRONT · S${no}</span></footer>
+</main>
+<dialog id="scoring">
+  <form method="dialog"><button aria-label="关闭 · Close">×</button></form>
+  <h2 data-en="Scoring">计分规则</h2>
+  <h3 data-en="Ranked · 18 games per map">排位赛 · 每图 18 局</h3>
+  <p data-en="Face Rush, Forge and Flank twice per seed, swapping sides. A win earns 1 point and a draw earns ½. Tied players share a rank.">与疾风、铁砧、游隼对战，三个种子各交换红蓝方打一轮。胜得 1 分，平得 0.5 分，同分并列。</p>
+  <h3 data-en="Challenge Kestrel · 6 games per map">挑战红隼 · 每图 6 局</h3>
+  <p data-en="Score more than 3 points against Kestrel to earn a ✓. Challenge points are separate from ranked scores.">与红隼交手 6 局，超过 3 分即攻擂成功，榜上标记 ✓。挑战分不计入排名。</p>
+  <p data-en="Kestrel, Bastion and Starter are house bots. Submit a .bot.js to join the Open.">红隼、堡垒和新兵是官方选手。提交一个 .bot.js 文件就能参赛。</p>
+  <a href="${enter}" data-en="How to enter ↗">查看参赛指南 ↗</a>
+</dialog>
+<script src="js/core/rng.js"></script><script src="js/core/game.js"></script>
+<script src="js/ui/field.js"></script><script src="js/ui/draw.js"></script>
+<script src="js/ui/valley.js"></script><script src="js/ui/atlas.js"></script><script src="js/ui/preview.js"></script>
 <script>(${start.toString()})(${payload})</script></body></html>`;
 };

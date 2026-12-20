@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {entry,fixtures,standings}=require('./season');
+const {entry,entrants,fixtures,standings,features,publish}=require('./season');
 const {render}=require('../arena');
 const {collect}=require('./submission');
 
@@ -61,8 +61,31 @@ test('three equal schedules, mirrored seats, champion does not play itself',()=>
 });
 
 test('published replays reference shared scripts and escape embedded data',()=>{
-  const html=render({players:['</script><script>bad()</script>','abc']},true);
+  const log={size:'large',players:['</script><script>bad()</script>','abc']};
+  const html=render(log,true);
+  assert.ok(html.includes('href="../index.html#large"'));
+  assert.doesNotMatch(render(log),/pine\.woff|返回赛场/);
   assert.match(html,/src="\.\.\/js\/core\/game.js"/);
   assert.match(html,/href="\.\.\/js\/ui\/viewer.css"/);
   assert.doesNotMatch(html,/<script>bad/);
+});
+
+test('each battlefield has a local featured replay and all required viewer files',t=>{
+  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'pine-board-'));
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+  const players=entrants().filter(p=>p.house);
+  const games=fixtures(players).filter(g=>features.has(g.href));
+  assert.deepEqual(games.map(g=>g.size).sort(),['large','medium','small']);
+  const clips={};
+  for(const {href,size} of games)
+    clips[size]={href,log:{players:['</script><script>bad()</script>','b']}};
+  publish(folder,{repo:'https://github.com/test/rts',season:1,players,games,boards:{},seeds:[51,52,53]},clips);
+  const html=fs.readFileSync(path.join(folder,'index.html'),'utf8');
+  assert.doesNotMatch(html,/<script>bad|battle\.gif/);
+  assert.match(html,/<canvas id="screen"/);
+  assert.match(html,/src="js\/ui\/preview\.js"/);
+  for(const [,src] of html.matchAll(/<script src="([^"]+)"/g))
+    assert.ok(fs.statSync(path.join(folder,src)).isFile());
+  for(const asset of ['pine.woff','font-licenses.txt'])
+    assert.ok(fs.statSync(path.join(folder,'assets',asset)).isFile());
 });

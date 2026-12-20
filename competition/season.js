@@ -77,16 +77,21 @@ async function judge(fixture) {
   return {log,row:{...row,...log.result}};
 }
 
-function publish(folder,data) {
+// Curated opening shots. Retain just the three order logs while scoring.
+const features=new Set(['games/small-52-bastion-kestrel.html',
+  'games/medium-53-kestrel-flank.html','games/large-51-forge-kestrel.html']);
+
+function publish(folder,data,clips) {
   const board=require('../js/ui/board.js');
-  for (const name of ['assets/battle.gif','js/core/rng.js','js/core/game.js','js/core/bots.js',
+  for (const name of ['assets/pine.woff','assets/font-licenses.txt','js/core/rng.js','js/core/game.js','js/core/bots.js',
+    'js/ui/preview.js','js/ui/valley.js','js/ui/atlas.js',
     'js/ui/viewer.js','js/ui/viewer.css','js/ui/field.js','js/ui/draw.js']) {
     const dest=path.join(folder,name);
     fs.mkdirSync(path.dirname(dest),{recursive:true});
     fs.copyFileSync(path.join(root,name),dest);
   }
   fs.writeFileSync(path.join(folder,'scores.json'),JSON.stringify(data)+'\n');
-  fs.writeFileSync(path.join(folder,'index.html'),board(data));
+  fs.writeFileSync(path.join(folder,'index.html'),board(data,clips));
 }
 
 async function main(args) {
@@ -110,7 +115,7 @@ async function main(args) {
   fs.mkdirSync(path.dirname(folder),{recursive:true});
   fs.mkdirSync(folder);
   fs.mkdirSync(path.join(folder,'games'));
-  const schedule=fixtures(players),games=new Array(schedule.length);
+  const schedule=fixtures(players),games=new Array(schedule.length),clips={};
   let next=0,done=0,failed=false;
   async function run() {
     while (!failed && next<schedule.length) {
@@ -118,6 +123,7 @@ async function main(args) {
       try {
         const {log,row}=await judge(fixture);
         games[i]=row;
+        if (features.has(row.href)) clips[row.size]={href:row.href,log};
         fs.writeFileSync(path.join(folder,row.href),render(log,true));
         if (++done%6===0) console.log(done+'/'+schedule.length,row.href);
       } catch (err) {
@@ -128,9 +134,9 @@ async function main(args) {
   }
   await Promise.all(Array.from({length:jobs},run));
   const boards=standings(players,games);
-  publish(folder,{repo,season:1,seeds,players:players.map(({file,...p})=>p),boards,games});
+  publish(folder,{repo,season:1,seeds,players:players.map(({file,...p})=>p),boards,games},clips);
   console.log('Report:',path.join(folder,'index.html'));
   for (const size of maps) console.log(size,boards[size].map(r=>r.id+' '+r.points+'/18').join(', '));
 }
 if (require.main===module) main(process.argv.slice(2)).catch(err=>{console.error(err.message);process.exitCode=1;});
-module.exports={entry,entrants,fixtures,standings,judge};
+module.exports={entry,entrants,fixtures,standings,judge,features,publish};
