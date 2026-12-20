@@ -5,6 +5,7 @@ const {join}=require('node:path');
 
 // Packed into the page so that the tournament needs no framework or API.
 function start(data) {
+  window.setPineIcon?.();
   const $=selector=>document.querySelector(selector);
   const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
     .replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -172,7 +173,7 @@ function start(data) {
 
   function render() {
     document.documentElement.lang=t('zh-CN','en');
-    document.title=t('松谷前线 · AI 公开赛','Pinefront · AI Open');
+    document.title=mapName()+t(' · 松谷前线 AI 公开赛',' · Pinefront AI Open');
     for (const el of document.querySelectorAll('[data-en]')) {
       el.dataset.zh??=el.textContent;
       el.textContent=t(el.dataset.zh,el.dataset.en);

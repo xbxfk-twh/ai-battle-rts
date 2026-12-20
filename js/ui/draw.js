@@ -1,5 +1,17 @@
 'use strict';
 
+// The same 16px pine marks the tournament and self-contained replay tabs.
+function setPineIcon() {
+  const link=document.createElement('link');
+  link.rel='icon';
+  link.href='data:image/svg+xml,'+encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'+
+    '<path fill="#142231" d="M0 0h16v16H0z"/>'+
+    '<path fill="#ffd078" d="M7 1h2v2h1v2h2v1h-2v1h2v2h1v1h-2v1h2v1h1v1H9v2H7v-2H2v-1h1v-1h2v-1H3V9h1V7h2V6H4V5h2V3h1z"/>'+
+    '<path fill="#fff1bf" d="M7 2h1v3H6V4h1zM6 7h2v1H6zM5 11h3v1H5z"/></svg>');
+  document.head.append(link);
+}
+
 function renderer(canvas, frames) {
   const ctx=canvas.getContext('2d'), {field,water,canopy}=makeField(frames[0]);
   const ink='#252336', gold='#ffca3d', light='#fff5bc';

@@ -1,6 +1,7 @@
 'use strict';
 
 (() => {
+  window.setPineIcon?.();
   const $ = selector => document.querySelector(selector);
   const teams = [...document.querySelectorAll('.team')];
   const names = new Map([['rush','疾风'],['forge','铁砧'],['flank','游隼'],
@@ -323,6 +324,7 @@
     seek.max=end=result.tick;
     $('#duration').textContent=clock(end);
     $('#seed').textContent='#'+log.seed;
+    document.title=title.join(' vs ')+' · #'+log.seed+' · 松谷前线';
     teams.forEach((team,i) => {
       team.replaceChildren($('#stats').content.cloneNode(true));
       team.querySelector('strong').textContent=title[i];
