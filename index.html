@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>松谷前线 · AI 对战回放</title>
+<link rel="stylesheet" href="js/ui/viewer.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="s-play" viewBox="0 0 24 24"><path d="M6 3v18l15-9Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="s-pause" viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="s-back" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/><path d="M14 9h-4v3h4v4h-4" stroke-width="1.6"/></symbol>
+  <symbol id="s-full" viewBox="0 0 24 24"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5"/></symbol>
+  <symbol id="s-open" viewBox="0 0 24 24"><path d="M2 18V5h7l3 3h8v3M2 19l3-8h17l-3 8Z"/></symbol>
+  <symbol id="s-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="s-dice" viewBox="0 0 24 24"><path d="M3 3h18v18H3Z"/><path stroke-width="3" d="M8 8h.1m4 4h.1m4 4h.1"/></symbol>
+  <symbol id="s-shield" viewBox="0 0 24 28">
+    <path fill="var(--team)" d="M0 2h5V1h5V0h4v1h5v1h5v15h-2v3h-2v2h-3v2h-3v2h-4v-2H7v-2H4v-2H2v-3H0Z"/>
+    <path fill="var(--deep)" d="M2 4h6V3h8v1h6v12h-2v3h-3v2h-3v2h-4v-2H7v-2H4v-3H2Z"/>
+    <path fill="white" d="M6 8h3v3h2V8h2v3h2V8h3v6h-1v4h-4v-3h-2v3H7v-4H6Z"/>
+  </symbol>
+  <symbol id="s-coin" viewBox="0 0 16 16">
+    <path fill="#c77b24" d="M4 1h8v2h2v2h1v6h-2v2h-2v2H5v-2H3v-2H1V5h1V3h2Z"/>
+    <path fill="#ffce51" d="M5 1h6v2h2v2h1v5h-2v2h-2v1H5v-1H3v-2H2V5h1V3h2Z"/>
+    <path fill="#fff5b5" d="M5 2h5v1H5zm-2 2h2v4H3Z"/><path fill="#d98a21" d="M7 5h2v5H7Z"/>
+  </symbol>
+  <symbol id="s-worker" viewBox="0 0 16 16">
+    <path fill="#c27c3c" d="M1 13h2v-2h2V9h2V7h2V5h2v4H9v2H7v2H5v2H1Z"/>
+    <path fill="#ded9cb" d="M4 1h5v1h2v2h2v2h1v2h1v5h-2v-3h-2V8H9V6H7V4H4Z"/>
+  </symbol>
+  <symbol id="s-army" viewBox="0 0 16 16">
+    <path fill="var(--team)" d="M4 2h8v2h2v2h1v8h-4v-4H5v4H1V6h1V4h2Z"/>
+    <path fill="#f1f6ea" d="M4 3h7v1H5v2H3V4h1zm-2 5h12v2H9v4H7v-4H2Z"/>
+  </symbol>
+  <symbol id="s-house" viewBox="0 0 16 16">
+    <path fill="#ede1ba" d="M2 7h12v8H2Z"/><path fill="#8c6446" d="M6 10h4v5H6Z"/>
+    <path fill="var(--team)" d="M0 7h2V5h2V3h2V1h4v2h2v2h2v2h2v2H0Z"/>
+  </symbol>
+</svg>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 38 34" aria-hidden="true"><path fill="#759d76" d="M7 8 1 18h3L0 26h6v4h3v-4h6L9 17h3Zm24 0 6 10h-3l4 8h-6v4h-3v-4h-6l6-9h-3Z"/><path fill="#ffd17b" d="M19 0 11 13h4L8 23h4l-5 6h10v5h4v-5h10l-5-6h4l-7-10h4Z"/></svg>
+      <h1>松谷前线</h1>
+      <span>PINEFRONT</span>
+    </div>
+    <div id="sizes" role="group" aria-label="按地图尺寸新开内置 AI 对战">
+      <span>新开 AI 演示</span>
+      <button data-size="small" title="在小地图新开一局内置 AI 对战">小<small>48×24</small></button>
+      <button data-size="medium" title="在中地图新开一局内置 AI 对战">中<small>80×40</small></button>
+      <button data-size="large" title="在大地图新开一局内置 AI 对战">大<small>128×64</small></button>
+    </div>
+    <nav aria-label="录像管理">
+      <input type="file" id="file" accept=".json,application/json" hidden>
+      <button id="open" title="打开 JSON 录像"><svg><use href="#s-open"/></svg><span>打开录像</span></button>
+      <button id="save" title="保存 JSON 录像" aria-label="保存录像"><svg><use href="#s-save"/></svg></button>
+      <button id="new" title="随机选择两名内置 AI 对战"><svg><use href="#s-dice"/></svg>换一局</button>
+    </nav>
+  </header>
+  <section id="stage" aria-label="AI 对战回放">
+    <div class="score">
+      <div class="team blue"></div>
+      <div class="versus"><b>VS</b><small id="seed"></small></div>
+      <div class="team red"></div>
+    </div>
+    <div class="map">
+      <canvas width="1280" height="640" aria-label="AI 指挥工人采矿、建造并调动部队。滚轮缩放，拖动平移，点选单位跟随。"></canvas>
+      <svg id="radar" role="img" aria-label="战场总览，点按或拖动重新定位" style="display:none">
+        <path stroke="#183f31"/><path stroke="#398895"/>
+        <g stroke-linecap="round" stroke-width="1.5"><path stroke="#7dcfff"/><path stroke="#ff8177"/></g>
+        <rect stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" fill="#ffffff15"/>
+      </svg>
+      <div id="marker" hidden></div>
+      <div id="inspect" hidden><strong></strong><b></b><span></span></div>
+      <div id="result" hidden><strong></strong><span></span></div>
+      <div id="events" hidden></div>
+    </div>
+    <div class="controls">
+      <button id="play" title="播放或暂停（空格）"><svg><use href="#s-pause"/></svg></button>
+      <button id="back" title="后退 5 秒（←）" aria-label="后退 5 秒"><svg><use href="#s-back"/></svg></button>
+      <output id="time"></output>
+      <input type="range" id="seek" min="0" step="1" value="0" aria-label="对局进度">
+      <output id="duration"></output>
+      <select id="speed" aria-label="播放速度" title="播放速度">
+        <option value="0.5">0.5×</option><option value="1">1×</option><option value="2" selected>2×</option>
+        <option value="4">4×</option><option value="8">8×</option><option value="16">16×</option>
+      </select>
+      <button id="full" aria-label="全屏切换" title="全屏切换（F）"><svg><use href="#s-full"/></svg></button>
+    </div>
+    <footer>
+      <button id="journal" aria-expanded="false" aria-controls="events">战报</button>
+      <span id="news"></span>
+      <span class="help">点选跟随　滚轮缩放　拖动平移</span>
+      <button id="clash" title="放大下一场交战，以 1× 或更慢速度播放。最后一场后回到第一场">交战特写</button>
+      <div class="zoom" role="group" aria-label="观战视野">
+        <button id="minus" title="缩小（−）" aria-label="缩小">−</button>
+        <button id="fit" title="回到全图（0）">全图</button>
+        <button id="plus" title="放大（+）" aria-label="放大">+</button>
+      </div>
+    </footer>
+  </section>
+  <p role="alert" hidden></p>
+</main>
+<template id="stats">
+  <svg class="shield" viewBox="0 0 24 28"><use href="#s-shield"/></svg>
+  <div class="health">
+    <div><strong></strong><span></span></div>
+    <div class="bar"><div></div></div>
+  </div>
+  <div class="stats">
+    <span title="金币"><svg><use href="#s-coin"/></svg><b></b></span>
+    <span title="工人"><svg><use href="#s-worker"/></svg><b></b></span>
+    <span title="兵力"><svg><use href="#s-army"/></svg><b></b></span>
+    <span title="建筑"><svg><use href="#s-house"/></svg><b></b></span>
+  </div>
+</template>
+<!--recording-->
+<script src="js/core/rng.js"></script>
+<script src="js/core/game.js"></script>
+<script src="js/core/bots.js"></script>
+<script src="js/ui/field.js"></script>
+<script src="js/ui/draw.js"></script>
+<script src="js/ui/viewer.js"></script>
+</body>
+</html>

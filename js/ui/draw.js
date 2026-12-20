@@ -1,0 +1,569 @@
+'use strict';
+
+function renderer(canvas, frames) {
+  const ctx=canvas.getContext('2d'), {field,water,canopy}=makeField(frames[0]);
+  const ink='#252336', gold='#ffca3d', light='#fff5bc';
+  const colors=[
+    ['#142762','#154dcb','#2e89ff','#79d9ff'],
+    ['#6c1e37','#b5203e','#f74635','#ff9364']
+  ];
+  const ground='#b99b50', wood='#75452b';
+  const px=n=>n*16+8;
+  function box(x,y,w,h,c) {
+    ctx.fillStyle=c;
+    ctx.fillRect(Math.round(x),Math.round(y),w,h);
+  }
+  function shade(x,y,r) {
+    box(x-r,y-1,r*2,3,'#342b295c');
+    box(x-r+2,y+2,r*2-4,1,'#342b293d');
+  }
+  function bar(x,y,w,f,c) {
+    box(x-w/2-1,y-1,w+2,4,ink);
+    box(x-w/2,y,Math.ceil(w*Math.max(0,Math.min(f,1))),2,c);
+  }
+  function ore(x,y) {
+    box(x-3,y-2,7,5,'#8f4e22');
+    box(x-2,y-3,5,5,'#fa9715');
+    box(x-2,y-3,5,3,gold);
+    box(x-2,y-3,3,1,light);
+  }
+  function mine(m,t) {
+    const x=px(m.x), y=px(m.y);
+    box(x-10,y-4,21,10,ground);
+    box(x-7,y-8,15,16,ground);
+    shade(x,y+5,11);
+    for(const i of [2,-6,6,-1]) {
+      const b=y+(i===2?-5:2);
+      box(x+i-4,b-4,9,8,'#494047');
+      box(x+i-3,b-5,7,7,'#85807b');
+      box(x+i-3,b-5,6,3,'#bab1a1');
+    }
+    if(!m.gold) return;
+    ore(x-1,y-8);
+    ore(x+4,y-4);
+    ore(x-5,y-2);
+    ore(x+1,y+1);
+    if((t+m.id*3)%19<3) {
+      box(x-4,y-10,1,7,'white');
+      box(x-7,y-7,7,1,'white');
+    }
+  }
+
+  const W=frames[0].terrain[0].length, area=W*frames[0].terrain.length;
+  const trails=[], visits=new Map(), last=new Map();
+  // Store distance at each frame boundary, so stopping, turning and seeking
+  // keep the same foot plant. Gaits advance in pixels, not wall-clock time.
+  const gait=frames.map(frame=>{
+    const phases=new Float32Array(frame.units.length*2);
+    frame.units.forEach((u,i)=>{
+      const key=u.y*W+u.x;
+      const leg=last.get(u.id) || {distance:u.id*5,face:u.side?-1:1,key};
+      if(leg.key!==key) {
+        const prev=leg.key;
+        const edge=Math.min(prev,key)*area+Math.max(prev,key), count=(visits.get(edge)||0)+1;
+        visits.set(edge,count);
+        if(count===3 || count===8 || count===21) trails.push([frame.tick,px(prev%W),px(prev/W|0),px(u.x),px(u.y)]);
+        leg.key=key;
+      }
+      if(u.walk && u.x!==u.fromX) leg.face=Math.sign(u.x-u.fromX);
+      phases[i*2]=leg.distance*leg.face;
+      phases[i*2+1]=u.walk?16*Math.hypot(u.x-u.fromX,u.y-u.fromY)/u.span:0;
+      leg.distance+=phases[i*2+1];
+      last.set(u.id,leg);
+    });
+    return phases;
+  });
+
+  // Append wear once per traffic threshold. Only rewind rebuilds the cache.
+  const paths=field.cloneNode(), trail=paths.getContext('2d');
+  let drawn=-1;
+  function groundAt(n) {
+    if(drawn<0 || trails[drawn-1]?.[0]>n) {
+      trail.drawImage(field,0,0);
+      drawn=0;
+    }
+    trail.strokeStyle='#daa95755';
+    trail.lineWidth=10;
+    while(trails[drawn]?.[0]<=n) {
+      const [,x,y,a,b]=trails[drawn++];
+      trail.beginPath();
+      trail.moveTo(x,y);
+      trail.lineTo(a,b);
+      trail.stroke();
+      for(let i=0;i<10;i++) {
+        trail.fillStyle=i%3?'#ffd98366':'#b7894566';
+        trail.fillRect(x+Math.round((a-x)*i/10)+(i*y%11)-5,y+Math.round((b-y)*i/10)+(i*x%13)-6,3,1);
+      }
+    }
+    ctx.drawImage(paths,0,0);
+    ctx.drawImage(canopy,0,0);
+  }
+
+  function flag(x,y,c,t) {
+    box(x-1,y-15,3,16,ink);
+    box(x,y-14,1,14,'#c99858');
+    box(x-1,y-16,3,3,gold);
+    for(let i=1;i<=14;i++) {
+      const a=y-13+Math.round(Math.sin(t*.42-i*.4)), h=Math.min(8,2*(15-i));
+      box(x+i,a,1,h+2,c[0]);
+      box(x+i,a+1,1,h,c[2]);
+      box(x+i,a+1,1,2,c[3]);
+      if(i>3 && i<9) box(x+i,a+3+Math.abs(6-i),1,5-Math.abs(6-i)*2,light);
+    }
+  }
+  function roof(x,y,r,c,w=0) {
+    for(let j=0;j<=r;j++) {
+      box(x-j-1,y+j,w+2*j+3,2,ink);
+      box(x-j,y+j,w+2*j+1,1,c[1]);
+      box(x-j,y+j,j+1,1,c[2]);
+      box(x-j,y+j,2,1,c[3]);
+      if(j%4===0) box(x-j+1,y+j,w+2*j,1,c[0]);
+    }
+    box(x-r,y+r,w+2*r+1,3,ink);
+    box(x-r+1,y+r,w+2*r-1,1,gold);
+  }
+  function stone(x,y,w,h) {
+    box(x-1,y-1,w+2,h+3,ink);
+    box(x,y,w,h,'#797583');
+    box(x,y,w-3,h,'#b7b4ac');
+    box(x,y,2,h,'#eae4c9');
+    for(let j=1;j<h-2;j+=4) {
+      for(let i=j%8===1?1:4;i<w-5;i+=7) box(x+i,y+j,5,2,'#d6d2bc');
+    }
+    box(x,y+h-3,w,3,'#676073');
+    box(x,y+h-3,w,1,'#9e9a99');
+  }
+  function gate(x,y) {
+    box(x-7,y-11,14,12,ink);
+    box(x-5,y-14,10,3,ink);
+    for(let i=-5;i<6;i+=3) box(x+i,y-10,2,11,wood);
+    box(x-5,y-9,10,1,'#dfa64f');
+    box(x-5,y-4,10,1,'#dfa64f');
+  }
+  function castle(x,y,c,t) {
+    stone(x-11,y-39,22,32);
+    roof(x,y-52,13,c);
+    flag(x,y-52,c,t);
+    for(const i of [-6,4]) box(x+i,y-35,3,8,ink);
+    box(x-2,y-34,4,10,c[1]);
+    box(x-1,y-32,2,3,light);
+    stone(x-20,y-18,40,18);
+    for(let a=-12;a<12;a+=7) stone(x+a,y-22,4,5);
+    for(const i of [-18,18]) {
+      stone(x+i-6,y-29,12,29);
+      roof(x+i,y-39,8,c);
+      box(x+i-2,y-23,4,8,ink);
+      box(x+i-1,y-22,1,5,'#ffe991');
+      box(x+i-5,y-13,10,7,c[1]);
+      box(x+i-5,y-13,7,5,c[2]);
+      box(x+i-5,y-13,10,1,gold);
+      box(x+i-1,y-11,2,3,light);
+    }
+    gate(x,y);
+  }
+  function tower(x,y,c) {
+    stone(x-6,y-21,12,21);
+    stone(x-8,y-24,16,8);
+    roof(x,y-33,9,c);
+    box(x-5,y-22,10,4,ink);
+    box(x-1,y-22,2,4,gold);
+    box(x-4,y-14,8,9,c[1]);
+    box(x-4,y-14,5,7,c[2]);
+    box(x-1,y-12,2,4,light);
+  }
+  function hall(x,y,c,camp) {
+    const w=camp?16:20;
+    stone(x-w,y-22,2*w,22);
+    roof(x-9,y-36,14,c,18);
+    for(let i=-w;i<w;i+=8) {
+      box(x+i,y-19,3,18,wood);
+      box(x+i,y-19,1,17,'#dda15d');
+    }
+    if(camp) {
+      box(x-11,y-19,22,20,ink);
+      for(let j=-9;j<8;j+=9) {
+        box(x+j,y-9,8,10,wood);
+        box(x+j+1,y-8,6,6,'#ce8a41');
+        ore(x+j+4,y-8);
+      }
+      box(x-10,y-23,20,4,'#e5ac5a');
+      box(x-4,y-25,8,8,ink);
+      ore(x,y-21);
+      box(x-20,y-26,5,22,'#69412d');
+      box(x-22,y-26,9,3,'#d6a867');
+      for(const a of [-18,11]) {
+        box(x+a,y-6,9,8,wood);
+        box(x+a+1,y-5,7,6,'#c98244');
+        box(x+a+2,y-4,5,4,wood);
+        ore(x+a+4,y-7);
+      }
+    } else {
+      gate(x,y);
+      for(const i of [-14,14]) {
+        box(x+i-3,y-19,7,13,c[1]);
+        box(x+i-3,y-19,7,2,gold);
+        box(x+i,y-15,1,6,light);
+      }
+      box(x-7,y-31,15,15,ink);
+      box(x-6,y-30,13,13,c[1]);
+      for(let j=-5;j<=5;j++) for(const d of [-1,1]) box(x+j*d,y-24+j,2,2,j>2?gold:'#fff9d8');
+    }
+  }
+  function building(b,t) {
+    const c=colors[b.side], spec=Pine.types[b.kind], outpost=b.kind==='tower';
+    const x=px(b.x), y=px(b.y)+(outpost?6:16), w=outpost?9:23;
+    const h=outpost?33:b.kind==='base'?52:36;
+    const progress=b.left?1-b.left/spec.build:1;
+    for(let i=-w;i<=w;i+=2) {
+      const r=Math.round(Math.sqrt(w*w-i*i)), edge=(i*i)%5;
+      box(x-r-edge,y-w+5+i,2*r+edge*2,2,'#bf9c5299');
+      box(x-r,y-w+5+i,2*r,2,'#e5b86688');
+    }
+    if(!outpost) for(let i=-2;i<=2;i++) {
+      box(x+5*i-2,y+3,4,2,'#efcb7c');
+      box(x+4*i-2,y+5,3,2,'#ad8e52');
+    }
+    shade(x,y+3,w+2);
+    if(b.left) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x-w-3,y-h*progress,w*2+6,h+3);
+      ctx.clip();
+    }
+    if(outpost) tower(x,y,c);
+    else if(b.kind==='base') castle(x,y,c,t);
+    else hall(x,y,c,b.kind==='camp');
+    if(b.left) {
+      ctx.restore();
+      const top=y-8-Math.floor(h*progress);
+      for(const a of [x-w+2,x+w-3]) {
+        box(a-1,top,4,y-top,wood);
+        box(a,top,1,y-top,'#efbd76');
+      }
+      box(x-w,top+3,2*w,4,wood);
+      box(x-w,top+3,2*w,1,'#f6d192');
+      box(x-w+3,top+1,6,8,c[1]);
+      box(x-w+3,top+1,6,4,c[2]);
+      bar(x,y+3,w*1.5|0,progress,gold);
+    } else {
+      if(b.training) bar(x,y+3,28,1-b.training.left/Pine.types[b.training.kind].train,c[3]);
+      if(b.hp<spec.hp) bar(x,y-h-(b.kind==='base'?20:5),w*1.5|0,b.hp/spec.hp,c[2]);
+      if(b.hp<spec.hp*.6) for(let i=0;i<6;i++) {
+        const d=(t+i*7)%31;
+        box(x+w/2+Math.sin(i*14+d/7)*4,y-16-d,4,6,d<12?'#ff8d23':'#58465199');
+      }
+    }
+  }
+
+  const PI=Math.PI, {sin,cos}=Math;
+  const mix=(a,b,t)=>a+(b-a)*t;
+  const clamp=n=>Math.max(0,Math.min(1,n));
+  function smooth(t) {
+    t=clamp(t);
+    return t*t*(3-2*t);
+  }
+  function position(u,dt) {
+    const f=u.walk?(u.walk-dt)/u.span:0;
+    return f ? [px(u.x)+(u.fromX-u.x)*16*f,px(u.y)+(u.fromY-u.y)*16*f] : [px(u.x),px(u.y)];
+  }
+  function line(x,y,a,b,c,w=1) {
+    const n=Math.max(1,Math.ceil(Math.max(Math.abs(x-a),Math.abs(y-b))));
+    const d=w>>1;
+    ctx.fillStyle=c;
+    for(let i=0;i<=n;i++) ctx.fillRect(Math.round(mix(x,a,i/n))-d,Math.round(mix(y,b,i/n))-d,w,w);
+  }
+  function contact(x,y,target,dt) {
+    const [a,b]=position(target,dt);
+    const r=target.kind==='tower'?6:Pine.types[target.kind]?.r?20:4;
+    const k=r/Math.max(1,Math.abs(x-a),Math.abs(y-b));
+    return [a+(x-a)*k,b-3+(y-b)*k];
+  }
+
+  // The log records the impact. Schedule the preceding swing or arrow flight
+  // from that tick and its actual target, including automatic counterattacks.
+  const actions=frames.map(()=>[]);
+  function entity(f,id) {
+    return f.units.find(u=>u.id===id)||f.buildings.find(b=>b.id===id);
+  }
+  for(let i=1;i<frames.length;i++) for(const [from,to] of frames[i].hits) {
+    const prev=frames[i-1], a=entity(prev,from), b=entity(prev,to);
+    if(!a || !b) continue;
+    const [x,y]=position(a,1), [tx,ty]=contact(x,y,b,1);
+    const shot=['bow','base','tower'].includes(a.kind);
+    const flight=shot?Math.min(i,Math.max(1.2,Math.hypot(tx-x,ty-y)/22)):0;
+    const release=i-flight;
+    const f=frames[Math.floor(release)], source=entity(f,from)||a;
+    const [sx,sy]=position(source,release%1);
+    const wind=a.kind==='giant'?5:a.kind==='rider'?2.7:3;
+    const action={from,to,kind:a.kind,tx,ty,sx,sy:sy-(a.kind==='bow'?3:16),
+      wind,release,hit:i,flight,dead:!entity(frames[i],to),side:b.side};
+    for(let j=Math.max(0,Math.floor(release-wind));j<=Math.min(i+4,frames.length-1);j++) actions[j].push(action);
+  }
+
+  function dust(x,y,u,phase,mounted) {
+    for(let j=0;j<(mounted?4:2);j++) {
+      const f=(phase/PI+j*.53)%1, dist=5+f*(mounted?14:9);
+      const a=x+(u.fromX-u.x)*dist+sin(j*4+u.id)*3;
+      const b=y+(u.fromY-u.y)*dist-4*f;
+      box(a,b,1+Math.round((1-f)*3),2,f<.5?'#f5df9fc4':'#ffefd06b');
+    }
+  }
+  function legs(step,lift,c) {
+    for(const d of [-1,1]) {
+      const x=d*(2+step*3.6), y=-1+Math.min(0,d*lift*3);
+      line(d,-6,x,y,ink,3);
+      box(x-1,y-1,4,2,d===1?'#553833':ink);
+      box(x-1,y-2,2,1,d===1?c[3]:c[1]);
+    }
+  }
+  function horse(c,phase,moving,bob) {
+    for(let i=0;i<4;i++) {
+      const a=phase+[0,2.8,.9,3.7][i], x=i%2?5:-5;
+      const hoof=x+(moving?5*cos(a):i<2?-2:1);
+      const y=moving?Math.min(0,sin(a))*4:0;
+      const knee=(hoof+x)/2+(i%2?1:-1);
+      line(x,-7+bob,knee,y-4,i<2?ink:wood,3);
+      line(knee,y-4,hoof,y-1,i<2?ink:'#a6552d',2);
+      box(hoof-1,y-2,3,2,ink);
+    }
+    const tail=moving?Math.round(3*sin(phase)):0;
+    ctx.translate(0,bob);
+    line(-7,-12,-13,-8+tail,ink,3);
+    box(-8,-12,16,8,ink);
+    box(-7,-11,14,5,'#995135');
+    box(-2,-10,8,5,c[2]);
+    box(-2,-6,8,1,gold);
+    box(4,-17,7,11,ink);
+    box(5,-15,5,8,'#c2783c');
+    box(8,-13,5,5,ink);
+    box(8,-12,4,3,'#ffc982');
+    box(7,-14,2,2,ink);
+    box(3,-9,7,2,c[2]);
+    ctx.translate(-3,-9);
+  }
+  function worker(c,cargo) {
+    box(-4,-10,8,8,ink);
+    box(-3,-6,6,4,c[1]);
+    box(-3,-6,4,2,c[3]);
+    box(-5,-12,10,7,ink);
+    box(-3,-11,7,5,'#f5ad6c');
+    box(2,-9,1,2,ink);
+    box(-4,-15,8,4,ink);
+    box(-3,-14,6,3,c[2]);
+    box(-5,-11,11,1,c[0]);
+    box(1,-13,2,2,gold);
+    if(cargo) {
+      box(-8,-9,6,7,wood);
+      ore(-6,-8);
+    }
+  }
+  function soldier(u,c,step) {
+    const bow=u.kind==='bow', big=u.kind==='giant';
+    const w=big?7:5, h=big?13:10;
+    box(-w-3,-h+1,w+5,h-3,c[0]);
+    box(-w-3,-h+2,w+3,h-6,c[2]);
+    box(-w-3+step,-6,3,3,c[1]);
+    box(-w,-h,w*2,h-2,ink);
+    box(1-w,1-h,w*2-2,h-5,c[2]);
+    box(-w,-6,w*2,2,c[1]);
+    box(-1,-6,3,2,gold);
+    box(-w,-h-5,2*w+2,9,ink);
+    box(2-w,-h-7,2*w-2,3,ink);
+    box(1-w,-h-4,2*w,6,bow?c[1]:big?'#c1792c':'#81849a');
+    box(2-w,-h-6,2*w-3,4,bow?c[2]:big?gold:'#d4dae0');
+    box(1-w,-h-5,w,2,bow?c[3]:big?light:'#fdf8e8');
+    box(-1,-h-2,w+2,4,ink);
+    box(1,-h-1,1,2,light);
+    box(w-1,-h-1,1,2,light);
+    if(bow) {
+      box(-6,-h-4,3,6,c[2]);
+      box(-4,-h+2,9,2,c[3]);
+    } else {
+      box(-5,-h-9,7,3,ink);
+      box(-6,-h-9,7,2,c[2]);
+      box(-7,-h-8+step,3,3,c[1]);
+      box(-w,-h-3,2*w+2,1,big?gold:c[1]);
+      const x=-w-2+step*2;
+      box(x,-9,w+2,7,ink);
+      box(x+2,-3,w-2,2,ink);
+      box(x+1,-8,w,5,big?gold:'#f9eabe');
+      box(x+2,-7,w-2,5,c[2]);
+      box(x+3,-7,1,3,c[3]);
+    }
+  }
+
+  function bow(step,angle,dt) {
+    const draw=smooth((dt+3)/2.6)*(1-smooth(dt/.65));
+    const turn=smooth((dt+3)/2)*(1-smooth((dt-.6)/1.8));
+    const a=mix(-.1,angle,turn);
+    const dx=cos(a), dy=sin(a);
+    const x=dx*(7+draw*2)-step, y=dy*(7+draw*2);
+    const grip=2+draw*7, sx=x-grip*dx, sy=y-grip*dy;
+    for(const d of [-6,6]) {
+      const bx=x-d*dy-2*dx, by=y+d*dx-2*dy;
+      line(bx,by,sx,sy,light);
+      line(bx,by,x,y,ink,3);
+      line(bx,by,x,y,'#ffb54e');
+    }
+    line(1,1,x,y,wood,2);
+    box(x-1,y-1,3,3,'#ffd99e');
+    if(dt<=0 || dt>2) line(sx,sy,x+dx*4,y+dy*4,ink);
+    box(sx-1,sy-1,3,3,'#ffd99e');
+  }
+  function weapon(kind,step,c,dt,aim,reach,wind,drive,back) {
+    const rider=kind==='rider', hammer=kind==='giant', pick=kind==='worker';
+    const idle=(rider?-.75:pick?-1.25:-1.05)-step*.32;
+    const up=rider?-.24:Math.min(-1.94,aim-1.95);
+    const follow=(rider?0:hammer?.24:.63)*smooth(dt/.75);
+    const a=mix(mix(mix(idle,up,wind),aim+follow,drive),idle,back);
+    const active=drive*(1-back);
+    const dx=cos(a), dy=sin(a);
+    const range=mix((rider?19:hammer?14:11)+step*2,reach,active);
+    const x=dx*range, y=dy*range;
+    const grip=rider?range-11:Math.min(range-3,4);
+    const gx=grip*dx, gy=grip*dy;
+    line(0,0,gx,gy,ink,3);
+    if(rider) {
+      line(gx-6*dx,gy-6*dy,x,y,wood,3);
+      line(gx-6*dx,gy-6*dy,x,y,'#ffcb73');
+      line(x-dx*4,y-dy*4,x,y,light,2);
+      box(x-dx*5-1,y-dy*5,3,4,c[2]);
+    } else if(hammer || pick) {
+      line(0,0,x,y,wood,3);
+      line(0,0,x,y,'#efbc66');
+      const d=hammer?4:3;
+      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,ink,hammer?6:4);
+      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,hammer?'#ebaa4d':'#ced2d2',hammer?4:2);
+      line(x-d*dy+dx,y+d*dx+dy,x+d*dy+dx,y-d*dx+dy,light);
+    } else {
+      if(dt> -1.1 && dt<.85) {
+        for(let j=0;j<12;j++) {
+          const b=a-j*.12;
+          box((range+1)*cos(b),(range+1)*sin(b),2,2,j<6?'#fff6ce':'#fff6ce84');
+        }
+      }
+      line(gx,gy,x,y,ink,4);
+      line(gx,gy,x,y,'#d3f7ff',2);
+      line(gx-3*dy,gy+3*dx,gx+3*dy,gy-3*dx,gold,2);
+    }
+    box(gx-1,gy-1,3,3,'#fbc489');
+  }
+  function unit(u,x,y,i,t,byId,action,hit) {
+    const c=colors[u.side], spec=Pine.types[u.kind], n=Math.floor(t);
+    const workerUnit=u.kind==='worker', mounted=u.kind==='rider', heavy=u.kind==='giant';
+    const start=gait[n][i*2], speed=gait[n][i*2+1];
+    const phase=(Math.abs(start)+speed*(t-n))*2*PI/(mounted?32:workerUnit?18:22);
+    const step=u.walk?cos(phase):0, lift=u.walk?sin(phase):0;
+    const target=workerUnit && byId.get(u.order[1]);
+    const working=!u.walk && target &&
+      (u.order[0]==='mine' && u.work || u.order[0]==='build' &&
+       Math.max(Math.abs(u.x-target.x),Math.abs(u.y-target.y))<=Pine.types[target.kind].r+1);
+    let tx,ty,dt=-100,span=3;
+    if(action) {
+      tx=action.tx;
+      ty=action.ty;
+      dt=t-action.release;
+      span=action.wind;
+    } else if(working) {
+      [tx,ty]=contact(x,y,target,0);
+      dt=((u.work?u.work+t-n:t+u.id)+5.5)%7-3.5;
+    }
+    const wind=smooth((dt+span)/(.64*span));
+    const drive=smooth(1+dt/(span*.42));
+    const back=smooth((dt-.55)/(heavy?3.2:2.25));
+    const face=Math.sign(tx-x)||Math.sign(start);
+    const bowman=u.kind==='bow';
+    const facing=tx===undefined?1:clamp(Math.abs(tx-x)/10);
+    const push=bowman?0:Math.round(mix(-2*wind,mounted?4:2,drive)*(1-back)*facing);
+    const bob=(mounted?Math.round(lift*1.6):Math.round(-Math.abs(lift)*2))
+      +Math.round((heavy?3:1)*(wind-drive)*(1-back));
+    const recoil=hit?1:0;
+    const ox=Math.round(x)+(push-recoil)*face, oy=Math.round(y)+6;
+    shade(x,oy,workerUnit?5:mounted?10:7);
+    if(u.walk) dust(x,oy,u,phase,mounted);
+    ctx.save();
+    ctx.translate(ox,oy);
+    ctx.scale(face,1);
+    if(mounted) horse(c,phase,!!u.walk,bob);
+    else {
+      legs(step,lift,c);
+      ctx.translate(0,bob);
+    }
+    if(workerUnit) worker(c,u.cargo);
+    else soldier(u,c,step);
+    if(hit) box(-4,-12,9,9,'#ffe4a958');
+    const sx=mounted?1:Math.round((3-step*1.5)*facing), sy=workerUnit?-6:-8;
+    ctx.translate(sx,sy);
+    const dx=tx===undefined?10:(tx-ox)*face-sx+(mounted?3:0);
+    const dy=ty===undefined?0:ty-oy-sy-bob+(mounted?9:0);
+    const aim=Math.atan2(dy,dx);
+    if(bowman) bow(step,aim,dt);
+    else if(!workerUnit || !u.cargo || action)
+      weapon(u.kind,step,c,dt,aim,Math.hypot(dx,dy),wind,drive,back);
+    ctx.restore();
+    if(working && dt>=0 && dt<.85) {
+      box(tx-1,ty-1,3,3,light);
+      box(tx+3,ty-5,2,2,gold);
+    }
+    if(u.hp<spec.hp) bar(x,oy-(mounted?32:workerUnit?20:26),12,u.hp/spec.hp,c[3]);
+  }
+
+  function effects(events,t) {
+    const struck=new Set();
+    for(const e of events) {
+      const {tx,ty,sx,sy,flight,dead,kind}=e, age=t-e.hit;
+      if(age<0) {
+        if(!flight || age< -flight) continue;
+        const p=(t-e.release)/flight;
+        const dx=tx-sx, dy=ty-sy, arc=flight*2.4;
+        const x=sx+dx*p, y=sy+dy*p-4*arc*p*(1-p);
+        const a=Math.atan2(dy+4*arc*(2*p-1),dx);
+        line(x-9*cos(a),y-9*sin(a),x,y,ink,2);
+        line(x-8*cos(a),y-8*sin(a),x,y,'#ffc85e');
+        box(x-1,y-1,2,2,light);
+      } else if(!struck.has(e.to)) {
+        struck.add(e.to);
+        const heavy=kind==='giant';
+        if(age<.85) {
+          box(tx-3,ty-1,7,2,light);
+          box(tx-1,ty-3,2,7,light);
+        }
+        if(age>(dead?4:heavy?3:2)) continue;
+        const r=age*(dead?4:3);
+        for(let j=0;j<(dead?9:heavy?7:4);j++) {
+          const color=j%2?light:dead?colors[e.side][2]:gold;
+          box(tx+cos(j*4)*r,ty+sin(j*4)*r-3*age+age*age,2,2,color);
+          if(heavy) box(tx+cos(j*4)*r*1.8,ty+9+sin(j*4)*r*.55,3,2,'#e3c37eae');
+        }
+      }
+    }
+  }
+  return function draw(time) {
+    const n=Math.floor(time), s=frames[n];
+    groundAt(n);
+    for(const [x,y,w] of water) {
+      const z=(time*.24+x)%5;
+      box(x,y+z-2,w,1,z<2?'#b4fbe196':'#63dfda6b');
+    }
+    const byId=new Map();
+    for(const m of s.mines) { byId.set(m.id,m); mine(m,time); }
+    for(const u of s.units) if(u.order[0]==='place') {
+      const [,kind,x,y]=u.order, c=colors[u.side][2], r=kind==='tower'?7:23;
+      for(const i of [-r,r]) for(const j of [-r,r]) {
+        box(px(x)+i-(i>0?5:0),px(y)+j,7,2,c);
+        box(px(x)+i,px(y)+j-(j>0?5:0),2,7,c);
+      }
+    }
+    for(const b of s.buildings) byId.set(b.id,b);
+    for(const b of [...s.buildings].sort((a,b)=>a.y-b.y)) building(b,time);
+    const events=actions[n], attacking=new Map(), hurt=new Set();
+    for(const e of events) {
+      if(time>=e.release-e.wind && time<e.release+4) attacking.set(e.from,e);
+      if(time>=e.hit && time<e.hit+.8) hurt.add(e.to);
+    }
+    const units=s.units.map((u,i)=>[u,...position(u,time-n),i]);
+    units.sort((a,b)=>a[2]-b[2]);
+    for(const [u,x,y,i] of units) unit(u,x,y,i,time,byId,attacking.get(u.id),hurt.has(u.id));
+    effects(events,time);
+  };
+}

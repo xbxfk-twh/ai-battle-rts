@@ -1,0 +1,513 @@
+'use strict';
+
+const Pine = (() => {
+  const Random = typeof module === 'undefined' ? RNG : require('./rng.js');
+  const HZ=10, HP=320, DEFAULT_SIZE='medium';
+  const sizes={
+    small:  {width:48, height:24, limit:1800, maxUnits:32, maxBuildings:12},
+    medium: {width:80, height:40, limit:2700, maxUnits:40, maxBuildings:16},
+    large:  {width:128,height:64, limit:3600, maxUnits:48, maxBuildings:20}
+  };
+  const types = {
+    base:     {hp:HP, r:1, dmg:4, cd:13, range:4, cost:0},
+    camp:     {hp:95, r:1, cost:20, build:28},
+    barracks: {hp:150,r:1, cost:32, build:40},
+    tower:    {hp:100,r:0, cost:28, build:38, dmg:7, cd:10, range:6},
+    worker:   {hp:18, cost:12, train:26, step:4, dmg:2, cd:13, range:1},
+    guard:    {hp:34, cost:12, train:24, step:4, dmg:6, cd:9,  range:1,bonus:{giant:6}},
+    bow:      {hp:16, cost:16, train:30, step:4, dmg:5, cd:12, range:5},
+    giant:    {hp:58, cost:29, train:46, step:6, dmg:12,cd:14, range:1},
+    rider:    {hp:36, cost:20, train:32, step:2, dmg:5, cd:9,  range:1,bonus:{bow:5,worker:3}}
+  };
+  function rulesFor(size=DEFAULT_SIZE) {
+    if (typeof size!=='string'||!Object.hasOwn(sizes,size)) throw Error('Invalid size: use small, medium or large');
+    return {types,size,...sizes[size],hz:HZ,harvest:14,load:5};
+  }
+  const rules=rulesFor();
+  const inside=(s,x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&
+    x>=0&&x<s.terrain[0].length&&y>=0&&y<s.terrain.length;
+  const dist=(a,b)=>Math.max(Math.abs(a.x-b.x), Math.abs(a.y-b.y));
+  const radius=o=>types[o.kind]?.r||0;
+  const mirror=(x,y,side,W=rules.width,H=rules.height)=>side?{x:W-1-x,y:H-1-y}:{x,y};
+  const same=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
+  const idle=()=>['hold'];
+
+  function recruit(s,side,kind,x,y,order=idle()) {
+    s.units.push({id:s.nextId++,side,kind,x,y,hp:types[kind].hp,order,cd:0,work:0,cargo:0,
+      fromX:x,fromY:y,walk:0,span:1});
+  }
+
+  function structure(s,side,kind,x,y) {
+    const spec=types[kind];
+    const b={id:s.nextId++,kind,side,x,y,hp:kind==='base'?HP:Math.ceil(spec.hp/4),
+      left:spec.build||0,cd:0,training:null,rally:null,produced:0};
+    s.buildings.push(b);
+    return b;
+  }
+
+  // A half turn exchanges the two spawns, including the resources and obstacles.
+  function start(seed,attempt,size) {
+    if (!Number.isInteger(seed)||seed<0||seed>0xffffffff) throw Error('Invalid seed');
+    const {width:W,height:H}=sizes[size];
+    const rng=new Random(seed), sides=[0,1], small=size==='small', large=size==='large';
+    const bx=small?5:large?11:8;
+    const by=small?rng.range(6,10):rng.range(Math.round(H*.28),Math.round(H*.4));
+    const teams=sides.map(()=>({hp:HP,gold:68,kills:0,mined:0}));
+    const s={seed,size,tick:0,nextId:1,teams,terrain:[],mines:[],buildings:[],units:[],result:null};
+    for (const side of sides) {
+      const home=mirror(bx,by,side,W,H);
+      structure(s,side,'base',home.x,home.y);
+      for (const [dx,dy] of [[-2,-1],[-2,0],[-2,1],[2,1],[2,-1]]) {
+        const {x,y}=mirror(bx+dx,by+dy,side,W,H);
+        const kind=dx===2&&dy===-1?'rider':'worker';
+        recruit(s,side,kind,x,y);
+      }
+    }
+    // Preserve the original terrain and random draw order for version 2 replays.
+    const nodes=[[bx-3,by-4,185],[bx-2,by+5,165]];
+    if (small) {
+      nodes.push([rng.range(10,14),rng.range(17,20),365],
+        [rng.range(15,19),rng.range(3,6),355],[rng.range(20,22),rng.range(10,11),480]);
+    } else {
+      const outposts=large?
+        [[20,9],[22,33],[10,49],[34,53],[36,20],[46,8],[49,40],[57,53],[58,26],[37,34]]:
+        [[16,6],[17,24],[8,33],[28,32],[30,10],[36,21]];
+      for (const [x,y] of outposts)
+        nodes.push([x+rng.range(-2,2),y+rng.range(-2,2),x>W*.38?585:405]);
+    }
+    for (const [x,y,gold] of nodes) for (const side of sides)
+      s.mines.push({id:s.nextId++,...mirror(x,y,side,W,H),gold});
+    const map=Array.from({length:H},()=>Array(W).fill('.'));
+    function put(x,y,c) {
+      if (x<0||y<0||x>=W||y>=H) return;
+      if (x>0&&y>0&&x<W-1&&y<H-1 &&
+          (s.mines.some(m=>dist(m,{x,y})<3) || s.buildings.some(b=>dist(b,{x,y})<6))) return;
+      map[y][x]=map[H-1-y][W-1-x]=c;
+    }
+    for (let x=0;x<W;x++) put(x,0,'T');
+    for (let y=0;y<H;y++) put(0,y,'T');
+    for (let n=0;n<attempt;n++) rng.next();
+    function patch(cx,cy,r,c) {
+      for (let y=-r;y<=r;y++) for (let x=-r;x<=r;x++)
+        if (x*x+y*y*1.55<=r*r+rng.range(-1,1)) put(cx+x,cy+y,c);
+    }
+    if (small) {
+      for (let i=0;i<(attempt<4?14:0);i++) {
+        const water=i<2, cx=water?15+i*7:rng.range(1,23);
+        const cy=water?(i===0?rng.range(9,12):rng.range(3,6)):rng.range(1,22);
+        patch(cx,cy,water?3:rng.range(1,2),water?'~':i%3?'T':'#');
+      }
+    } else {
+      if (large) {
+        // A broken river leaves open crossings and a wide central floodplain.
+        const phase=rng.int(10);
+        for (let y=1;y<29;y++) {
+          if (y>=9&&y<=15) continue;
+          const x=Math.round(W/2+5*Math.sin((y+phase)/5));
+          for (let dx=-rng.range(1,3);dx<=2;dx++) put(x+dx,y,'~');
+        }
+        for (const [x,y] of [[25,45],[29,15],[53,32],[45,54],[11,37]])
+          patch(x+rng.range(-3,3),y+rng.range(-2,2),rng.range(3,5),'~');
+      } else {
+        // Two curving lakes and a rocky island leave several broad routes.
+        const x=rng.range(20,25),y=rng.range(14,18);
+        patch(x,y,5,'~');
+        patch(x+4,y+3,4,'~');
+        patch(37,rng.range(5,9),4,'~');
+        patch(38,15,2,'#');
+      }
+      if (attempt<4) for (let i=0;i<(large?57:25);i++) {
+        const x=rng.range(1,W/2-1), y=rng.range(1,H-2);
+        if (map[y][x]==='~') continue;
+        patch(x,y,rng.range(1,large?3:2),i%4?'T':'#');
+      }
+    }
+    s.terrain=map.map(row=>row.join(''));
+    return s;
+  }
+
+  // A reverse flood per destination is shared by every unit heading there.
+  // Only foundations, resource nodes and terrain block the persistent map.
+  class Navigation {
+    constructor(s) {
+      this.s=s;
+      const {width:W,height:H}=sizes[s.size];
+      this.W=W;
+      this.H=H;
+      this.cell=o=>o.x+o.y*W;
+      this.blocked=new Uint8Array(W*H);
+      this.occupied=new Int32Array(W*H);
+      this.detour=this.frontier();
+      this.fields=new Map();
+      this.jammed=new Map();
+      this.refresh();
+    }
+    refresh() {
+      const {blocked,s,W,H,cell}=this;
+      this.fields.clear();
+      for (let y=0;y<H;y++) for (let x=0;x<W;x++) blocked[x+y*W]=+(s.terrain[y][x]!=='.');
+      for (const m of s.mines) blocked[cell(m)]=1;
+      for (const b of s.buildings) {
+        const r=radius(b);
+        for (let dy=-r;dy<=r;dy++) for (let dx=-r;dx<=r;dx++) blocked[cell(b)+dy*W+dx]=1;
+      }
+      this.links=Array.from({length:W*H},(_,i)=>{
+        const adj=[];
+        if (!blocked[i]) for (const j of [1,-W,W,-1,W+1,1-W,W-1,-W-1]) {
+          if (blocked[i+j]!==0) continue;
+          if (Math.abs(j)!==1 && Math.abs(j)!==W) {
+            const dy=j>0?W:-W;
+            if (blocked[i+dy] || blocked[i+j-dy]) continue;
+          }
+          adj.push(j);
+        }
+        return adj;
+      });
+    }
+    frontier() {
+      const length=this.W*this.H;
+      return {d:new Int16Array(length),q:new Int16Array(length),head:0,n:0};
+    }
+    field(x,y,r,until=-1,avoid=null) {
+      const {W,H}=this;
+      const key=x+W*(y+H*r);
+      let f=!avoid && this.fields.get(key);
+      if (!f) {
+        f=avoid?this.detour:this.frontier();
+        if (!avoid) {
+          if (this.fields.size>=96) this.fields.clear();
+          this.fields.set(key,f);
+        }
+        f.d.fill(30000);
+        f.head=f.n=0;
+        for (let b=Math.max(0,y-r);b<=Math.min(H-1,y+r);b++)
+          for (let a=Math.max(0,x-r);a<=Math.min(W-1,x+r);a++) {
+            const i=a+W*b;
+            if (!this.blocked[i]&&!avoid?.[i]) { f.q[f.n++]=i; f.d[i]=0; }
+          }
+      }
+      // Once the origin is reached, all its closer neighbours already have
+      // distances. A more distant unit can resume the same flood later.
+      const {q,d}=f;
+      while (f.head<f.n && (until<0 || d[until]===30000)) {
+        const i=q[f.head++];
+        for (const j of this.links[i]) if (d[i+j]===30000&&!avoid?.[i+j]) {
+          d[i+j]=d[i]+1;
+          q[f.n++]=i+j;
+        }
+      }
+      return d;
+    }
+  }
+
+  function world(seed,size) {
+    for (let attempt=0;attempt<16;attempt++) {
+      const state=start(seed,attempt,size), nav=new Navigation(state);
+      const {W,cell}=nav;
+      const base=state.buildings[0], d=nav.field(base.x,base.y,2);
+      if (state.units.some(u=>d[cell(u)]===30000) ||
+          state.mines.some(m=>[1,-1,W,-W].every(j=>d[cell(m)+j]===30000))) continue;
+      // Close isolated grass pockets so every visible clearing is usable.
+      state.terrain=state.terrain.map((row,y)=>Array.from(row,(c,x)=>{
+        const i=y*W+x;
+        return !nav.blocked[i]&&d[i]===30000?'T':c;
+      }).join(''));
+      nav.refresh();
+      return {state,nav};
+    }
+    throw Error('No connected terrain');
+  }
+
+  function vacant(s,kind,x,y) {
+    const r=types[kind].r, p={x,y};
+    if (!inside(s,x-r,y-r)||!inside(s,x+r,y+r)) return false;
+    for (let j=y-r;j<=y+r;j++) for (let i=x-r;i<=x+r;i++)
+      if (s.terrain[j][i]!=='.') return false;
+    return !s.mines.some(m=>dist(m,p)<=r) && !s.units.some(u=>dist(u,p)<=r)
+      && !s.buildings.some(b=>dist(b,p)<=r+radius(b));
+  }
+
+  function issue(s,nav,side,orders) {
+    const {W,cell}=nav;
+    const {maxUnits,maxBuildings}=sizes[s.size];
+    const team=s.teams[side], accepted=[], changed=new Set();
+    if (!Array.isArray(orders)) return accepted;
+    const mine=s.units.filter(u=>u.side===side), own=s.buildings.filter(b=>b.side===side);
+    let count=mine.length+own.filter(b=>b.training).length;
+    let sites=own.length+mine.filter(u=>u.order[0]==='place').length;
+    for (const cmd of orders.slice(0,64)) {
+      if (!Array.isArray(cmd)) continue;
+      const [op,id,a,x,y]=cmd;
+      if (op==='train' || op==='rally') {
+        const b=own.find(b=>b.id===id);
+        if (!b || b.left || !['base','barracks'].includes(b.kind)) continue;
+        if (op==='rally') {
+          if (!inside(s,a,x)||nav.blocked[a+x*W]) continue;
+          b.rally={x:a,y:x};
+          accepted.push([op,id,a,x]);
+        } else {
+          const spec=typeof a==='string'&&types[a];
+          if (!spec?.train || (b.kind==='base')!==(a==='worker') || b.training ||
+              count>=maxUnits || team.gold<spec.cost) continue;
+          b.training={kind:a,left:spec.train};
+          team.gold-=spec.cost;
+          count++;
+          accepted.push([op,id,a]);
+        }
+        continue;
+      }
+      const u=mine.find(u=>u.id===id);
+      if (!u || changed.has(id)) continue;
+      let order;
+      if (op==='hold') order=idle();
+      if ((op==='move'||op==='march') && inside(s,a,x) && (!nav.blocked[a+x*W]||
+          (op==='march'&&s.buildings.some(b=>b.x===a&&b.y===x)))) order=[op,a,x];
+      if (op==='attack' && (s.units.some(o=>o.id===a&&o.side!==side) ||
+          s.buildings.some(o=>o.id===a&&o.side!==side))) order=[op,a];
+      if (u.kind==='worker') {
+        if (op==='mine' && s.mines.some(m=>m.id===a&&(m.gold||u.cargo))) order=[op,a];
+        if (op==='assist' && own.some(b=>b.id===a&&b.left)) order=['build',a];
+        if (op==='build' && ['barracks','camp','tower'].includes(a) && inside(s,x,y) &&
+            sites<maxBuildings && team.gold>=types[a].cost && vacant(s,a,x,y) &&
+            nav.field(x,y,types[a].r+1,cell(u))[cell(u)]<30000) order=['place',a,x,y];
+      }
+      if (!order || same(u.order,order)) continue;
+      if (u.order[0]==='place') { team.gold+=types[u.order[1]].cost; sites--; }
+      if (order[0]==='place') { team.gold-=types[a].cost; sites++; }
+      changed.add(id);
+      u.order=order;
+      u.work=0;
+      accepted.push([op,id,...order.slice(1)]);
+    }
+    return accepted;
+  }
+
+  function step(s,nav,hits) {
+    const {W,cell,occupied}=nav;
+    const all=[...s.units,...s.buildings];
+    const entities=new Map(all.map(o=>[o.id,o]));
+    const damage=new Map(), moves=new Map(), sites=[];
+    occupied.fill(0);
+    for (const u of s.units) occupied[cell(u)]=u.id;
+    function go(u,target,r) {
+      if (u.walk) return;
+      const p=cell(u);
+      let d=nav.field(target.x,target.y,r,p);
+      if (!d[p]||d[p]===30000) return;
+      // Keep using traffic-aware routing for several steps to clear a queue.
+      if (nav.jammed.get(u.id)>s.tick) {
+        occupied[p]=0;
+        const detour=nav.field(target.x,target.y,r,p,occupied);
+        occupied[p]=u.id;
+        if (detour[p]!==30000) d=detour;
+      }
+      let best=Infinity, dest;
+      for (const j of nav.links[p]) {
+        const i=p+j;
+        if (d[i]>=d[p] || occupied[i]) continue;
+        const dx=target.x-i%W, dy=target.y-Math.floor(i/W);
+        // Prefer a straight approach. Reverse tie breaks with the spawn orientation.
+        const cost=d[i]*4000+dx*dx+dy*dy+(j*(u.side?-1:1))*.001;
+        if (cost<best) { best=cost; dest=i; }
+      }
+      if (dest===undefined) {
+        nav.jammed.set(u.id,s.tick+24);
+        return;
+      }
+      const other=moves.get(dest);
+      if (other===undefined) moves.set(dest,u);
+      else if (other && other.side!==u.side) moves.set(dest,null);
+    }
+
+    function fight(u,op,target) {
+      const spec=types[u.kind];
+      const auto=op!=='attack'||!target;
+      let distance=Infinity;
+      if (auto) {
+        let best=Infinity;
+        for (const v of all) {
+          if (v.side===u.side || (u.kind==='base'||u.kind==='tower') && v.left!==undefined) continue;
+          const d=dist(u,v)-radius(v);
+          if (d>(op==='march'?Math.max(5,spec.range):spec.range)) continue;
+          const score=d+(v.kind==='worker'?1:v.left!==undefined?2:0);
+          if (score<best) { best=score; target=v; distance=d; }
+        }
+      } else distance=dist(u,target)-radius(target);
+      if (!target) return false;
+      if (distance>spec.range) {
+        go(u,target,spec.range+radius(target));
+      } else if (!u.cd) {
+        const bonus=(u.kind==='giant'&&target.left!==undefined)?10:spec.bonus?.[target.kind]||0;
+        damage.set(target.id,(damage.get(target.id)||0)+spec.dmg+bonus);
+        u.cd=spec.cd;
+        if (hits) hits.push([u.id,target.id]);
+      }
+      return true;
+    }
+
+    function harvest(u,id) {
+      if (u.cargo) {
+        let drop, best=30000;
+        for (const b of s.buildings) if (b.side===u.side&&!b.left&&(b.kind==='base'||b.kind==='camp')) {
+          const d=nav.field(b.x,b.y,2,cell(u))[cell(u)];
+          if (d<best) { best=d; drop=b; }
+        }
+        if (!drop) return;
+        if (best>0) return go(u,drop,2);
+        s.teams[u.side].gold+=u.cargo;
+        s.teams[u.side].mined+=u.cargo;
+        u.cargo=0;
+      }
+      const m=s.mines.find(m=>m.id===id);
+      if (!m?.gold) { u.order=idle(); return; }
+      if (dist(u,m)>1) return go(u,m,1);
+      if (++u.work>=rules.harvest) {
+        u.cargo=Math.min(m.gold,rules.load);
+        m.gold-=u.cargo;
+        u.work=0;
+      }
+    }
+
+    for (const b of s.buildings) {
+      if (b.left) continue;
+      if (b.cd) b.cd--;
+      if (types[b.kind].dmg) fight(b,'hold');
+    }
+    for (const u of s.units) {
+      if (u.cd) u.cd--;
+      if (u.walk && --u.walk) continue;
+      const [op,a,x,y]=u.order, t=entities.get(a);
+      if (op==='mine') { harvest(u,a); continue; }
+      if (op==='place') {
+        const r=types[a].r;
+        if (dist(u,{x,y})>r+1 && ++u.work<400) go(u,{x,y},r+1);
+        else sites.push({u,x,y,kind:a});
+        continue;
+      }
+      if (op==='build') {
+        if (!t?.left) { u.order=idle(); continue; }
+        if (dist(u,t)>radius(t)+1) { go(u,t,radius(t)+1); continue; }
+        const spec=types[t.kind];
+        const progress=n=>Math.ceil(spec.hp*(1-.75*n/spec.build));
+        t.hp+=progress(t.left-1)-progress(t.left);
+        if (!--t.left) u.order=idle();
+        continue;
+      }
+      if (op==='attack'&&!t) { u.order=idle(); continue; }
+      if (op!=='move' && fight(u,op,op==='attack'?t:null)) continue;
+      if (op==='move'||op==='march') {
+        const r=nav.blocked[a+x*W]?2:0;
+        if (dist(u,{x:a,y:x})<=r) u.order=idle();
+        else go(u,{x:a,y:x},r);
+      }
+    }
+
+    for (const o of all) {
+      o.hp-=damage.get(o.id)||0;
+      if (o.kind==='base') s.teams[o.side].hp=Math.max(0,o.hp);
+      if (o.hp<=0 && o.left===undefined) {
+        s.teams[1-o.side].kills++;
+        nav.jammed.delete(o.id);
+        if (o.order[0]==='place') s.teams[o.side].gold+=types[o.order[1]].cost;
+      }
+    }
+    s.units=s.units.filter(u=>u.hp>0);
+    const old=s.buildings.length;
+    s.buildings=s.buildings.filter(b=>b.hp>0);
+    for (const [i,u] of moves) if (u&&u.hp>0) {
+      u.fromX=u.x; u.fromY=u.y;
+      u.x=i%W; u.y=Math.floor(i/W);
+      const diag=u.x!==u.fromX&&u.y!==u.fromY;
+      u.span=u.walk=Math.round(types[u.kind].step*(diag?1.4:1));
+    }
+    // All sites disputed on the same tick are refunded, regardless of seat.
+    for (const p of sites) {
+      const {kind,x,y,u}=p, spec=types[kind];
+      const conflict=sites.some(q=>q!==p&&q.u.hp>0&&dist(p,q)<=spec.r+radius(q));
+      if (u.hp<=0) continue;
+      if (conflict || dist(u,p)!==spec.r+1 || !vacant(s,kind,x,y)) {
+        s.teams[u.side].gold+=spec.cost;
+        u.order=idle();
+      } else {
+        const b=structure(s,u.side,kind,x,y);
+        u.order=['build',b.id];
+      }
+      u.work=0;
+    }
+    if (s.buildings.length!==old||sites.length) nav.refresh();
+    for (const b of s.buildings) if (b.training&&--b.training.left<=0) {
+      const dir=b.side?-1:1;
+      let pos, best=Infinity;
+      for (let dx=2;dx>=-2;dx--) for (let dy=-2;dy<=2;dy++) {
+        if (Math.max(Math.abs(dx),Math.abs(dy))!==2) continue;
+        const p={x:b.x+dx*dir,y:b.y+dy*dir};
+        if (!inside(s,p.x,p.y) || nav.blocked[cell(p)] || s.units.some(u=>cell(u)===cell(p))) continue;
+        const score=b.rally?dist(p,b.rally):Math.abs(dy)-dx;
+        if (score<best) { best=score; pos=p; }
+      }
+      if (!pos) { b.training.left=1; continue; }
+      const order=b.rally?['march',b.rally.x,b.rally.y]:idle();
+      recruit(s,b.side,b.training.kind,pos.x,pos.y,order);
+      b.produced++;
+      b.training=null;
+    }
+    s.tick++;
+    const hp=s.teams.map(a=>a.hp);
+    if (!hp[0]||!hp[1]||s.tick===sizes[s.size].limit) {
+      const base=!hp[0]||!hp[1];
+      const score=s.teams.map((a,i)=>a.hp+Math.floor(a.gold/5)+[...s.units,...s.buildings].reduce((sum,o)=>{
+        const spec=types[o.kind];
+        return sum+(o.side===i?Math.floor(spec.cost*o.hp/spec.hp):0);
+      },0));
+      const d=base?hp[0]-hp[1]:score[0]-score[1];
+      s.result={winner:d>0?0:d<0?1:-1,reason:base?'base':'score',tick:s.tick,hp,score};
+    }
+  }
+
+  class Match {
+    constructor(seed,players,size=DEFAULT_SIZE) {
+      this.rules=rulesFor(size);
+      const {state,nav}=world(seed,size);
+      this.state=state;
+      this.nav=nav;
+      this.log={version:3,seed,size,players,orders:[]};
+    }
+    advance(pair,frame) {
+      const s=this.state;
+      if (s.result) throw Error('Match already ended');
+      const left=issue(s,this.nav,0,pair[0]), right=issue(s,this.nav,1,pair[1]);
+      if (left.length || right.length) this.log.orders.push([s.tick,left,right]);
+      for (let i=0;i<HZ&&!s.result;i++) {
+        const hits=frame&&[];
+        step(s,this.nav,hits);
+        if (frame) frame(s,hits);
+      }
+      if (s.result) this.log.result=s.result;
+    }
+  }
+
+  function replay(log,frame) {
+    const size=log?.version===2?'small':log?.size;
+    if (![2,3].includes(log?.version) || typeof size!=='string' || !Object.hasOwn(sizes,size) ||
+        !Array.isArray(log.players) || log.players.length!==2 ||
+        !log.players.every(p=>typeof p==='string' && p.length<=64) ||
+        !Array.isArray(log.orders) || log.orders.length>sizes[size].limit/HZ) throw Error('Invalid replay');
+    const game=new Match(log.seed,log.players,size);
+    if (frame) frame(game.state,[]);
+    let i=0;
+    while (!game.state.result) {
+      const row=log.orders[i];
+      const pair=row?.[0]===game.state.tick?[row[1],row[2]]:[];
+      if (pair.length) i++;
+      game.advance(pair,frame);
+    }
+    if (JSON.stringify(game.log.orders)!==JSON.stringify(log.orders) ||
+        Object.keys(game.log.result).some(k=>JSON.stringify(game.log.result[k])!==JSON.stringify(log.result?.[k]))) {
+      throw Error('Replay mismatch');
+    }
+    return game.state;
+  }
+  return {Match,replay,types,sizes,rules,rulesFor,dist,vacant,mirror,HZ,HP,
+    W:rules.width,H:rules.height,LIMIT:rules.limit};
+})();
+if (typeof module!=='undefined') module.exports=Pine;

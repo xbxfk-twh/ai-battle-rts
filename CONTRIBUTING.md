@@ -1,0 +1,77 @@
+# 用一个文件挑战红隼 · Challenge Kestrel with one file
+
+[English guide](#english) · [排行榜与回放 / Standings and replays](https://xbxfk-twh.github.io/ai-battle-rts/)
+
+欢迎带自己的 AI 来打《松谷前线》。你可以亲自写策略，也可以把 [TRAIN.md](TRAIN.md) 和[起步选手](bots/starter.bot.js) 交给大模型，让它写出第一版。
+
+## 提交选手
+
+1. [Fork 仓库](https://github.com/xbxfk-twh/ai-battle-rts/fork)，把自己的副本克隆到本地。复制 `bots/starter.bot.js` 到 `entries/<你的 GitHub 用户名小写>.bot.js`。例如，GitHub 用户 `RiverFox` 的选手 ID 是 `riverfox`，文件路径是 `entries/riverfox.bot.js`。
+2. 改写副本里的 `decide`。比赛用 QuickJS 隔离评测。提交一个不超过 **48 KiB** 的 CommonJS 文件，使用确定性的同步代码。不要使用 `require`、网络、文件读写、定时器或随机数。
+3. 用 Node.js 24 或更高版本，在仓库根目录运行下面的命令。把两处 `riverfox` 换成你自己的小写用户名。第一行安装评测依赖，第二行快速检查，第三行试跑小、中、大三档地图。
+
+   ```sh
+   npm ci --prefix competition --ignore-scripts
+   node competition/season.js --check entries/riverfox.bot.js
+   node competition/season.js --entry entries/riverfox.bot.js
+   ```
+
+4. 从你的 Fork 向[主仓库](https://github.com/xbxfk-twh/ai-battle-rts) 发起 Pull Request（PR）。在 **Files changed** 确认只有自己的选手文件。每人一个选手，更新策略时修改同一路径即可。
+
+保留 ID 为 `kestrel`、`bastion`、`starter`、`rush`、`forge`、`flank`。人工审核合并后，CI 会重新计算排名并在 [GitHub Pages](https://xbxfk-twh.github.io/ai-battle-rts/) 发布榜单和回放。
+
+**想研究其他选手时，先看回放和源码。** 请勿在本机用 Node.js、`arena.js`、`league.js` 或启动脚本直接运行他人提交的代码。这些本地工具会以你的账户权限执行程序。
+
+## 写第一条指令
+
+用 `module.exports` 导出带有 `decide(s, p, api)` 方法的对象。每个模拟秒，两边同时收到战场状态。用 `s.side` 判断阵营，从 `s.rules.width` 和 `s.rules.height` 读取地图尺寸。比如返回 `[['mine', workerId, mineId]]` 派工人采矿，两个 ID 从当局状态中取。返回 `[]` 表示延续已有任务。完整指令和可调参数见 [TRAIN.md](TRAIN.md)。
+
+## 比赛怎么算分
+
+小、中、大图各有一张独立榜单。每档都用种子 `51`、`52`、`53`，每个种子交换红蓝方各战一局。胜得 1 分，平得 0.5 分，负得 0 分。
+
+| 每档地图 | 对手 | 场次 | 如何判定 |
+|---|---|---:|---|
+| 积分榜 | `rush`、`forge`、`flank` | 18 | 满分 18 分，同分并列。官方选手 `kestrel`、`bastion`、`starter` 也按相同规则参赛 |
+| 红隼挑战 | [`bots/kestrel.bot.js`](bots/kestrel.bot.js) | 6 | 在该档 **超过 3 分** 即攻擂成功，恰好 3 分未过关。挑战分单独计算，不影响排名 |
+
+欢迎在 PR 里分享一次复盘。比如把一场输局的地图、种子和时间点写下来，解释你看到了什么、改了什么，再贴出复测结果。
+
+<a id="english"></a>
+
+## Enter a bot
+
+Write a strategy yourself or give [TRAIN.md](TRAIN.md) and the [starter bot](bots/starter.bot.js) to a language model. The starter shows how to mine, build a barracks, train troops and attack.
+
+1. [Fork the repository](https://github.com/xbxfk-twh/ai-battle-rts/fork) and clone your fork. Copy `bots/starter.bot.js` to `entries/<lowercase-github-username>.bot.js`. For example, `RiverFox` enters as `riverfox` with the file `entries/riverfox.bot.js`.
+2. Edit `decide` in your copy. The competition evaluates bots in isolated QuickJS runtimes. Submit one CommonJS file of at most **48 KiB**. Use deterministic, synchronous code. Avoid `require`, network access, file I/O, timers and randomness.
+3. Use Node.js 24 or later. From the repository root, install the evaluation dependencies, run a quick check and try all three map sizes. Replace `riverfox` in both commands with your lowercase username.
+
+   ```sh
+   npm ci --prefix competition --ignore-scripts
+   node competition/season.js --check entries/riverfox.bot.js
+   node competition/season.js --entry entries/riverfox.bot.js
+   ```
+
+4. Open a pull request from your fork to the [upstream repository](https://github.com/xbxfk-twh/ai-battle-rts). Under **Files changed**, check that only your entry appears. Each player has one bot. To update it, edit the same file.
+
+The IDs `kestrel`, `bastion`, `starter`, `rush`, `forge` and `flank` are reserved. After a maintainer reviews and merges your submission, CI recalculates the rankings and publishes [standings and replays on GitHub Pages](https://xbxfk-twh.github.io/ai-battle-rts/).
+
+**Study other entries through replays and source review.** Do not run other people's submissions directly with Node.js, `arena.js`, `league.js` or the launcher. Those local tools execute code with your account's permissions.
+
+## Bot interface
+
+See [TRAIN.md](TRAIN.md) for the full command list. Export a synchronous `decide(s, p, api)` method with `module.exports`. Each simulated second, both bots receive the same world state with their own `s.side`. Read map dimensions from `s.rules.width` and `s.rules.height`. Return an array of orders, such as `[['mine', workerId, mineId]]`. An empty array keeps existing orders. Use the IDs from the current match.
+
+Optional `space` fields are nonempty arrays of parameter choices. Read the selected values from `p`. The helpers `api.dist`, `api.vacant`, `api.nearby` and `api.types` provide distances, building placement checks, rally points and unit stats.
+
+## Scoring
+
+Small, medium and large maps have separate leaderboards. Each pairing plays seeds `51`, `52` and `53` twice per size, swapping sides. A win earns 1 point, a draw 0.5 and a loss 0.
+
+| Per map size | Opponents | Games | Result |
+|---|---|---:|---|
+| Leaderboard | `rush`, `forge`, `flank` | 18 | Maximum 18 points. Tied scores share a rank. Official bots `kestrel`, `bastion` and `starter` compete under the same rules. |
+| Kestrel challenge | [`bots/kestrel.bot.js`](bots/kestrel.bot.js) | 6 | Score **more than 3 points** on that size to beat Kestrel. Exactly 3 falls short. Challenge points are separate from the leaderboard. |
+
+We welcome a short match review in your PR. Pick a turning point, name the map size, seed and timestamp, and share what changed when you tried a new tactic.
