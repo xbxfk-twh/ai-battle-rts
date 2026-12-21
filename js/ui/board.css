@@ -37,11 +37,11 @@ nav{background:#17232cef;color:#ffefd1;font-weight:600;border:2px solid #141a20;
 nav a,nav button{display:flex;align-items:center;gap:8px;padding:0 13px;height:38px}
 nav svg{color:var(--gold);width:20px}
 nav button{font:600 14px var(--number);border-left:1px solid #736451}
-#archive{border-right:1px solid #736451}
-#archive small{display:none;font:600 13px var(--number)}
+.archive{border-right:1px solid #736451}
+.archive small{display:none;font:600 13px var(--number)}
 
 .desk{display:grid;grid-template-columns:minmax(0,718px) minmax(360px,1fr);gap:16px;align-items:stretch}
-.theater,.ranking,.challenge,dialog{
+.theater,.ranking,.challenge,#exhibition,dialog{
   border:2px solid #0a1017;
   background:var(--slate);
   box-shadow:inset 0 0 0 1px #50606a,inset 0 2px #6b7a7c,0 3px #080e14;
@@ -71,7 +71,24 @@ meter::-moz-meter-bar{background:currentColor}
 .blue{color:#7bc6ff}
 .red{color:#ff8e79}
 .cross{color:#f4ce84;width:22px;height:22px}
+#heroes{display:grid;grid-template-columns:1fr auto 1fr;background:linear-gradient(110deg,#172f47,#17212b 49%,#452831);border-bottom:2px solid #101820;padding-inline:10px;height:37px;align-items:center}
+#heroes div,#heroes button{display:flex;align-items:center;gap:10px}
+#heroes div:last-child{flex-direction:row-reverse}
+#heroes strong{font:700 13px var(--number);letter-spacing:-1px;width:21px;text-align:center;background:#111c27;border:1px solid #61778c;color:#f0e4c8}
+#heroes small{color:var(--muted)}
+#heroes button{height:33px;font-size:14px;gap:4px;padding:0 4px;color:#ebebdf}
+#heroes button[aria-pressed=true]{box-shadow:inset 0 -2px var(--gold);background:#0e1e29}
+#heroes [data-kind]:before{content:"";width:7px;height:7px;border-radius:50%;border:2px solid var(--gold);margin-right:2px}
+#heroes [data-kind=sage]:before{border-color:#64f7ef}
+#heroes em,#heroes b{font:13px var(--number);color:#bfd2d8}
+#heroes em{margin-right:-4px}
+#heroes b{font-weight:bold;color:#fff4d7}
+#heroes #skill{color:var(--gold);height:28px;padding:0 13px;background:#40352b;box-shadow:inset 0 0 0 1px #9c774e,0 1px #090e14}
+#heroes button:hover:not(:disabled),#exhibition:hover strong{color:#fff}
+#skill svg{width:16px;height:16px}
 #focus{position:relative;background:#111c20;aspect-ratio:2;overflow:hidden;touch-action:none;user-select:none;cursor:pointer}
+#focus span{position:absolute;pointer-events:none;top:6px;left:6px;border-left:3px solid;background:#10181eef;padding:3px 10px;font-weight:bold;font-size:14px}
+#focus span.red{right:6px;left:auto;border-right:3px solid;border-left:0}
 #focus.zoomed{cursor:grab}#focus.dragging{cursor:grabbing}
 #screen{position:absolute;inset:0;transform-origin:0 0;height:100%}
 #finished,#loading{position:absolute;display:grid;place-items:center;font:24px var(--pixel);text-shadow:0 2px #000;pointer-events:none;color:var(--gold)}
@@ -101,6 +118,15 @@ meter::-moz-meter-bar{background:currentColor}
 #full svg{height:16px;width:16px}
 #full:hover{color:white}
 
+#exhibition{display:flex;align-items:center;gap:12px;padding:12px 20px;background:linear-gradient(105deg,#542d2c,#312733 39%,#19384a 52%,#184049);box-shadow:inset 0 0 0 1px #677474,inset 0 2px #8a827b,0 3px #080e14}
+#exhibition>span{display:flex;align-items:center;gap:11px}
+#exhibition svg{width:45px;height:45px;filter:drop-shadow(0 2px #13181f)}
+#exhibition b{font:24px/1 var(--pixel);color:#fff3cb;text-shadow:0 2px #13131e}
+#exhibition small{font-size:15px;color:#d9e4e0}
+#exhibition i{font:italic bold 18px var(--number);color:#fbd28b;margin-inline:12px}
+#exhibition strong{margin-left:auto;color:var(--gold);font-size:14px}
+#exhibition:hover{outline:1px solid var(--gold);outline-offset:-3px}
+#exhibition+aside{grid-column:2;grid-row:1/3}
 aside{display:grid;grid-template-rows:auto 1fr auto;gap:10px;min-width:0}
 #maps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 #maps button{position:relative;isolation:isolate;aspect-ratio:1.68;min-width:0;background:#15232d;border:2px solid #10171e;box-shadow:0 2px #060d12,inset 0 0 0 1px #617178;display:flex;align-items:flex-end;justify-content:center;gap:7px;padding-bottom:8px}
@@ -146,6 +172,7 @@ select,#pager button{background:#1c2831;color:#d8e1e2;border:1px solid #45545c;f
 .match{display:grid;grid-template-columns:1fr 1fr 2fr 42px 2fr 1.4fr 1fr 1fr;text-align:center;align-items:center;gap:4px;min-height:48px;border-bottom:1px solid #28343a;font-size:14px}
 .headings{min-height:34px;background:#202d36;font-size:13px;color:#b5c0c6}
 .match strong,.duel{color:#f3c685;font-weight:400}
+.showcase{color:#86ddd5}
 .match .play{border-width:5px 0 5px 8px;margin-right:4px}
 .match small,.vs{color:var(--muted);font:14px var(--number)}
 .vs{font-size:12px;color:#81909b}
@@ -185,6 +212,7 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
 @media(max-width:934px) {
   main{width:min(718px,96vw)}
   .desk{display:block}
+  #exhibition{width:100%;margin-top:13px}
   aside{margin-top:16px}
   #maps button{aspect-ratio:auto;height:78px}
   #maps canvas{object-fit:cover;object-position:center 35%}
@@ -203,7 +231,7 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   nav{font-size:13px}
   nav button,nav a{padding:0 8px;height:34px}
   nav svg{display:none}
-  #archive small{display:inline}#archive span{display:none}
+  .archive small{display:inline}.archive span{display:none}
   .fixture{height:40px;gap:11px}
   .fixture div{gap:4px}
   .fixture meter{width:30%;height:6px}
@@ -219,6 +247,7 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   #minus{margin-left:6px}
   #zoom{width:35px;font-size:12px}
   #finished{font:600 15px system-ui}
+  #focus span{font-size:12px;padding:1px 5px}
   #full{font-size:13px;padding-left:9px;gap:4px}
   #full svg{display:none}
   .controls{height:44px;gap:5px}
@@ -244,15 +273,50 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   footer{gap:15px}
   footer span{display:none}
 }
+@media(max-width:650px),(min-width:935px) and (max-width:1090px) {
+  #heroes{padding-inline:4px;height:36px}
+  #heroes div{gap:6px}
+  #heroes button{font-size:13px;padding:0;gap:3px}
+  #heroes #skill{padding-inline:7px}
+  #heroes em{display:none}
+  #heroes div:has(button:not([hidden])~button:not([hidden])) strong{display:none}
+  #exhibition{gap:7px;padding:8px 14px}
+  #exhibition i{margin-inline:5px}
+  #exhibition>span{align-items:flex-start;flex-direction:column;gap:4px}
+  #exhibition small{font-size:13px}
+  #exhibition svg{width:38px;height:38px}
+}
 @media(max-width:500px) {
   .fixture>div>svg{display:none}
   .fixture{padding-inline:6px;gap:6px}
   .fixture b{font-size:17px}
+  #heroes [data-kind]:before{width:5px;height:5px;margin-right:0}
+  #heroes b{font-size:12px;color:var(--gold)}
+  #heroes [data-kind=sage] b{color:#64f7ef}
+  #heroes div{gap:5px}
+  #heroes #skill{font-size:12px;padding-inline:4px;gap:1px}
+  #exhibition{padding:9px;gap:4px}
+  #exhibition b{font-size:19px}
+  #exhibition small,#exhibition strong{font-size:12px}
+  #exhibition i{font-size:14px}
+  #exhibition svg{width:32px;height:32px}
+  :lang(en) #heroes [data-kind=vanguard] span{font-size:0}
+  :lang(en) #heroes [data-kind=vanguard] span:after{content:"Van";font-size:12px}
 }
 @media(max-width:380px) {
   .brand div{letter-spacing:0;padding:0 4px}
   h1{font-size:30px}
-  nav a,nav button{padding-inline:6px}
+  nav a,nav button{padding-inline:5px}
+  nav .archive{padding-inline:4px}
+  #exhibition svg{width:23px;height:23px}
+  #exhibition i{margin-inline:2px}
+  #exhibition{padding:7px 5px}
+  #heroes [data-kind]:before{display:none}
+  #heroes button{font-size:12px}
+  #heroes #skill svg{width:13px}
+  #heroes div{gap:3px}
+  #heroes #skill{padding-inline:3px}
+  #replays h2{font-size:19px}
   .fixture meter{display:none}
   .fixture{padding-inline:3px;gap:3px}
   .fixture b{font-size:15px}
@@ -268,4 +332,10 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   .match{grid-template-columns:1fr .75fr 1.4fr 16px 1.4fr 18px}
   .match time,.headings span:nth-last-child(2){display:none}
   #maps b{font-size:20px}
+}
+@media(max-width:345px){
+  h1{font-size:27px}
+  .brand div{font-size:10px}
+  nav a,nav button{padding-inline:4px;font-size:12px}
+  #exhibition>svg{display:none}
 }

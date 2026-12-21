@@ -3,7 +3,7 @@
 // Replay once. All positions and camera cuts are functions of game time,
 // including when the caller seeks backwards or skips frames.
 function preview(canvas,log) {
-  const frames=[], hits=[];
+  const frames=[], hits=[], casts=[];
   const copy=o=>({...o});
   Pine.replay(log,(s,events)=>{
     const prev=frames.at(-1);
@@ -14,7 +14,8 @@ function preview(canvas,log) {
         if (a&&b) hits.push({tick:s.tick,x:(a.x+b.x)/2,y:(a.y+b.y)/2});
       }
     }
-    frames.push({tick:s.tick,seed:s.seed,size:s.size,terrain:s.terrain,hits:events,
+    for (const e of s.effects||[]) if (e.tick===s.tick) casts.push(e);
+    frames.push({tick:s.tick,seed:s.seed,size:s.size,terrain:s.terrain,hits:events,effects:s.effects,
       teams:s.teams.map(copy),units:s.units.map(copy),creeps:(s.creeps||[]).map(copy),
       mines:s.mines.map((m,i)=>prev?.mines[i].gold===m.gold?prev.mines[i]:copy(m)),
       buildings:s.buildings.map(b=>({...b,training:b.training&&copy(b.training)}))});
@@ -35,14 +36,16 @@ function preview(canvas,log) {
       x+=h.x; y+=h.y; n++;
       if (h.tick<tick-14) opening++;
     }
-    const shot={tick,x:x/n,y:y/n}, kinds=new Set(), army=[0,0];
+    const shot={tick,x:x/n,y:y/n}, kinds=new Set(), army=[0,0], heroes=new Set();
     const s=frames[Math.max(0,tick-20)], visible=o=>near(o,shot,9,4.5);
     for (const u of s.units) if (visible(u)&&u.kind!=='worker') {
       kinds.add(u.kind);
       army[u.side]++;
+      if (u.level) heroes.add(u.side);
     }
     const score=Math.min(n,25)+Math.min(opening,5)*2+kinds.size*5+
-      Math.min(...army,8)*3+6*s.mines.some(m=>m.gold&&visible(m))+4*s.buildings.some(visible);
+      Math.min(...army,8)*3+6*s.mines.some(m=>m.gold&&visible(m))+4*s.buildings.some(visible)+
+      heroes.size*12+(frames[tick].effects?.some(visible)?12:0);
     return {...shot,score};
   });
   const ranked=[...shots].sort((a,b)=>b.score-a.score), highlights=[];
@@ -53,7 +56,9 @@ function preview(canvas,log) {
       highlights.push({tick,x,y});
     }
   }
-  const start=Math.max(0,(highlights[0]?.tick||0)-20);
+  // Leave time to watch a hero fight before the result covers the map.
+  const feature=(casts.length && highlights.find(h=>end-h.tick>=30*Pine.HZ)) || highlights[0];
+  const start=Math.max(0,(feature?.tick||0)-20);
   highlights.sort((a,b)=>a.tick-b.tick);
 
   // One keyframe every two seconds. Follow a marching formation between
@@ -68,7 +73,7 @@ function preview(canvas,log) {
       const h=shots[j], score=h.score+(prev&&near(prev,h,7,4)?8:0);
       if (score>best) { best=score; target=h; }
     }
-    if (t===start&&ranked.length) target=ranked[0];
+    if (t===start&&feature) target=feature;
     if (!target) {
       const moving=s.units.filter(u=>u.kind!=='worker'&&u.walk);
       for (const u of moving) {
@@ -85,7 +90,7 @@ function preview(canvas,log) {
   const terrain=frames[0].terrain;
   const W=canvas.width=terrain[0].length*16, H=canvas.height=terrain.length*16;
   const limit=Math.ceil(W/176);
-  let render=renderer(canvas,frames), zoom=1, x=0, y=0, following=false;
+  let render=renderer(canvas,frames), zoom=1, x=0, y=0, following=false, target=null;
 
   // Pan the native map surface. Even when the replay is paused a gesture
   // needs only a CSS update, and every camera fits the same 2:1 viewport.
@@ -99,22 +104,39 @@ function preview(canvas,log) {
   function move(factor,from=center,to=from) {
     const next=Math.max(1,Math.min(limit,zoom*factor));
     following=false;
+    target=null;
     x+=from.x/zoom-to.x/next;
     y+=from.y/zoom-to.y/next;
     zoom=next;
     project();
   }
+  function centerOn(cx,cy) {
+    x=Math.round((cx+.5)*16-W/(2*zoom))/W;
+    y=Math.round((cy+.15)*16-H/(2*zoom))/H;
+    project();
+  }
   function track(tick) {
+    if (target) {
+      // Frame both the caster and the impact, then follow the moving hero.
+      const e=target;
+      if (e.skill && tick>=e.tick-4 && tick<e.tick+13)
+        return centerOn(e.x*.6+e.fromX*.4,e.y*.6+e.fromY*.4);
+      const u=frames[Math.floor(tick)].units.find(u=>u.id===e.id);
+      if (u) {
+        const f=Math.max(0,u.walk-tick%1)/u.span;
+        return centerOn(u.x+(u.fromX-u.x)*f,u.y+(u.fromY-u.y)*f);
+      }
+      target=null;
+    }
     const f=(tick-keys[0].tick)/span;
     const a=keys[Math.floor(f)], b=keys[Math.ceil(f)], t=f%1;
     const k=near(a,b,11,8)?t*t*(3-2*t):Number(t>=.5);
-    x=Math.round((a.x+(b.x-a.x)*k+.5)*16-W/(2*zoom))/W;
-    y=Math.round((a.y+(b.y-a.y)*k+.15)*16-H/(2*zoom))/H;
-    project();
+    centerOn(a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k);
   }
-  function follow(tick) {
+  function follow(tick,actor=null) {
     following=true;
-    zoom=W/352;
+    target=actor;
+    zoom=W/(actor?304:352);
     track(tick);
   }
   function draw(tick) {
@@ -122,10 +144,10 @@ function preview(canvas,log) {
     tick=Math.max(0,Math.min(end,tick));
     if (following) track(tick);
     render(tick);
-    return frames[Math.floor(tick)].teams;
+    return frames[Math.floor(tick)];
   }
   project();
-  return {draw,start,end,highlights,limit,move,follow,
-    get zoom(){return zoom;}, get following(){return following;},
+  return {draw,start,end,highlights,casts,limit,move,follow,
+    get zoom(){return zoom;}, get following(){return following;}, get target(){return target;},
     destroy(){render=null; frames.length=0; canvas.width=1;}};
 }

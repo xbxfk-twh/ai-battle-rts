@@ -25,7 +25,7 @@ const Pine = (() => {
     medium: {width:112,height:56, limit:3600, maxUnits:44, maxBuildings:22},
     large:  {width:160,height:80, limit:4800, maxUnits:52, maxBuildings:26}
   };
-  const types={
+  const v4Types={
     base:     {...classicTypes.base,supply:10},
     camp:     classicTypes.camp,
     barracks: classicTypes.barracks,
@@ -39,10 +39,33 @@ const Pine = (() => {
     wolf:     {hp:34,step:4,dmg:4,range:1,cd:11,alert:4,leash:7,bounty:10},
     bear:     {hp:76,step:6,dmg:8,range:1,cd:15,alert:5,leash:8,bounty:22}
   };
-  function rulesFor(size=DEFAULT_SIZE,classic=false) {
+  const levels=[0,24,62,112,180];
+  const upgrade={cost:128,time:120};
+  const spells={
+    cleave:    {hero:'vanguard',level:1,cd:60,range:2,radius:2,power:14,growth:3},
+    storm:     {hero:'vanguard',level:3,cd:180,range:6,radius:3,power:27,growth:4},
+    mend:      {hero:'sage',level:1,cd:65,range:5,radius:3,power:16,growth:3},
+    sanctuary: {hero:'sage',level:3,cd:180,range:5,radius:4,power:26,growth:5,duration:70}
+  };
+  const types={
+    ...v4Types,
+    worker:{...v4Types.worker,cost:16,pop:2},
+    guard: {...v4Types.guard,cost:28,pop:3,hp:56,dmg:8,cd:10,bonus:{rider:9},armor:2},
+    bow:   {...v4Types.bow,cost:34,pop:3,hp:25,dmg:8,cd:14,range:6,bonus:{guard:3}},
+    rider: {...v4Types.rider,cost:46,pop:4,hp:55,dmg:9,bonus:{bow:10,worker:4,sage:5}},
+    giant: {...v4Types.giant,cost:64,pop:6,hp:115,dmg:15,cd:15,armor:3,siege:22},
+    vanguard:{hero:true,hp:142,cost:108,pop:6,train:55,step:3,dmg:12,cd:10,range:1,
+      aura:5,skill:'cleave',ultimate:'storm',growth:22},
+    sage:{hero:true,hp:105,cost:108,pop:6,train:55,step:4,dmg:9,cd:13,range:5,
+      aura:5,skill:'mend',ultimate:'sanctuary',growth:17}
+  };
+  function rulesFor(size=DEFAULT_SIZE,version=5) {
     if (typeof size!=='string'||!Object.hasOwn(sizes,size)) throw Error('Invalid size: use small, medium or large');
-    if (classic) return {types:classicTypes,size,...classicSizes[size],hz:HZ,harvest:14,load:5};
-    return {types,size,...sizes[size],hz:HZ,harvest:22,load:5,initialGold:72};
+    if (version===true||version===2||version===3)
+      return {types:classicTypes,size,...classicSizes[size],hz:HZ,harvest:14,load:5};
+    const economy={size,...sizes[size],hz:HZ,harvest:22,load:5,initialGold:72};
+    if (version===4) return {...economy,types:v4Types};
+    return {...economy,types,levels,spells,upgrade};
   }
   const rules=rulesFor();
   const inside=(s,x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&
@@ -54,14 +77,23 @@ const Pine = (() => {
   const idle=()=>['hold'];
 
   function recruit(s,side,kind,x,y,order=idle()) {
-    s.units.push({id:s.nextId++,side,kind,x,y,hp:types[kind].hp,order,cd:0,work:0,cargo:0,
-      fromX:x,fromY:y,walk:0,span:1});
+    const spec=(s.effects?types:v4Types)[kind];
+    const u={id:s.nextId++,side,kind,x,y,hp:spec.hp,order,cd:0,work:0,cargo:0,
+      fromX:x,fromY:y,walk:0,span:1};
+    if (spec.hero) {
+      const team=s.teams[side], record=team.heroes[kind]||{level:1,xp:0};
+      team.heroes={...team.heroes,[kind]:record};
+      const maxHp=spec.hp+(record.level-1)*spec.growth;
+      Object.assign(u,record,{maxHp,hp:maxHp,skillCd:0,ultCd:0,levelTick:-100});
+    }
+    s.units.push(u);
   }
 
   function structure(s,side,kind,x,y) {
     const spec=types[kind];
     const b={id:s.nextId++,kind,side,x,y,hp:kind==='base'?HP:Math.ceil(spec.hp/4),
       left:spec.build||0,cd:0,training:null,rally:null,produced:0};
+    if (s.effects && kind==='base') Object.assign(b,{tier:1,upgrade:0});
     s.buildings.push(b);
     return b;
   }
@@ -76,6 +108,10 @@ const Pine = (() => {
     const teams=sides.map(()=>({hp:HP,gold:classic?68:rules.initialGold,kills:0,mined:0}));
     const s={seed,size,tick:0,nextId:1,teams,terrain:[],mines:[],buildings:[],units:[],result:null};
     if (!classic) s.creeps=[];
+    if (rules.spells) {
+      s.effects=[];
+      for(const t of teams) Object.assign(t,{tier:1,heroes:{}});
+    }
     for (const side of sides) {
       const home=mirror(bx,by,side,W,H);
       structure(s,side,'base',home.x,home.y);
@@ -301,6 +337,7 @@ const Pine = (() => {
   }
 
   function population(s,rules) {
+    const {types}=rules;
     for(const t of s.teams) {
       t.pop=t.cap=t.buildings=0;
       t.bounty??=0;
@@ -317,7 +354,7 @@ const Pine = (() => {
   function issue(s,nav,side,orders) {
     const {W,cell}=nav;
     const {maxUnits,maxBuildings,types}=nav.rules;
-    const team=s.teams[side], accepted=[], changed=new Set();
+    const team=s.teams[side], accepted=[], changed=new Set(), casters=new Set();
     if (!Array.isArray(orders)) return accepted;
     const mine=s.units.filter(u=>u.side===side), own=s.buildings.filter(b=>b.side===side);
     let count=team.pop??(mine.length+own.filter(b=>b.training).length);
@@ -325,6 +362,14 @@ const Pine = (() => {
     for (const cmd of orders.slice(0,64)) {
       if (!Array.isArray(cmd)) continue;
       const [op,id,a,x,y]=cmd;
+      if (op==='upgrade' && s.effects) {
+        const b=own.find(b=>b.id===id && b.kind==='base');
+        if (!b || b.training || b.upgrade || b.tier!==1 || team.gold<upgrade.cost) continue;
+        team.gold-=upgrade.cost;
+        b.upgrade=upgrade.time;
+        accepted.push([op,id]);
+        continue;
+      }
       if (op==='train' || op==='rally') {
         const b=own.find(b=>b.id===id);
         if (!b || b.left || !['base','barracks'].includes(b.kind)) continue;
@@ -334,8 +379,10 @@ const Pine = (() => {
           accepted.push([op,id,a,x]);
         } else {
           const spec=typeof a==='string'&&types[a];
-          if (!spec?.train || (b.kind==='base')!==(a==='worker') || b.training ||
+          if (!spec?.train || (b.kind==='base')!==(a==='worker'||!!spec.hero) || b.training || b.upgrade ||
               count+(spec.pop||1)>(team.cap??maxUnits) || team.gold<spec.cost) continue;
+          if (spec.hero && (mine.some(u=>u.kind===a) ||
+              (!team.heroes[a] && Object.keys(team.heroes).length>=team.tier))) continue;
           b.training={kind:a,left:spec.train};
           team.gold-=spec.cost;
           count+=spec.pop||1;
@@ -344,6 +391,20 @@ const Pine = (() => {
         continue;
       }
       const u=mine.find(u=>u.id===id);
+      // A cast is independent of a movement order. A hero can cast once
+      // per decision. Both teams resolve their spells together next tick.
+      if (u && op==='cast' && s.effects && !casters.has(id)) {
+        const skill=typeof a==='string'&&Object.hasOwn(spells,a)&&spells[a];
+        if (!skill || skill.hero!==u.kind || u.level<skill.level || !inside(s,x,y) ||
+            dist(u,{x,y})>skill.range) continue;
+        const cd=skill.level===1?'skillCd':'ultCd';
+        if (u[cd]) continue;
+        u[cd]=skill.cd;
+        s.effects=s.effects.concat({skill:a,id,side,x,y,fromX:u.x,fromY:u.y,tick:s.tick+1});
+        casters.add(id);
+        accepted.push([op,id,a,x,y]);
+        continue;
+      }
       if (!u || changed.has(id)) continue;
       let order;
       if (op==='hold') order=idle();
@@ -377,6 +438,43 @@ const Pine = (() => {
     const claims=new Map(), wildDamage=new Map();
     const entities=new Map(all.map(o=>[o.id,o]));
     const damage=new Map(), moves=new Map(), sites=[];
+    const heroes=s.effects?s.units.filter(u=>types[u.kind].hero):[];
+    const inspired=(u,kind)=>heroes.some(h=>h.kind===kind&&h.side===u.side&&dist(h,u)<=types[kind].aura);
+    function hit(u,v,power) {
+      if (v.side!==2 && !v.left && v.order && inspired(v,'sage'))
+        power=Math.max(1,Math.round(power*.8));
+      damage.set(v.id,(damage.get(v.id)||0)+power);
+      if (u.side===2) wildDamage.set(v.id,(wildDamage.get(v.id)||0)+power);
+      if (v.side===2) {
+        if (!claims.has(v.id)) claims.set(v.id,[0,0]);
+        claims.get(v.id)[u.side]+=power;
+      }
+    }
+    if (s.effects) {
+      for (const u of s.units) {
+        if (u.skillCd) u.skillCd--;
+        if (u.ultCd) u.ultCd--;
+        if (u.shield && u.shieldUntil<=s.tick) u.shield=0;
+      }
+      if (s.effects.length) s.effects=s.effects.filter(e=>s.tick+1-e.tick<12);
+      for (const e of s.effects) {
+        if (e.tick!==s.tick+1) continue;
+        const u=entities.get(e.id), spec=spells[e.skill];
+        const power=spec.power+spec.growth*(u.level-spec.level);
+        for (const v of all) {
+          if (v.left!==undefined || dist(v,e)>spec.radius) continue;
+          if (u.kind==='vanguard') {
+            if (v.side!==u.side) hit(u,v,power);
+          } else if (v.side===u.side) {
+            if (e.skill==='mend') v.hp=Math.min(v.maxHp||types[v.kind].hp,v.hp+power);
+            else {
+              v.shield=Math.max(v.shield||0,power);
+              v.shieldUntil=s.tick+spec.duration;
+            }
+          }
+        }
+      }
+    }
     occupied.fill(0);
     for (const u of s.units) occupied[cell(u)]=u.id;
     for (const u of wild) occupied[cell(u)]=u.id;
@@ -428,13 +526,11 @@ const Pine = (() => {
       if (distance>spec.range) {
         go(u,target,spec.range+radius(target));
       } else if (!u.cd) {
-        const bonus=(u.kind==='giant'&&target.left!==undefined)?10:spec.bonus?.[target.kind]||0;
-        damage.set(target.id,(damage.get(target.id)||0)+spec.dmg+bonus);
-        if (u.side===2) wildDamage.set(target.id,(wildDamage.get(target.id)||0)+spec.dmg);
-        if (target.side===2) {
-          if (!claims.has(target.id)) claims.set(target.id,[0,0]);
-          claims.get(target.id)[u.side]+=spec.dmg+bonus;
-        }
+        const bonus=(u.kind==='giant'&&target.left!==undefined)?(spec.siege||10):spec.bonus?.[target.kind]||0;
+        const aura=u.order && u.kind!=='worker' && inspired(u,'vanguard')?2:0;
+        const growth=u.level?(u.level-1)*2:0;
+        const armor=spec.range>1?types[target.kind].armor||0:0;
+        hit(u,target,Math.max(1,spec.dmg+bonus+growth+aura-armor));
         u.cd=spec.cd;
         if (hits) hits.push([u.id,target.id]);
       }
@@ -530,7 +626,13 @@ const Pine = (() => {
     }
 
     for (const o of all) {
-      o.hp-=damage.get(o.id)||0;
+      let loss=damage.get(o.id)||0;
+      if (o.shield && loss) {
+        const absorbed=Math.min(loss,o.shield);
+        o.shield-=absorbed;
+        loss-=absorbed;
+      }
+      o.hp-=loss;
       if (o.kind==='base') s.teams[o.side].hp=Math.max(0,o.hp);
       if (o.hp<=0 && o.left===undefined) {
         nav.jammed.delete(o.id);
@@ -548,6 +650,31 @@ const Pine = (() => {
           s.teams[1-o.side].kills++;
         if (o.order[0]==='place') s.teams[o.side].gold+=types[o.order[1]].cost;
       }
+    }
+    // Credit only nearby surviving heroes after simultaneous lethal damage.
+    // Wildlife rewards use the same last-volley split as its gold bounty.
+    for (const h of heroes) if (h.hp>0) {
+      let earned=0;
+      for (const v of all) {
+        if (v.hp>0 || v.side===h.side || dist(h,v)>9 || v.left) continue;
+        if(v.side===2) {
+          const pair=claims.get(v.id), share=pair[h.side]-pair[1-h.side];
+          if (share>=0) earned+=(v.kind==='bear'?36:18)/(share?1:2);
+        } else if (damage.get(v.id)>(wildDamage.get(v.id)||0)) {
+          earned+=v.kind==='worker'?6:v.kind==='base'?44:types[v.kind].hero?40:
+            v.left!==undefined?12:types[v.kind].pop*5;
+        }
+      }
+      if (!earned || h.level>=levels.length) continue;
+      h.xp=Math.min(levels.at(-1),h.xp+earned);
+      while (h.level<levels.length && h.xp>=levels[h.level]) {
+        h.level++;
+        h.levelTick=s.tick+1;
+        h.maxHp+=types[h.kind].growth;
+        h.hp+=types[h.kind].growth;
+      }
+      const t=s.teams[h.side];
+      t.heroes={...t.heroes,[h.kind]:{level:h.level,xp:h.xp}};
     }
     s.units=s.units.filter(u=>u.hp>0);
     if (s.creeps) s.creeps=wild.filter(u=>u.hp>0);
@@ -574,6 +701,8 @@ const Pine = (() => {
       u.work=0;
     }
     if (s.buildings.length!==old||sites.length) nav.refresh();
+    for (const b of s.buildings) if (b.upgrade && --b.upgrade===0)
+      b.tier=s.teams[b.side].tier=2;
     for (const b of s.buildings) if (b.training&&--b.training.left<=0) {
       const dir=b.side?-1:1;
       let pos, best=Infinity;
@@ -599,7 +728,7 @@ const Pine = (() => {
     if (eliminated||s.tick===rules.limit) {
       const score=s.teams.map((a,i)=>a.hp+Math.floor(a.gold/5)+[...s.units,...s.buildings].reduce((sum,o)=>{
         const spec=types[o.kind];
-        return sum+(o.side===i?Math.floor(spec.cost*o.hp/spec.hp):0);
+        return sum+(o.side===i?Math.floor(spec.cost*o.hp/(o.maxHp||spec.hp)):0);
       },0));
       if (s.creeps) {
         // Score is a diagnostic for training. Only the last structure can
@@ -615,8 +744,8 @@ const Pine = (() => {
   }
 
   class Match {
-    constructor(seed,players,size=DEFAULT_SIZE,version=4) {
-      this.rules=rulesFor(size,version<4);
+    constructor(seed,players,size=DEFAULT_SIZE,version=5) {
+      this.rules=rulesFor(size,version);
       const {state,nav}=world(seed,this.rules);
       this.state=state;
       this.nav=nav;
@@ -639,7 +768,7 @@ const Pine = (() => {
 
   function replay(log,frame) {
     const size=log?.version===2?'small':log?.size;
-    if (![2,3,4].includes(log?.version) || typeof size!=='string' || !Object.hasOwn(sizes,size) ||
+    if (![2,3,4,5].includes(log?.version) || typeof size!=='string' || !Object.hasOwn(sizes,size) ||
         !Array.isArray(log.players) || log.players.length!==2 ||
         !log.players.every(p=>typeof p==='string' && p.length<=64) ||
         !Array.isArray(log.orders) || log.orders.length>(log.version<4?classicSizes:sizes)[size].limit/HZ) throw Error('Invalid replay');
@@ -658,7 +787,7 @@ const Pine = (() => {
     }
     return game.state;
   }
-  return {Match,replay,types,sizes,rules,rulesFor,dist,vacant,mirror,HZ,HP,
+  return {Match,replay,types,sizes,rules,rulesFor,dist,vacant,mirror,HZ,HP,levels,spells,upgrade,
     W:rules.width,H:rules.height,LIMIT:rules.limit};
 })();
 if (typeof module!=='undefined') module.exports=Pine;

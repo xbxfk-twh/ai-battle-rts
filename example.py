@@ -35,14 +35,14 @@ def decide(state, rules):
     army = [u for u in units if u["kind"] != "worker"]
     orders = []
     if (base["kind"] == "base" and len(workers) < 5 and not base["training"]
-            and slots > 0 and gold >= types["worker"]["cost"]):
+            and slots >= types["worker"]["pop"] and gold >= types["worker"]["cost"]):
         orders.append(["train", base["id"], "worker"])
         gold -= types["worker"]["cost"]
-        slots -= 1
+        slots -= types["worker"]["pop"]
 
     # 正在赶往工地或施工的工人不接受采矿任务。
     free = [u for u in workers if u["order"][0] not in ("place", "build")]
-    if free and len(free) == len(workers) and (not halls or (slots <= 1 and team["cap"] < rules["maxUnits"])):
+    if free and len(free) == len(workers) and (not halls or (slots <= 4 and team["cap"] < rules["maxUnits"])):
         kind = "farm" if halls else "barracks"
         site = barracks_site(state, base)
         if site and gold >= types[kind]["cost"]:
@@ -58,9 +58,10 @@ def decide(state, rules):
 
     for hall in halls:
         kind = "bow" if 3 * sum(u["kind"] == "bow" for u in army) < len(army) else "guard"
-        if not hall["left"] and hall["training"] is None and slots > 0 and gold >= types[kind]["cost"]:
+        if not hall["left"] and hall["training"] is None and slots >= types[kind]["pop"] and gold >= types[kind]["cost"]:
             orders.append(["train", hall["id"], kind])
             gold -= types[kind]["cost"]
+            slots -= types[kind]["pop"]
 
     ready = [u for u in army if u["order"][0] == "hold"]
     if len(ready) >= 4 or enemy["kind"] != "base":

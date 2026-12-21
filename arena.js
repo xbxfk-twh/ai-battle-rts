@@ -97,7 +97,7 @@ async function play(seed, specs, timeout=5000, size=Pine.rules.size, options={})
 function render(log,shared=false) {
   const read = file => fs.readFileSync(path.join(__dirname,file),'utf8');
   const template=read('index.html');
-  const page=shared?template.replaceAll('="js/','="../js/')
+  const page=shared?template.replaceAll('="js/','="../js/').replaceAll('="bots/','="../bots/')
     .replace('</head>','<style>@font-face{font-family:Pine;src:url(../assets/pine.woff)}</style></head>')
     .replace('<div class="brand">','<a class="brand" title="返回赛场" href="../index.html#'+
       (['small','medium','large'].includes(log.size)?log.size:'small')+'">')
@@ -116,7 +116,7 @@ async function main() {
     'node arena.js [--size medium] [--seed 42] [--p1 rush] [--p2 forge] [--out match.json] [--html match.html]',
     'Map sizes: small (72x36), medium (112x56, default), large (160x80)',
     'node arena.js --replay match.json [--html match.html]',
-    'Bots: rush, forge, flank, - (stdin/stdout), trusted .bot.js (decide), .js, .py or executable path.',
+    'Bots: ember, tide, rush, forge, flank, - (stdin/stdout), trusted .bot.js (decide), .js, .py or executable path.',
     'Use --timeout 5000 (ms) or node league.js --help for training and paired matches.'
   ].join('\n'));
   const timeout = Number(v.timeout ?? 5000);

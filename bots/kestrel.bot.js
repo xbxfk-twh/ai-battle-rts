@@ -2,7 +2,7 @@
 
 // 红隼二队。主城附近双营备兵，步弓先护矿，骑兵探路后伴随主力袭矿。
 module.exports = {
-  space: {workers:[9,7,11], raiders:[2,1,4], expandAt:[9,15,22]},
+  space: {workers:[6,5,7], raiders:[2,1,4], expandAt:[9,15,22]},
   decide(s,p,{dist,vacant,types,nearby}) {
     const {side,rules}=s, dir=side?-1:1, sec=s.tick/rules.hz, orders=[];
     const own=o=>o.side===side;
@@ -43,7 +43,7 @@ module.exports = {
     // 在矿坑外三格落矿站，工人交货后可以就地继续采集。
     const site=closest(mines.filter(m=>haul(m)>5 && dist(base,m)<rules.width*.5 && m.gold>40 &&
       !camps.some(c=>dist(m,c)<6) && threats.every(v=>dist(m,v)>5)&&s.creeps.every(v=>dist(m,v)>5)),m=>dist(m,base));
-    if (slots<=3 && cap<rules.maxUnits && !buildings.some(b=>b.kind==='farm'&&b.left))
+    if (slots<=5 && cap<rules.maxUnits && !buildings.some(b=>b.kind==='farm'&&b.left))
       build('farm',at(base,1,5));
     else if (!halls.length) build('barracks',at(base,5,1));
     else if (sec>10 && halls.length<2) build('barracks',at(base,5,-3));

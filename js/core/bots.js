@@ -1,10 +1,17 @@
 'use strict';
 
 const Bots=(()=>{
-  const {Match,types,dist,mirror,vacant,sizes,HZ}=typeof module==='undefined'?Pine:require('./game.js');
-  const names=['rush','forge','flank'];
+  const {Match,types,dist,mirror,vacant,sizes,HZ,rulesFor}=typeof module==='undefined'?Pine:require('./game.js');
+  const duellists=typeof module==='undefined'?{ember:Ember,tide:Tide}:
+    {ember:require('../../bots/ember.bot.js'),tide:require('../../bots/tide.bot.js')};
+  const names=['rush','forge','flank',...Object.keys(duellists)];
 
   function decide(name,s,side) {
+    if (Object.hasOwn(duellists,name)) {
+      const ai=duellists[name];
+      const params=Object.fromEntries(Object.entries(ai.space).map(([k,v])=>[k,v[0]]));
+      return ai.decide({...s,side,rules:rulesFor(s.size)},params,{types,dist,vacant});
+    }
     const {width:W,height:H,maxUnits,maxBuildings,limit}=sizes[s.size];
     const small=s.size==='small', large=s.size==='large';
     const orders=[], targets=s.buildings.filter(b=>b.side!==side);
@@ -74,9 +81,18 @@ const Bots=(()=>{
     const away=near(mines.filter(m=>dist(m,home)>6&&relative(m).x<=W/2 &&
       !camps.some(c=>dist(m,c)<7)),home);
     const local=mines.filter(m=>dist(m,home)<=6).reduce((n,m)=>n+m.gold,0);
-    const needHousing=population>=s.teams[side].cap-2 && s.teams[side].cap<maxUnits &&
+    // Rush spends its opening on one hero and a single barracks. Overbuilding
+    // camps at the old population prices starved the first wave.
+    const blade=army.find(u=>u.kind==='vanguard');
+    const reserve=rush&&home.kind==='base'&&!blade&&home.training?.kind!=='vanguard';
+    const needHousing=population>=s.teams[side].cap-5 && s.teams[side].cap<maxUnits &&
       !buildings.some(b=>b.kind==='farm'&&b.left) && !pending.some(b=>b.kind==='farm');
     if (needHousing) build('farm',point(bx+1,by+5));
+    else if (rush) {
+      if (!halls.length && workers.length>=4) build('barracks',point(bx+5,by+2));
+      else if (!reserve && local<130 && camps.length<2 && away.length)
+        build('camp',{x:away[0].x-3*dir,y:away[0].y});
+    }
     else if (!small) {
       // Send miners out in stages. Place the second hall close to the middle,
       // and use a second approach from the far bank for later reinforcements.
@@ -94,17 +110,15 @@ const Bots=(()=>{
       const tower=p=>build('tower',{x:p.x+3*dir,y:p.y-dir});
       if (!halls.length) build('barracks',point(bx+5,by+2));
       else if (danger && protect && dist(danger,protect)<=10 && towers.length<6) tower(protect);
-      // On the largest map the rush army cannot return in time to protect its miners.
-      else if (large && rush && time>=14 && exposed(home)) tower(home);
       else if (expand) build('camp',outpost);
-      else if (halls.length<2 && time>(rush?14:23)) build('barracks',front);
+      else if (halls.length<2 && time>23) build('barracks',front);
       else if (time>=W/6 && exposed(home)) tower(home);
       else if (halls.length<3 && time>52) build('barracks',wing);
       else if (time>38 && protect && towers.length<5) tower(protect);
     } else {
       const expand=away.length && (camps.length===0 || (camps.length===1&&local<80)) &&
         (forge&&time>17 || time>29 || local<160);
-      if (!halls.length) build('barracks',point(bx+(rush?6:5),by+2));
+      if (!halls.length) build('barracks',point(bx+5,by+2));
       else if (danger && buildings.filter(b=>b.kind==='tower').length<3 &&
           !buildings.some(b=>b.kind==='tower'&&dist(b,danger)<=7)) {
         const shelter=near(depots,danger)[0]||home;
@@ -113,7 +127,7 @@ const Bots=(()=>{
       else if (expand) build('camp',{x:away[0].x-4*dir,y:away[0].y});
       else if ((time>24||forge&&time>15) && !buildings.some(b=>b.kind==='tower'))
         build('tower',point(11,by-2));
-      else if (halls.length<2 && time>(rush?13:26)) build('barracks',point(13,by+6));
+      else if (halls.length<2 && time>26) build('barracks',point(13,by+6));
       else if (camps.length&&time>48&&!buildings.some(b=>b.kind==='tower'&&dist(b,camps[0])<6))
         build('tower',{x:camps[0].x+3*dir,y:camps[0].y+dir});
     }
@@ -146,14 +160,22 @@ const Bots=(()=>{
         if (old!==pick) orders.push(['mine',u.id,pick.id]);
       }
     }
-    const workforce=small?7:large?11:9;
-    if (home.kind==='base'&&mines.length&&workers.length<workforce && (halls.length||workers.length<3)) train(home,'worker');
-    for (const b of halls) {
+    const workforce=rush||small?5:large?7:6;
+    if (reserve&&workers.length>=4) train(home,'vanguard');
+    else if (home.kind==='base'&&mines.length&&workers.length<workforce && (rush||halls.length||workers.length<3)) train(home,'worker');
+    if (!reserve) for (const b of halls) {
       const mix=forge?['giant','bow','guard','bow']:rush?['guard','bow','guard','rider']:['rider','bow','guard','bow','rider'];
       const kind=mix[(b.produced+halls.indexOf(b))%mix.length];
       train(b,danger&&gold<types[kind].cost?'guard':kind);
     }
 
+    if (blade) {
+      const target=near(enemy.concat(s.creeps),blade)[0];
+      if (target&&dist(blade,target)<=6) {
+        if (blade.level>=3&&!blade.ultCd) orders.push(['cast',blade.id,'storm',target.x,target.y]);
+        else if (!blade.skillCd&&dist(blade,target)<=2) orders.push(['cast',blade.id,'cleave',target.x,target.y]);
+      }
+    }
     if (foe.kind!=='base') return orders;
     const expedition=away.find(m=>s.creeps.some(c=>dist(c,m)<6));
     if (forge && !danger && army.length>=5 && time<85 && expedition) {

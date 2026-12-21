@@ -5,13 +5,15 @@ set "one=%~f1"
 set "two=%~f2"
 pushd "%~dp0" || exit /b 1
 set "out=%CD%\runs\match-%RANDOM%-%RANDOM%"
+set "seed=%RANDOM%"
 if not defined one (
-  set "one=bots\kestrel.bot.js"
-  set "two=bots\bastion.bot.js"
+  set "one=ember"
+  set "two=tide"
+  set "seed=52"
 )
 if not defined two goto train
 echo 正在进行小、中、大图换边对战，共六局
-node league.js duel "%one%" "%two%" --size all --seeds %RANDOM% --out "%out%"
+node league.js duel "%one%" "%two%" --size all --seeds %seed% --out "%out%"
 goto finish
 :train
 echo 正在用三名内置选手训练参数，再用不同的地图种子验证

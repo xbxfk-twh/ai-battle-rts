@@ -13,11 +13,12 @@ function start(data) {
   const players=new Map(data.players.map(p=>[p.id,p]));
   const labels=new Map([
     ['rush',['疾风','Rush']],['forge',['铁砧','Forge']],['flank',['游隼','Flank']],
-    ['kestrel',['红隼','Kestrel']],['bastion',['堡垒','Bastion']],['starter',['新兵','Starter']]
+    ['kestrel',['红隼','Kestrel']],['bastion',['堡垒','Bastion']],['starter',['新兵','Starter']],
+    ['ember',['赤矛','Ember']],['tide',['潮汐','Tide']]
   ]);
-  const pageSize=10;
+  const exhibitions=data.games.filter(g=>g.exhibition);
   let english=false, size=maps.includes(location.hash.slice(1))?location.hash.slice(1):maps[0];
-  let type='', player='', seed='', page=0, matches=[];
+  let type='', player='', seed='', exhibitionMap='', page=0, matches=[];
   const t=(zh,en)=>english?en:zh;
   const name=id=>{
     const p=players.get(id);
@@ -25,16 +26,20 @@ function start(data) {
   };
   const clock=n=>[Math.floor(n/600),Math.floor(n/10)%60].map(i=>String(i).padStart(2,'0')).join(':');
   function icon(id) {
-    const symbol=id==='kestrel'?'hawk':id==='bastion'?'castle':'flag';
+    const symbol=id==='kestrel'?'hawk':id==='bastion'?'castle':id==='ember'?'spear':id==='tide'?'wave':'flag';
     return '<svg class="avatar" aria-hidden="true"><use href="#'+symbol+'"/></svg>';
   }
   let clip=null,tick=0,running=!matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let previous=0,raf=0,loading=0,visible=true;
+  let previous=0,raf=0,loading=0,visible=true,heroTick=-1;
   const stage=$('#screen'),field=$('#focus'),seek=$('#scrub');
-  const sides=[...document.querySelectorAll('.fixture>div')].map(el=>({
-    bar:el.querySelector('meter'),pop:el.querySelector('.population'),count:el.querySelector('.build-count')
+  const sides=[...document.querySelectorAll('.fixture>div')].map((el,i)=>({
+    bar:el.querySelector('meter'),pop:el.querySelector('.population'),count:el.querySelector('.build-count'),
+    roster:$('#heroes').children[i*2],cast:$('#focus .'+el.className)
   }));
-  const mapName=()=>t(['林地','双湖','河谷'][maps.indexOf(size)],['Woodlands','Twin Lakes','River Valley'][maps.indexOf(size)]);
+  const mapName=(key=size,short=false)=>t(['林地','双湖','河谷'][maps.indexOf(key)],
+    (short?['Woods','Lakes','Valley']:['Woodlands','Twin Lakes','River Valley'])[maps.indexOf(key)]);
+  const eventType=g=>g.exhibition?'exhibition':g.challenge?'challenge':'ranked';
+  const eventLabel=g=>g.exhibition?t('表演赛','Showcase'):g.challenge?t('挑战赛','Duel'):t('排位赛','Ranked');
   function ranking() {
     const rows=data.boards[size]||[];
     $('#standings').innerHTML=rows.map(r=>{
@@ -51,14 +56,38 @@ function start(data) {
     const losses=duels.length-wins-draws;
     $('#challenge-summary').textContent=t(`${wins} 胜　${draws} 平　${losses} 负`,`${wins} W　${draws} D　${losses} L`);
     $('#challenge').disabled=!duels.length;
-    $('#map-caption').textContent=mapName();
     $('#ladder').scrollTop=0;
   }
 
+  const spells={cleave:['裂地斩','Cleave'],storm:['雷陨','Storm'],mend:['星雨','Mend'],sanctuary:['星界','Sanctuary']};
+  function showHeroes(frame) {
+    const heroes=frame.units.filter(u=>u.level);
+    sides.forEach(({roster,cast},side)=>{
+      const team=frame.teams[side];
+      roster.firstElementChild.textContent=team.hp?(team.tier===2?'II':'I'):'–';
+      roster.querySelector('small').hidden=heroes.some(u=>u.side===side);
+      for (const b of roster.querySelectorAll('button')) {
+        const hero=heroes.find(u=>u.kind===b.dataset.kind && u.side===side);
+        b.hidden=!hero;
+        if (!hero) continue;
+        b.dataset.id=hero.id;
+        b.setAttribute('aria-pressed',clip.target?.id===hero.id);
+        b.querySelector('b').textContent=hero.level;
+        b.title=t('跟随英雄','Follow hero')+' · '+hero.hp+'/'+hero.maxHp+' HP · '+hero.xp+' XP';
+      }
+      const active=frame.effects.filter(e=>e.side===side);
+      cast.hidden=!active.length;
+      if (active.length) cast.textContent=active.map(e=>t(...spells[e.skill])).join(' + ');
+    });
+  }
   function paint() {
-    const teams=clip.draw(tick);
+    const frame=clip.draw(tick);
+    if (!$('#heroes').hidden && frame.tick!==heroTick) {
+      showHeroes(frame);
+      heroTick=frame.tick;
+    }
     sides.forEach(({bar,pop,count},side)=>{
-      const team=teams[side];
+      const team=frame.teams[side];
       if (!bar.hidden) {
         bar.value=team.hp;
         bar.title=bar.value+' / '+bar.max;
@@ -103,7 +132,9 @@ function start(data) {
     const game=matches.find(g=>g.href===href);
     $('#blue').innerHTML=name(game.blue);
     $('#red').innerHTML=name(game.red);
-    $('#event').textContent=(game.challenge?t('挑战赛','Duel'):t('排位赛','Ranked'))+'  #'+game.seed;
+    $('#event').textContent=eventLabel(game)+'  #'+game.seed;
+    $('#heroes').hidden=log.version<5;
+    heroTick=-1;
     $('#full').href=href;
     $('#duration').textContent=clock(game.tick);
     const winner=game.winner===-1?t('平局','Draw'):name(log.players[game.winner])+t(' 获胜',' wins');
@@ -127,7 +158,13 @@ function start(data) {
     $('#now').textContent='--:--';
     seek.style.setProperty('--progress','0%');
     seek.value=0;
-    seek.disabled=$('#toggle').disabled=$('#highlight').disabled=true;
+    seek.disabled=$('#toggle').disabled=$('#highlight').disabled=$('#skill').disabled=true;
+    for (const {roster,cast} of sides) {
+      cast.hidden=true;
+      roster.firstElementChild.textContent='';
+      roster.querySelector('small').hidden=false;
+      for (const b of roster.querySelectorAll('button')) b.hidden=true;
+    }
     $('#finished').hidden=true;
     $('#loading').textContent=t('正在绘制战场…','Drawing the battlefield…');
     $('#loading').hidden=false;
@@ -139,6 +176,7 @@ function start(data) {
         seek.max=clip.end;
         seek.disabled=$('#toggle').disabled=false;
         $('#highlight').disabled=!clip.highlights.length;
+        $('#skill').disabled=!clip.casts.length;
         camera();
         paint();
         $('#loading').hidden=true;
@@ -168,6 +206,22 @@ function start(data) {
     paint();
     updatePlayback();
   };
+  $('#skill').onclick=()=>{
+    const {casts,target}=clip;
+    const current=target?.skill && tick>=target.tick-4 && tick<target.tick+13;
+    const next=(current?casts[casts.indexOf(target)+1]:casts.find(e=>e.tick>=tick)) || casts[0];
+    tick=Math.max(0,Math.min(clip.end,next.tick+(running?-4:2)));
+    clip.follow(tick,next);
+    camera();
+    paint();
+    updatePlayback();
+  };
+  $('#heroes').onclick=e=>{
+    const b=e.target.closest('[data-kind]');
+    if (!clip || !b) return;
+    clip.follow(tick,{id:Number(b.dataset.id)});
+    camera();
+  };
 
   const pointers=new Map();
   let anchor,dragged=false;
@@ -175,6 +229,8 @@ function start(data) {
     const zoom=clip?.zoom??1;
     $('#fit').setAttribute('aria-pressed',zoom===1);
     $('#follow').setAttribute('aria-pressed',!!clip?.following);
+    for (const b of $('#heroes').querySelectorAll('[data-kind]'))
+      b.setAttribute('aria-pressed',clip?.target?.id===Number(b.dataset.id));
     $('#follow').disabled=$('#fit').disabled=!clip;
     $('#minus').disabled=zoom<=1;
     $('#plus').disabled=!clip||zoom>=clip.limit;
@@ -238,17 +294,22 @@ function start(data) {
   document.addEventListener('visibilitychange',updatePlayback);
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;updatePlayback()}).observe(stage);
   function historyRows() {
-    const filtered=matches.filter(g=>(!type||Boolean(g.challenge)===(type==='challenge')) &&
+    const exhibition=type==='exhibition';
+    const pool=exhibition?exhibitions.filter(g=>!exhibitionMap||g.size===exhibitionMap):matches;
+    const filtered=pool.filter(g=>(!type||eventType(g)===type) &&
       (!player || player===g.blue || player===g.red) && (!seed || String(g.seed)===seed));
+    const pageSize=exhibition?Math.max(1,filtered.length):10;
     const count=Math.ceil(filtered.length/pageSize);
     page=Math.min(Math.max(0,count-1),Math.max(0,page));
+    $('#map-caption').textContent=exhibition?t('赤矛 vs 潮汐','Ember vs Tide'):mapName();
+    $('.headings span').textContent=exhibition?t('地图','Map'):t('赛种','Event');
     $('#replay-count').textContent=filtered.length;
     $('#no-games').hidden=filtered.length>0;
     $('#list').innerHTML=filtered.slice(page*pageSize,(page+1)*pageSize).map(g=>{
       const team=(id,side)=>'<span class="'+(side?'red':'blue')+'">'+name(id)+(g.winner===side?'<b>'+t('胜','W')+'</b>':'')+'</span>';
       const reason=result(g);
       return `<a class="match" href="${esc(g.href)}">
-        <span class="${g.challenge?'duel':''}">${g.challenge?t('挑战赛','Duel'):t('排位赛','Ranked')}</span>
+        <span class="${g.exhibition?'showcase':g.challenge?'duel':''}">${exhibition?mapName(g.size,true):eventLabel(g)}</span>
         <small>#${esc(g.seed)}</small>${team(g.blue,0)}<i class="vs">${g.winner===-1?t('平','='):'VS'}</i>${team(g.red,1)}
         <span class="reason">${reason}</span><time>${clock(g.tick)}</time><strong><i class="play"></i> ${t('回放','Replay')}</strong></a>`;
     }).join('');
@@ -262,6 +323,9 @@ function start(data) {
     $('#type').value=type;
     $('#player').value=player;
     $('#seed').value=seed;
+    $('#player').hidden=type==='exhibition';
+    $('#match-map').hidden=type!=='exhibition';
+    $('#match-map').value=exhibitionMap;
     page=0;
     historyRows();
     if (jump) $('#replays').scrollIntoView();
@@ -287,7 +351,8 @@ function start(data) {
       if(!groups.has(key)) groups.set(key,[]);
       groups.get(key).push(game);
     }
-    const pairs=[...groups.values()].sort((a,b)=>Number(b[0].challenge)-Number(a[0].challenge));
+    const priority=g=>g.exhibition?2:g.challenge?1:0;
+    const pairs=[...groups.values()].sort((a,b)=>priority(b[0])-priority(a[0]));
     matches=Array.from({length:Math.max(0,...pairs.map(g=>g.length))},
       (_,n)=>pairs.map(g=>g[n]).filter(Boolean)).flat();
     showGame();
@@ -295,10 +360,16 @@ function start(data) {
     showMatches();
   }
 
-  $('#language').onclick=()=>{ english=!english; render(); };
+  $('#language').onclick=()=>{ english=!english; render(); if (clip) paint(); };
   $('#maps').onclick=e=>{
     const key=e.target.closest('[data-map]')?.dataset.map;
-    if (key && key!==size) { size=key; location.replace('#'+size); render(); loadGame(); }
+    if (key && key!==size) {
+      size=key;
+      if (type==='exhibition') exhibitionMap=size;
+      location.replace('#'+size);
+      render();
+      loadGame();
+    }
   };
   $('#rules').onclick=()=>$('#scoring').showModal();
   $('#standings').onclick=e=>{
@@ -311,8 +382,15 @@ function start(data) {
     }
   };
   $('#challenge').onclick=()=>{ type='challenge'; player=seed=''; showMatches(true); };
-  $('#filters').onchange=()=>{
+  $('#exhibition')?.addEventListener('click',()=>{
+    type='exhibition'; player=seed=exhibitionMap=''; showMatches(true);
+  });
+  $('#filters').onchange=e=>{
     type=$('#type').value; player=$('#player').value; seed=$('#seed').value;
+    if (type==='exhibition') {
+      player='';
+      exhibitionMap=e.target.id==='type'?size:$('#match-map').value;
+    }
     showMatches();
   };
   function turn(n) {
@@ -346,6 +424,19 @@ const art=`<svg width="0" height="0" style="position:absolute" aria-hidden="true
 <path fill="#ffbe4d" d="M20 14h4v1h1v3h-1v-1h-4Z"/></symbol>
 <symbol id="castle" viewBox="0 0 32 32"><path fill="#60a7ca" d="M3 4h26v14h-2v4h-3v3h-4v3h-2v2h-4v-2h-2v-3H8v-3H5v-4H3Z"/><path fill="#284265" d="M5 6h22v11h-2v4h-3v2h-4v3h-4v-3h-4v-2H7v-4H5Z"/><path fill="#f8e8bb" d="M8 9h4v4h2V9h4v4h2V9h4v7h-2v5h-4v-4h-4v4h-4v-5H8Z"/></symbol>
 <symbol id="flag" viewBox="0 0 32 32"><path fill="#efce8b" d="M7 3h3v25H7Z"/><path fill="#60baa1" d="M10 5h16v3h-3v4h3v5H10Z"/><path fill="#d7ffd2" d="M15 9h5v4h-5Z"/></symbol>
+<symbol id="spear" viewBox="0 0 32 32">
+<path fill="#ff9b4e" d="M2 9h4V6h5V4h10v2h5v3h4v9h-2v4h-3v3h-3v2h-3v2h-6v-2h-3v-2H7v-3H4v-4H2Z"/>
+<path fill="#872430" d="M4 11h4V8h5V6h6v2h5v3h4v6h-2v4h-3v3h-4v2h-6v-2H9v-3H6v-4H4Z"/>
+<path fill="#f34c33" d="M6 12h3v2h3v3h8v-3h3v-2h3v5h-2v3h-3v2H11v-2H8v-3H6Z"/>
+<path fill="#ffe592" d="M15 1h2v3h2v5h2v6h-3v2h5v2h-5v8h-4v-8H9v-2h5v-2h-3V9h2V4h2Z"/>
+<path fill="#fffbed" d="M15 5h1v8h-3v-3h2Z"/><path fill="#d5672c" d="M16 10h2v4h-2v1h-1v-2h1Zm0 10h2v6h-2Z"/></symbol>
+<symbol id="wave" viewBox="0 0 32 32">
+<path fill="#63dad0" d="M3 4h7V2h12v2h7v14h-2v4h-3v3h-3v2h-3v2h-4v-2h-3v-2H8v-3H5v-4H3Z"/>
+<path fill="#1a476b" d="M5 6h7V4h8v2h7v11h-2v4h-3v2h-3v2h-6v-2h-3v-2H7v-4H5Z"/>
+<path fill="#2698b4" d="M5 17h5v-2h3v-4h2V9h6v4h-2v4h2v2h5v2h-4v2h-3v2h-6v-2h-3v-2H7v-2H5Z"/>
+<path fill="#9dfff4" d="M4 16h5v-2h3v-3h2V9h2V7h7v2h2v4h-3v-2h-4v2h-2v3h-3v2H4Zm12 3h3v1h5v2h-7v-1h-1Z"/>
+<path fill="#f3fff2" d="M15 9h3V7h5v2h2v2h-3v-1h-7ZM6 10h2v2H6Z"/></symbol>
+<symbol id="bolt" viewBox="0 0 16 16"><path fill="currentColor" d="M7 1h6l-4 5h5L4 16l3-7H2Z"/></symbol>
 <symbol id="swords" viewBox="0 0 24 24" fill="currentColor">
 <path id="blade" d="M1 1h4l12 12 2-2 2 2-3 3 5 5-2 2-5-5-3 3-2-2 2-2L1 5Z"/><use href="#blade" transform="translate(24) scale(-1 1)"/></symbol>
 <symbol id="cup" viewBox="0 0 20 20">
@@ -368,6 +459,12 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
   const payload=JSON.stringify({players,games,boards,seeds,clips}).replaceAll('<','\\u003c');
   const enter=url+'/blob/main/CONTRIBUTING.md';
   const no=String(Number(season)).padStart(2,'0');
+  const archives=archive?[1,2].filter(n=>n<season).map(n=>
+    `<a id="archive${n===1?'':n}" class="archive" href="season-${n}/index.html" title="第 ${n} 赛季 · Season ${n}"><span data-en="Season ${n}">第${n===1?'一':'二'}赛季</span><small>S${n}</small></a>`).join(''):'';
+  const exhibitionCount=games.filter(g=>g.exhibition).length;
+  const roster=`<div><strong title="主城等级 · Base tier"></strong><small data-en="No hero">暂无英雄</small>
+    <button data-kind="vanguard" hidden><span data-en="Vanguard">霆锋</span><em>Lv.</em><b></b></button>
+    <button data-kind="sage" hidden><span data-en="Sage">星祈</span><em>Lv.</em><b></b></button></div>`;
   const stats=`<span class="stats" hidden><svg aria-label="人口 · Population"><use href="#people"/></svg><span class="population"></span>
     <svg aria-label="建筑 · Buildings"><use href="#fort"/></svg><span class="build-count"></span></span>`;
   return `<!doctype html>
@@ -382,7 +479,7 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
   <div class="brand"><h1 data-en="Pinefront">松谷前线</h1>
     <div data-en="AI OPEN · SEASON ${no}">AI 公开赛 · 第 ${no} 赛季</div>
   </div>
-  <nav>${archive&&Number(season)===2?'<a id="archive" href="season-1/index.html" title="第一赛季 · Season 1"><span data-en="Season 1">第一赛季</span><small>S1</small></a>':''}
+  <nav>${archives}
     <a id="enter" href="${enter}"><svg><use href="#book"/></svg><span data-en="Enter">参赛指南</span></a>
     <button id="language" data-en="中文">EN</button></nav>
 </header>
@@ -393,8 +490,14 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
       <svg class="cross"><use href="#swords"/></svg>
       <div class="red"><b id="red"></b><svg><use href="#flagpole"/></svg><meter aria-label="红方主城 · Red base"></meter>${stats}</div>
     </div>
+    <div id="heroes" hidden>
+      ${roster}
+      <button id="skill" title="下一次施法 · Next spell" disabled><svg><use href="#bolt"/></svg><span data-en="Spells">技能特写</span></button>
+      ${roster}
+    </div>
     <div id="focus">
       <canvas id="screen" aria-label="对局预览 · Match preview"></canvas>
+      <span class="blue" hidden></span><span class="red" hidden></span>
       <b id="finished" hidden></b>
       <div id="loading" data-en="Drawing the battlefield…">正在绘制战场…</div>
     </div>
@@ -414,6 +517,12 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
       <a id="full"><span data-en="Full replay">完整回放</span><svg viewBox="0 0 16 16"><path fill="currentColor" d="M1 1h5v2H3v3H1zm9 0h5v5h-2V3h-3zM1 10h2v3h3v2H1zm12 0h2v5h-5v-2h3z"/></svg></a>
     </div>
   </section>
+  ${exhibitionCount?`<button id="exhibition">
+    <svg><use href="#spear"/></svg><span><b data-en="Ember">赤矛</b><small data-en="Fast rush">快速突袭</small></span>
+    <i>VS</i>
+    <svg><use href="#wave"/></svg><span><b data-en="Tide">潮汐</b><small data-en="Eco counter">经营反打</small></span>
+    <strong><span data-en="All ${exhibitionCount} games">全部 ${exhibitionCount} 局</span> ↓</strong>
+  </button>`:''}
   <aside>
     <div id="maps" role="group" aria-label="地图 · Maps">
       <button data-map="small" title="${season>1?'72 × 36':'48 × 24'}"><canvas aria-hidden="true"></canvas><b data-en="Woods">林地</b><small data-en="S">小</small></button>
@@ -442,7 +551,8 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
   <div class="heading">
     <h2><span id="map-caption"></span><span data-en="Replays">对局记录</span><small id="replay-count"></small></h2>
     <div id="filters">
-      <select id="type" aria-label="赛种 · Event"><option value="" data-en="All events">全部赛种</option><option value="ranked" data-en="Ranked">排位赛</option><option value="challenge" data-en="Duels">挑战赛</option></select>
+      <select id="type" aria-label="赛种 · Event"><option value="" data-en="All events">全部赛种</option>${exhibitionCount?'<option value="exhibition" data-en="Showcase">表演赛</option>':''}<option value="ranked" data-en="Ranked">排位赛</option><option value="challenge" data-en="Duels">挑战赛</option></select>
+      <select id="match-map" aria-label="地图 · Map" hidden><option value="" data-en="All maps">全部地图</option><option value="small" data-en="Woodlands">林地</option><option value="medium" data-en="Twin Lakes">双湖</option><option value="large" data-en="River Valley">河谷</option></select>
       <select id="player" aria-label="选手 · Bot"></select>
       <select id="seed" aria-label="种子 · Seed"></select>
     </div>
@@ -470,7 +580,8 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
   <p data-en="Face Rush, Forge and Flank twice per seed, swapping sides. A win earns 1 point and a draw earns ½. Tied players share a rank.">与疾风、铁砧、游隼对战，三个种子各交换红蓝方打一轮。胜得 1 分，平得 0.5 分，同分并列。</p>
   <h3 data-en="Challenge Kestrel · 6 games per map">挑战红隼 · 每图 6 局</h3>
   <p data-en="Score more than 3 points against Kestrel to earn a ✓. Challenge points are separate from ranked scores.">与红隼交手 6 局，超过 3 分即攻擂成功，榜上标记 ✓。挑战分不计入排名。</p>
-  <p data-en="Kestrel, Bastion and Starter are house bots. Submit a .bot.js to join the Open.">红隼、堡垒和新兵是官方选手。提交一个 .bot.js 文件就能参赛。</p>
+  ${exhibitionCount?'<h3 data-en="Showcase · Ember vs Tide">表演赛 · 赤矛 vs 潮汐</h3><p data-en="These head-to-head games do not count toward standings or duels.">两队直接交手，不计入排名或挑战分。</p>':''}
+  <p data-en="Kestrel, Bastion${season>2?', Starter, Ember and Tide':' and Starter'} are house bots. Submit a .bot.js to enter.">红隼、堡垒${season>2?'、新兵、赤矛和潮汐':'和新兵'}是官方选手。提交一个 .bot.js 文件就能参赛。</p>
   <a href="${enter}" data-en="How to enter ↗">查看参赛指南 ↗</a>
 </dialog>
 <script src="js/core/rng.js"></script><script src="js/core/game.js"></script>

@@ -33,6 +33,20 @@
     <path fill="var(--team)" d="M4 2h8v2h2v2h1v8h-4v-4H5v4H1V6h1V4h2Z"/>
     <path fill="#f1f6ea" d="M4 3h7v1H5v2H3V4h1zm-2 5h12v2H9v4H7v-4H2Z"/>
   </symbol>
+  <symbol id="s-vanguard" viewBox="0 0 20 20">
+    <path fill="#813e1e" d="M2 16h3v3H2zm2-1h3v2H4zm0-6h2v2h2v2h2v2h2v2H9v-2H7v-2H5v-2H4z"/>
+    <path fill="#f29a30" d="M6 10h2V8h2V6h2V4h2V2h5v5h-2v2h-2v2h-2v2h-2v2H6z"/>
+    <path fill="#fff4c0" d="M7 10h2V8h2V6h2V4h2V3h3v1h-2v2h-2v2h-2v2h-2v2H7z"/>
+    <path fill="#ffcb51" d="M1 16h3v3H1zM3 8h3v2h2v2h2v2h2v3h-2v-2H8v-2H6v-2H3zM3 2h1v1h1v1H4v1H3V4H2V3h1z"/>
+    <path fill="#fff9d4" d="M6 11h2v2H6z"/>
+  </symbol>
+  <symbol id="s-sage" viewBox="0 0 20 20">
+    <path fill="#885b41" d="M1 17h2v-2h2v-2h2v-2h2V9h2v3H9v2H7v2H5v2H3v1H1z"/>
+    <path fill="#ffd26d" d="M2 16h1v-2h2v-2h2v-2h2v2H8v1H6v2H4v2H2zM7 6h2v3h2v2h3v2h-4v-2H8V9H7z"/>
+    <path fill="#18aabc" d="M11 4h2V2h5v5h-2v2h-5zM5 1h1v2h2v1H6v2H5V4H3V3h2zM15 14h1v1h1v1h-1v1h-1v-1h-1v-1h1z"/>
+    <path fill="#92f9ff" d="M10 4h2V2h2V1h4v2h-2v2h-2v2h-4z"/>
+    <path fill="#fff" d="M12 3h2v2h-2z"/>
+  </symbol>
   <symbol id="s-house" viewBox="0 0 16 16">
     <path fill="#ede1ba" d="M2 7h12v8H2Z"/><path fill="#8c6446" d="M6 10h4v5H6Z"/>
     <path fill="var(--team)" d="M0 7h2V5h2V3h2V1h4v2h2v2h2v2h2v2H0Z"/>
@@ -69,8 +83,10 @@
       <svg id="radar" role="img" aria-label="小地图，点按或拖动重新定位" style="display:none">
         <path stroke="#183f31"/><path stroke="#398895"/>
         <g stroke-linecap="round" stroke-width="1.5"><path stroke="#7dcfff"/><path stroke="#ff8177"/><path stroke="#ebd7b6"/><path stroke="#ffcc49"/></g>
+        <path class="heroes blue"/><path class="heroes red"/>
         <rect stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" fill="#ffffff15"/>
       </svg>
+      <div id="cast" hidden></div>
       <button id="follow" hidden aria-pressed="false">跟随单位</button>
       <div id="marker" hidden></div>
       <div id="inspect" hidden><strong></strong><b></b><span></span></div>
@@ -93,7 +109,10 @@
       <button id="journal" aria-expanded="false" aria-controls="events">战报</button>
       <span id="news"></span>
       <span class="help">滚轮或双指缩放 · 点选查看</span>
-      <button id="clash" title="放大下一场交战，以 1× 或更慢速度播放。最后一场后回到第一场"><span>交战</span>特写</button>
+      <div class="shots">
+        <button id="spells" title="跳到下次英雄施法（X）" hidden>英雄技</button>
+        <button id="clash" title="放大下一场交战，以 1× 或更慢速度播放。最后一场后回到第一场"><span>交战</span>特写</button>
+      </div>
       <div class="zoom" role="group" aria-label="观战视野">
         <button id="fit" title="回到全图（0）" aria-pressed="true">全图</button>
         <button id="pan" title="放大后拖动地图，或点按小地图定位" aria-pressed="false">
@@ -107,11 +126,20 @@
   </section>
   <p role="alert" hidden></p>
 </main>
+<template id="hero">
+  <button class="hero" aria-pressed="false">
+    <svg aria-hidden="true"><use/></svg>
+    <span class="hero-title"></span><span class="hero-hp"></span>
+    <span class="life"><i></i></span>
+  </button>
+</template>
 <template id="stats">
   <svg class="shield" viewBox="0 0 24 28"><use href="#s-shield"/></svg>
+  <div class="roster" hidden></div>
   <div class="health">
     <div><strong></strong><span></span></div>
     <div class="bar"><div></div></div>
+    <small class="tier" hidden></small>
   </div>
   <div class="stats">
     <span title="金币"><svg><use href="#s-coin"/></svg><b></b></span>
@@ -123,6 +151,8 @@
 <!--recording-->
 <script src="js/core/rng.js"></script>
 <script src="js/core/game.js"></script>
+<script src="bots/ember.bot.js"></script>
+<script src="bots/tide.bot.js"></script>
 <script src="js/core/bots.js"></script>
 <script src="js/ui/field.js"></script>
 <script src="js/ui/draw.js"></script>

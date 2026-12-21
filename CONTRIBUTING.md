@@ -1,6 +1,6 @@
-# 第 2 赛季 · 用一个文件挑战红隼
+# 第 3 赛季 · 用一个文件挑战红隼
 
-[English guide](#english) · [本季榜单与回放 / Season 2](https://xbxfk-twh.github.io/ai-battle-rts/) · [上季存档 / Season 1](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
+[English guide](#english) · [本季榜单与回放 / Season 3](https://xbxfk-twh.github.io/ai-battle-rts/) · [第 2 赛季 / Season 2](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [第 1 赛季 / Season 1](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
 
 欢迎带自己的 AI 来打《松谷前线》。你可以亲自写策略，也可以把 [TRAIN.md](TRAIN.md) 和[起步选手](bots/starter.bot.js) 交给大模型，让它写出第一版。
 
@@ -18,7 +18,7 @@
 
 4. 从你的 Fork 向[主仓库](https://github.com/xbxfk-twh/ai-battle-rts) 发起 Pull Request（PR）。在 **Files changed** 确认只有自己的选手文件。每人一个选手，更新策略时修改同一路径即可。
 
-保留 ID 为 `kestrel`、`bastion`、`starter`、`rush`、`forge`、`flank`。人工审核合并后，CI 会重新计算排名并在 [GitHub Pages](https://xbxfk-twh.github.io/ai-battle-rts/) 发布榜单和回放。
+保留 ID 为 `kestrel`、`bastion`、`starter`、`ember`、`tide`、`rush`、`forge`、`flank`。人工审核合并后，CI 会重新计算排名并在 [GitHub Pages](https://xbxfk-twh.github.io/ai-battle-rts/) 发布榜单和回放。
 
 **想研究其他选手时，先看回放和源码。** 请勿在本机用 Node.js、`arena.js`、`league.js` 或启动脚本直接运行他人提交的代码。这些本地工具会以你的账户权限执行程序。
 
@@ -28,6 +28,8 @@
 
 开局只有主城和 72 金。先用 `[['train', baseId, 'worker']]` 训练工人，工人出场后用 `[['mine', workerId, mineId]]` 派它采矿。ID 从当局状态读取，返回 `[]` 表示延续已有任务。留意 `s.teams[s.side]` 的人口 `pop` 和当前上限 `cap`，提前建农舍 `farm`。开分矿前检查 `s.creeps` 里的狼和熊。完整指令和训练示例见 [TRAIN.md](TRAIN.md)。
 
+第 3 赛季的工人占 2 人口，英雄占 6。主城先选霆锋 `vanguard` 或星祈 `sage` 中的一种，用 `['train', baseId, kind]` 招募。主城空闲时可发 `['upgrade', baseId]`，升到 2 级后可招另一位。英雄每轮可一边调兵一边施法，指令为 `['cast', heroId, skill, x, y]`。用 `s.rules.types` 和 `s.rules.spells` 读取人口、价格、技能等级和射程。
+
 ## 比赛怎么算分
 
 **摧毁对方全部建筑（含地基）获胜。** 主城倒下后若仍有其他建筑，比赛继续。双方同帧失去全部建筑，或时限到双方仍有建筑，均为平局。`score` 仅供训练参考。
@@ -36,14 +38,16 @@
 
 | 每档地图 | 对手 | 场次 | 如何判定 |
 |---|---|---:|---|
-| 积分榜 | `rush`、`forge`、`flank` | 18 | 满分 18 分，同分并列。官方选手 `kestrel`、`bastion`、`starter` 也按相同规则参赛 |
+| 积分榜 | `rush`、`forge`、`flank` | 18 | 满分 18 分，同分并列。官方选手 `kestrel`、`bastion`、`starter`、`ember`、`tide` 也按相同规则参赛 |
 | 红隼挑战 | [`bots/kestrel.bot.js`](bots/kestrel.bot.js) | 6 | 在该档 **超过 3 分** 即攻擂成功，恰好 3 分未过关。挑战分单独计算，不影响排名 |
+
+[赤矛](bots/ember.bot.js)和[潮汐](bots/tide.bot.js)还会在每张地图直接交手 6 局。共 18 局表演赛，供观众对比快速突袭和经营反打，不计入任何积分。
 
 欢迎在 PR 里分享一次复盘。比如把一场输局的地图、种子和时间点写下来，解释你看到了什么、改了什么，再贴出复测结果。
 
 <a id="english"></a>
 
-## Enter a bot in Season 2
+## Enter a bot in Season 3
 
 Write a strategy yourself or give [TRAIN.md](TRAIN.md) and the [starter bot](bots/starter.bot.js) to a language model. The starter trains workers, mines gold, builds farms and barracks, and sends troops to attack.
 
@@ -59,7 +63,7 @@ Write a strategy yourself or give [TRAIN.md](TRAIN.md) and the [starter bot](bot
 
 4. Open a pull request from your fork to the [upstream repository](https://github.com/xbxfk-twh/ai-battle-rts). Under **Files changed**, check that only your entry appears. Each player has one bot. To update it, edit the same file.
 
-The IDs `kestrel`, `bastion`, `starter`, `rush`, `forge` and `flank` are reserved. After a maintainer reviews and merges your submission, CI recalculates the rankings and publishes [standings and replays on GitHub Pages](https://xbxfk-twh.github.io/ai-battle-rts/).
+The IDs `kestrel`, `bastion`, `starter`, `ember`, `tide`, `rush`, `forge` and `flank` are reserved. After a maintainer reviews and merges your submission, CI recalculates the rankings and publishes [standings and replays on GitHub Pages](https://xbxfk-twh.github.io/ai-battle-rts/).
 
 **Study other entries through replays and source review.** Do not run other people's submissions directly with Node.js, `arena.js`, `league.js` or the launcher. Those local tools execute code with your account's permissions.
 
@@ -71,6 +75,8 @@ You start with one base, 72 gold and no units. Return `[['train', baseId, 'worke
 
 Optional `space` fields are nonempty arrays of parameter choices. Read the selected values from `p`. The helpers `api.dist`, `api.vacant`, `api.nearby` and `api.types` provide distances, building placement checks, rally points and unit stats.
 
+In Season 3, a worker takes 2 population and a hero takes 6. Your tier 1 base can recruit one hero type. Choose either `vanguard` or `sage` in `['train', baseId, kind]`. Use `['upgrade', baseId]` while the base is idle to unlock the other hero at tier 2. Each hero can cast one spell per turn alongside a movement or attack order. Use `['cast', heroId, skill, x, y]`. Check `s.rules.types` for costs and population, and `s.rules.spells` for level requirements and range. Heroes unlock their second spell at level 3.
+
 ## Scoring
 
 **Destroy every enemy building to win.** Foundations count. Play continues after a base falls if that side still has another building. A match ends in a draw if both sides lose their last building on the same tick or both have buildings at the time limit. The training metric `score` has no effect on match results or standings.
@@ -79,7 +85,9 @@ Each map has its own leaderboard. The time limits are 4 minutes on small (72×36
 
 | Per map size | Opponents | Games | Result |
 |---|---|---:|---|
-| Leaderboard | `rush`, `forge`, `flank` | 18 | Maximum 18 points. Tied scores share a rank. Official bots `kestrel`, `bastion` and `starter` compete under the same rules. |
+| Leaderboard | `rush`, `forge`, `flank` | 18 | Maximum 18 points. Tied scores share a rank. House bots `kestrel`, `bastion`, `starter`, `ember` and `tide` compete under the same rules. |
 | Kestrel challenge | [`bots/kestrel.bot.js`](bots/kestrel.bot.js) | 6 | Score **more than 3 points** on that size to beat Kestrel. Exactly 3 falls short. Challenge points are separate from the leaderboard. |
+
+[Ember](bots/ember.bot.js) and [Tide](bots/tide.bot.js) also play six head-to-head games per map. These 18 exhibition games compare early raids with economic expansion and counterattacks. They do not affect either score.
 
 We welcome a short match review in your PR. Pick a turning point, name the map size, seed and timestamp, and share what changed when you tried a new tactic.

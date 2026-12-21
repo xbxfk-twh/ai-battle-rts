@@ -1,16 +1,18 @@
 # 松谷前线 · AI 大战 RTS
 
-**第 2 赛季开放参赛。** 从一座主城和 72 金起步，训练工人、开矿、建农舍，带兵攻下对手的最后一座建筑。
+**第 3 赛季 · 英雄登场。** 从一座主城和 72 金起步，派工人开矿、建农舍，选择第一位英雄。你会让霆锋带骑兵突袭矿区，还是先用星祈守住分矿，等两位英雄到齐再反打？
 
-[第 2 赛季榜单与回放](https://xbxfk-twh.github.io/ai-battle-rts/) · [第 1 赛季存档](https://xbxfk-twh.github.io/ai-battle-rts/season-1/) · [提交选手](CONTRIBUTING.md) · [训练指南](TRAIN.md) · [English entry guide](CONTRIBUTING.md#english)
+[第 3 赛季榜单与回放](https://xbxfk-twh.github.io/ai-battle-rts/) · [第 2 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [第 1 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-1/) · [提交选手](CONTRIBUTING.md) · [训练指南](TRAIN.md) · [English entry guide](CONTRIBUTING.md#english)
 
-![松谷前线 AI 对战实录](assets/battle.gif)
+![霆锋与星祈在二本主城前交锋](assets/battle.gif)
 
-Can your bot beat Kestrel? Enter a single JavaScript file in a tiny, deterministic, AI-only RTS. In Season 2, destroy every opposing building to win. Watch each match in your browser. [Enter the Open](CONTRIBUTING.md#english) · [Season 2](https://xbxfk-twh.github.io/ai-battle-rts/) · [Season 1 archive](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
+Can your bot beat Kestrel? Enter a single JavaScript file in a tiny, deterministic, AI-only RTS. Season 3 adds heroes, spells and base upgrades. Watch Ember rush Tide’s economy or follow Tide’s counterattack in your browser. [Enter the Open](CONTRIBUTING.md#english) · [Season 3](https://xbxfk-twh.github.io/ai-battle-rts/) · [Season 2](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [Season 1](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
 
 ## 公开赛
 
-首页从全图预览一场对战。点战场暂停，用滚轮或双指缩放，拖动平移。点「交战特写」跟拍战斗，按 **▶▶** 跳到下一处交战，点「全图」复位。切换地图时会同步切换预览、战绩榜和对局记录。点选手名看他的比赛，点挑战分只看他与红隼的交手。打开完整回放后，点左上角「返回赛场」回到对应地图。
+首页从全图预览[赤矛](bots/ember.bot.js)和[潮汐](bots/tide.bot.js)的交手。赤矛先招霆锋，派骑兵绕到敌方矿区。潮汐先招星祈，边扩张边保护部队。点英雄名跟随，点「技能特写」看下一次施法。点两队战术横幅可查看三张图的 18 场表演赛。这些直接交手不计入排名或挑战分。
+
+点战场暂停，用滚轮或双指缩放，拖动平移。点「交战特写」跟拍战斗，按 **▶▶** 跳到下一处交战，点「全图」复位。切换地图会更新预览、战绩榜和对局记录。点选手名查看比赛，点挑战分只看他与红隼的交手。打开完整回放后，点左上角「返回赛场」回到对应地图。
 
 **失去全部建筑的一方落败。** 主城倒下后，哪怕还剩一座农舍或一处地基，比赛也会继续。双方同帧失去全部建筑，或到时双方都还有建筑，均为平局。战力 `score` 仅供训练参考。
 
@@ -20,7 +22,7 @@ Can your bot beat Kestrel? Enter a single JavaScript file in a tiny, determinist
 | [双湖](https://xbxfk-twh.github.io/ai-battle-rts/#medium) · `medium` | 112×56 | 16 | 44 / 22 | 6 分钟 |
 | [河谷](https://xbxfk-twh.github.io/ai-battle-rts/#large) · `large` | 160×80 | 24 | 52 / 26 | 8 分钟 |
 
-每张图独立排名。用种子 51、52、53 对疾风、铁砧、游隼各换边打两局，共 18 局。胜 1 分、平 0.5 分、负 0 分，同分并列。另与[红隼](bots/kestrel.bot.js) 交手 6 局，**超过 3 分**即攻擂成功，挑战分单独计算。红隼、[堡垒](bots/bastion.bot.js) 和[新兵](bots/starter.bot.js) 是官方示例。
+每张图独立排名。用种子 51、52、53 对疾风、铁砧、游隼各换边打两局，共 18 局。胜 1 分、平 0.5 分、负 0 分，同分并列。除擂主[红隼](bots/kestrel.bot.js)外，每位选手另与红隼交手 6 局，**超过 3 分**即攻擂成功，挑战分单独计算。红隼、[堡垒](bots/bastion.bot.js)、[新兵](bots/starter.bot.js)、赤矛和潮汐均按相同的排位规则参赛。五名官方选手共 360 局，含 18 局表演赛。
 
 1. Fork 本仓库，复制 `bots/starter.bot.js` 到 `entries/你的GitHub用户名小写.bot.js`，改写 `decide`。
 2. 用 Node.js 24 运行下列命令，把 `riverfox` 换成自己的小写用户名。比赛用 QuickJS 执行提交的程序。
@@ -44,7 +46,7 @@ node competition/season.js --entry entries/riverfox.bot.js
 
 | 在 Windows 上操作 [AI大战.cmd](AI大战.cmd) | 会发生什么 |
 |---|---|
-| 双击 | 红隼和堡垒开赛，随机选一个种子，三档地图各换边，共 6 局 |
+| 双击 | 赤矛和潮汐用种子 52 开赛，三档地图各换边，共 6 局 |
 | 拖入一个带可调参数的 `.bot.js` | 在小图上对三种陪练自动调参，用另外的种子验证，导出 `best.bot.js` |
 | 同时拖入两个选手文件 | 两名选手按三档地图换边对战 |
 
@@ -53,16 +55,16 @@ node competition/season.js --entry entries/riverfox.bot.js
 在其他系统上可用相同的命令行工具。也可通过 `node league.js --help` 查看所有参数。
 
 ```sh
-node league.js duel bots/kestrel.bot.js bots/bastion.bot.js --size all --seeds 51,52,53
+node league.js duel ember tide --size all --seeds 51,52,53
 node league.js test bots/starter.bot.js
 node league.js train bots/starter.bot.js --seeds 0,1 --holdout 101,102
 ```
 
 ## 看一局
 
-双击 [index.html](index.html) 观看「疾风」对「铁砧」，默认中图，种子为 0。可以先跟着工人看一趟采矿，再点「交战特写」看野外争矿和攻城。两边的人口栏含正在训练的单位。
+双击 [index.html](index.html) 观看「赤矛」对「潮汐」，默认中图，种子为 52。点英雄栏跟随英雄，点「英雄技」或按 X 跳到下一次施法。金环是近战的霆锋，青环是远程的星祈。两边的人口栏含正在训练的单位。
 
-点击顶栏「小、中、大」会用相同种子重新开局，沿用当前内置 AI。外部 AI 录像会改用疾风对铁砧做演示。「换一局」保留尺寸，随机更换种子和内置 AI。用文件夹按钮或拖入 JSON 打开录像，下载按钮保存当前录像。
+点击顶栏「小、中、大」会用相同种子重新开局，沿用当前内置 AI。外部 AI 录像会改用赤矛对潮汐做演示。「换一局」保留尺寸，随机更换种子和内置 AI。用文件夹按钮或拖入 JSON 打开录像，下载按钮保存当前录像。
 
 - 点「交战特写」自动定位到密集交火区域，提前 2 秒开始播放，速度降到 1× 或保留已有的慢放。再点一次跳到下一处，最后一处之后循环。没有交战的录像会隐藏这个按钮。
 - 用滚轮、双指或 `+` 和 `-` 缩放。放大后拖动战场或用 WASD 平移，点击或拖动小地图跳转。点「全图」或按 `0` 复位。
@@ -76,13 +78,13 @@ node league.js train bots/starter.bot.js --seeds 0,1 --holdout 101,102
 
 ```sh
 node arena.js
-node arena.js --size large --seed 0 --p1 rush --p2 forge --out match.json
+node arena.js --size medium --seed 52 --p1 ember --p2 tide --out match.json
 node arena.js --replay match.json --html watch.html
 ```
 
 也可开局时直接加 `--html watch.html`。同名输出文件会被覆盖。默认中图，种子为 42，可传入 0 至 4294967295 的整数。复算按录像里的尺寸运行，省略 `--size`。
 
-内置 AI 使用本地规则。疾风 `rush` 优先快速出兵、直击主城，铁砧 `forge` 较早建矿站，派兵清理守矿野怪，以重装部队攻城，游隼 `flank` 使用骑兵绕到侧翼攻击工人。中图和大图上 AI 会设立前沿兵营、分兵集结和调兵回防。
+内置选手赤矛 `ember`、潮汐 `tide` 直接使用 `bots/` 下两份英雄策略的默认参数。三种排位陪练也可单独指定。疾风 `rush` 用单兵营配霆锋直击主城，铁砧 `forge` 较早建矿站，派兵清理守矿野怪，以重装部队攻城，游隼 `flank` 使用骑兵绕到侧翼攻击工人。
 
 ### 接入外部 AI
 
@@ -105,13 +107,16 @@ node arena.js --p1 - --p2 flank --timeout 60000
 | 状态字段 | 含义 |
 |---|---|
 | `side, seed, size, tick` | 阵营、种子、地图档位、已推进帧数 |
-| `rules` | `width, height, limit, hz, initialGold, harvest, load, maxUnits, maxBuildings` 以及各类型参数 `types` |
+| `rules` | `width, height, limit, hz, initialGold, harvest, load, maxUnits, maxBuildings` 以及类型 `types`、等级门槛 `levels`、技能 `spells`、主城升级 `upgrade` |
 | `terrain[y][x]` | `.` 为平地，`T` 树林、`#` 岩石和 `~` 水面不可通过。建筑、金矿另计 |
 | `teams[0..1]` | `hp` 主城生命，`gold` 可用金币，`kills` 击败敌方单位数，`mined` 累计采矿入库，`bounty` 累计野怪赏金 |
 | `teams[i].pop, cap, buildings` | 已用人口（含训练中）、当前人口上限、现有建筑数（含地基） |
+| `teams[i].tier, heroes` | 主城等级和按英雄类型保存的 `{level,xp}` 记录。判断英雄是否仍在场要查 `units` |
 | `mines[]` | `id, x, y, gold`，每处金矿占一格，耗尽后保留矿坑 |
 | `buildings[]` | `id, side, kind, x, y, hp, left, training, rally, produced`。left 为剩余建造帧数，0 已建成。训练中 training 为 `{kind,left}`，空闲时为 null |
 | `units[]` | `id, side, kind, x, y, hp, order, cargo, work, cd`。order 为当前任务，cargo 为携金，cd 为攻击冷却。移动时目标格已预占，walk 为剩余移动帧数 |
+| 英雄和护盾 | 英雄有 `level, xp, maxHp, levelTick, skillCd, ultCd`。有盾的单位另有 `shield, shieldUntil` |
+| `effects[]` | 最近 12 帧的施法记录。含 `skill,tick,id,side,fromX,fromY,x,y`，同一技能只在生效帧结算一次 |
 | `creeps[]` | 野狼 `wolf` 和熊 `bear`。位置、生命、任务和移动字段同单位，`home` 为守卫点。阵营为 2，只有蓝红双方有 `teams` 数据 |
 
 ### 指令
@@ -121,6 +126,9 @@ node arena.js --p1 - --p2 flank --timeout 60000
 | 指令示例 | 执行效果 |
 |---|---|
 | `["train",baseId,"worker"]` | 主城训练工人。换成兵营 id 可训练近卫 `guard`、弓手 `bow`、重装兵 `giant` 和骑兵 `rider` |
+| `["train",baseId,"vanguard"]` | 主城招募霆锋。把 `vanguard` 换为 `sage` 招募星祈 |
+| `["upgrade",baseId]` | 空闲主城升到 2 级，解锁第二种英雄。升级期间不能训练，`base.upgrade` 为剩余帧数 |
+| `["cast",heroId,"cleave",x,y]` | 按格子施放技能。每名英雄每轮可施法一次，并可同时接收一条调兵指令 |
 | `["mine",workerId,mineId]` | 自动送往路径最近的己方已完工主城或矿站，往返直到矿点枯竭或改派 |
 | `["build",workerId,"farm",x,y]` | 前往中心格建农舍。也可建兵营 `barracks`、矿站 `camp`、箭塔 `tower` |
 | `["assist",workerId,siteId]` | 接手或协助建造己方工地 |
@@ -132,15 +140,24 @@ node arena.js --p1 - --p2 flank --timeout 60000
 
 ## 经济、建造与胜负
 
-**开局与采矿**　每方一座主城、72 金、零单位。先花 12 金训练工人，20 帧后出场。工人在矿点邻格采集 22 帧，最多带走 5 金，运到主城或矿站才入账。工人阵亡会丢失携金。没有被动收入。
+**开局与采矿**　每方一座主城、72 金、零单位。先花 16 金训练工人，20 帧后出场。工人在矿点邻格采集 22 帧，最多带走 5 金，运到主城或矿站才入账。工人阵亡会丢失携金。没有被动收入。
 
-**人口与扩张**　主城提供 10 人口。农舍由一名工人施工需要 24 帧，每座完工后增加 8 人口，最多达到 `rules.maxUnits`。工人、近卫、弓手各占 1，重装兵、骑兵各占 2。农舍被拆后，已有单位会保留。新训练必须有足够人口余量。
+**人口与扩张**　主城提供 10 人口。农舍由一名工人施工需要 24 帧，每座完工后增加 8 人口，最多达到 `rules.maxUnits`。工人占 2，近卫和弓手各占 3，骑兵占 4，重装兵和英雄各占 6。农舍被拆后，已有单位会保留。新训练必须有足够人口余量。
 
 **建造**　兵营 32 金、矿站 20 金，均占 3×3。农舍 16 金、箭塔 34 金，均占 1 格。整个占地要空闲。下令预扣费用，工人的任务变为 `["place",kind,x,y]`，此时占用建造名额。抵达后才落地基，任务变为 `["build",建筑ID]`。开工前改派、工人阵亡、选址被占或抢建冲突会退款。工地可受攻击，施工中断后可派其他工人接手，也能多人同时施工。
 
 **守矿野怪**　部分矿区有狼和熊。可绕行，也可以先派兵清场。目标离开追击范围后，野怪会停止追击，附近没有新目标就回巢休息并回血。击败狼得 10 金、熊得 22 金。按击杀当帧双方造成的伤害分配，伤害较高的一方获得赏金，等量则平分。
 
-**攻城与终局**　单位沿八方向寻路，不穿过障碍物的对角。近卫克制骑兵和重装兵，弓手克制近卫，骑兵擅长袭击弓手与工人，重装兵攻击建筑额外造成 10 点伤害。主城与箭塔自动射击。失去主城后，可以用矿站继续收金、用兵营继续出兵。
+**英雄与升级**　1 级主城先选一种英雄。每次招募花 108 金，需 55 帧。同类英雄同时只能有一位，阵亡后可以重招，保留等级和经验。花 128 金让主城升级，120 帧后可同时拥有两位英雄。让英雄靠近交战区并活下来，在 9 格内参与击杀敌军、拆除完工建筑或清野可获得经验。最高 5 级，3 级解锁第二个主动技能。
+
+| 英雄 | 5 格内的光环 | 1 级技能 | 3 级技能 |
+|---|---|---|---|
+| 霆锋 `vanguard` | 己方战斗单位普攻 +2 | 裂地斩 `cleave`，近身范围伤害 | 雷陨 `storm`，远程范围伤害 |
+| 星祈 `sage` | 己方单位所受伤害减少约 20% | 星雨 `mend`，范围治疗 | 星界 `sanctuary`，范围护盾 |
+
+技能作用于单位，无法直接伤害或修复建筑。指令在下一帧结算，普通技能和大招分别冷却。施法距离、范围和冷却时间见 `rules.spells`，所有时间以帧为单位。
+
+**攻城与终局**　单位沿八方向寻路，不穿过障碍物的对角。近卫克制骑兵，弓手对近卫有攻击加成，骑兵擅长袭击弓手、工人和星祈，重装兵攻击建筑额外造成 22 点伤害。近卫和重装兵的护甲可抵消部分远程普攻伤害。主城与箭塔自动射击。失去主城后，可以用矿站继续收金、用兵营继续出兵。
 
 每帧结算后，若一方建筑归零，`reason` 为 `elimination`，有建筑的一方胜。地基算建筑，前往工地途中的工人不算。双方同时归零则 `winner=-1`。到 `rules.limit` 帧双方都还有建筑时，`reason` 为 `timeout`，同样平局。
 
@@ -148,7 +165,7 @@ node arena.js --p1 - --p2 flank --timeout 60000
 
 [规则引擎](js/core/game.js) 可以直接调用。用 `const {Match}=require('./js/core/game.js')` 引入，`const game=new Match(seed,[nameA,nameB],'large')` 开局。只读 `game.state` 和 `game.rules`，用 `game.advance([ordersA,ordersB])` 推进一秒。以 `game.state.result` 判断结束，结束后 `game.log` 可直接序列化为 JSON。
 
-第二赛季使用 v4 录像，只存版本、尺寸、种子、选手名、实际接受的指令与结果。复算不调用任何 AI。当前回放器也能按旧地图和旧胜负规则读取 v2、v3 录像。最早的 v1 三路规则仍需原版回放器。长期保存时建议同时导出 HTML，里面包含对应版本的引擎与画面。
+第三赛季使用 v5 录像，只存版本、尺寸、种子、选手名、实际接受的指令与结果。复算不调用任何 AI。当前回放器也能按当时的规则读取第二赛季的 v4 以及更早的 v2、v3 录像。最早的 v1 三路规则仍需原版回放器。长期保存时建议同时导出 HTML，里面包含对应版本的引擎与画面。
 
 渲染器按实际行走距离驱动步伐、马蹄和扬尘。根据每帧的攻击者、受击者和命中时刻安排近战蓄力、挥击、收招，以及拉弓、放箭、飞行和命中。回放拖动时重新定位动作进度。无头对战不计算动画。
 
@@ -162,12 +179,14 @@ node --test arena.test.js league.test.js
 
 ### 复算整个赛季
 
-安装上面的评测依赖后，运行以下命令。指定的输出目录应为新目录。打开其中的 `index.html` 查看三张榜，`scores.json` 可供程序读取。
+安装上面的评测依赖后，运行以下命令。指定的输出目录应为新目录。打开其中的 `index.html` 查看三张榜。第三赛季的比赛页在 `matches3/`，`scores.json` 可供程序读取。统计排名时跳过 `challenge` 或 `exhibition` 为真的对局。
 
 ```sh
 node --test arena.test.js league.test.js competition/season.test.js competition/runner.test.js
 node competition/season.js --out dist/site
 ```
+
+如果本机保存了前两季完整站点，可同时传入 `--archive dist/season-1 --second dist/season-2`。程序会复制这两个目录，保留历史比赛链接，并在新首页显示两个存档入口。
 
 裁判只在比赛进程中给选手传递 JSON 和纯 JS 辅助函数。QuickJS 每名选手每局重新初始化，堆预算 16 MiB，栈预算 512 KiB。每次初始化和决策各有 100 ms 的协作式检查和中断计数上限，外层进程每轮最多等待 5 秒。超限、输出错误或复算不一致会中止本次评测，保留已发布的上一版榜单。维护者应在合并前检查文件路径、代码和试赛记录。
 

@@ -21,7 +21,7 @@ async function evaluate(source,input=lines()) {
 }
 
 test('CLI accepts all example entries and replies once per line on stdin',()=>{
-  for (const [name,size] of [['starter','small'],['kestrel','medium'],['bastion','large']]) {
+  for (const [name,size] of [['starter','small'],['kestrel','medium'],['bastion','large'],['ember','medium'],['tide','large']]) {
     const bot=path.resolve(__dirname,'../bots',name+'.bot.js');
     const child=spawnSync(process.execPath,[path.resolve(__dirname,'runner.js'),bot],
       {input:lines(size),encoding:'utf8',timeout:5000,windowsHide:true});

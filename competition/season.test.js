@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {entry,entrants,fixtures,standings,features,publish,selectFeatures,addArchive}=require('./season');
+const {entry,entrants,fixtures,standings,features,publish,selectFeatures,addArchive,loadLog,judge}=require('./season');
 const {render}=require('../arena');
 const {collect}=require('./submission');
 
@@ -27,7 +27,7 @@ test('entrant files must be regular, small and uniquely named',t=>{
   const target=path.join(dir,'blue-fox.bot.js');
   fs.writeFileSync(target,'module.exports=()=>[]');
   assert.equal(entry(target).id,'blue-fox');
-  for (const name of ['kestrel','rush','-dash','mixedCase','blue--fox','abc.js','a'.repeat(40)])
+  for (const name of ['kestrel','rush','ember','tide','-dash','mixedCase','blue--fox','abc.js','a'.repeat(40)])
     assert.throws(()=>entry(path.join(dir,name+'.bot.js')),/reserved/);
   fs.writeFileSync(target,Buffer.alloc(49153));
   assert.throws(()=>entry(target),/49152/);
@@ -60,12 +60,42 @@ test('three equal schedules, mirrored seats, champion does not play itself',()=>
   assert.equal(large[0].points,9.5);
 });
 
+test('the two hero bots play six unranked games per map in opposite seats',()=>{
+  const players=entrants().filter(p=>p.house);
+  const all=fixtures(players).map(g=>({...g,winner:g.exhibition?0:-1}));
+  assert.equal(new Set(all.map(g=>g.href)).size,360);
+  const shows=all.filter(g=>g.exhibition);
+  assert.equal(shows.length,18);
+  for(const g of shows) {
+    assert.deepEqual([g.blue,g.red].sort(),['ember','tide']);
+    assert.ok(shows.some(o=>o.size===g.size&&o.seed===g.seed&&o.red===g.blue));
+  }
+  assert.deepEqual(standings(players,all),standings(players,all.filter(g=>!g.exhibition)));
+  for(const href of selectFeatures(all))assert.ok(shows.some(g=>g.href===href));
+});
+
+test('contest hero AI agrees with offline play and cannot be merged under a different seat or seed',async t=>{
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'pine-map-'));
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const game=fixtures(entrants()).find(g=>g.exhibition&&g.size==='small'&&g.seed===53);
+  const {log}=await judge(game);
+  const offline=require('../js/core/bots.js').demo(game.seed,[game.blue,game.red],game.size);
+  assert.deepEqual(log,offline);
+  fs.mkdirSync(path.join(tmp,game.size));
+  fs.writeFileSync(path.join(tmp,game.size,path.basename(game.href,'.html')+'.json'),JSON.stringify(log));
+  assert.deepEqual(loadLog(tmp,game),log);
+  assert.throws(()=>loadLog(tmp,{...game,seed:0}),/Wrong fixture/);
+  assert.throws(()=>loadLog(tmp,{...game,red:game.blue,blue:game.red}),/Wrong fixture/);
+});
+
 test('published replays reference shared scripts and escape embedded data',()=>{
   const log={size:'large',players:['</script><script>bad()</script>','abc']};
   const html=render(log,true);
   assert.ok(html.includes('href="../index.html#large"'));
   assert.doesNotMatch(render(log),/pine\.woff|返回赛场/);
   assert.match(html,/src="\.\.\/js\/core\/game.js"/);
+  assert.match(html,/src="\.\.\/bots\/ember.bot.js"/);
+  assert.match(html,/src="\.\.\/bots\/tide.bot.js"/);
   assert.match(html,/href="\.\.\/js\/ui\/viewer.css"/);
   assert.doesNotMatch(html,/<script>bad/);
 });
@@ -79,7 +109,7 @@ test('each battlefield has a local featured replay and all required viewer files
   const clips={};
   for(const {href,size} of games)
     clips[size]={href,log:{players:['</script><script>bad()</script>','b']}};
-  publish(folder,{repo:'https://github.com/test/rts',season:2,players,games,boards:{},seeds:[51,52,53]},clips);
+  publish(folder,{repo:'https://github.com/test/rts',season:3,players,games,boards:{},seeds:[51,52,53]},clips);
   const html=fs.readFileSync(path.join(folder,'index.html'),'utf8');
   assert.doesNotMatch(html,/<script>bad|battle\.gif/);
   assert.match(html,/<canvas id="screen"/);
@@ -110,5 +140,12 @@ test('first-season links keep pointing to the old rules after a season change',t
   addArchive(folder,old);
   assert.equal(fs.readFileSync(path.join(folder,'season-1',href),'utf8'),'original');
   assert.ok(fs.readFileSync(path.join(folder,href),'utf8').includes('../season-1/'+href));
-  assert.ok(fixtures(entrants()).every(g=>g.href.startsWith('matches/')));
+  const prev=path.join(tmp,'prev'), second='matches/small-51-a-b.html';
+  fs.mkdirSync(path.join(prev,'matches'),{recursive:true});
+  fs.writeFileSync(path.join(prev,'scores.json'),JSON.stringify({season:2,games:[{href:second}]}));
+  fs.writeFileSync(path.join(prev,second),'original v4');
+  addArchive(folder,prev,2);
+  assert.equal(fs.readFileSync(path.join(folder,'season-2',second),'utf8'),'original v4');
+  assert.ok(fs.readFileSync(path.join(folder,second),'utf8').includes('../season-2/'+second));
+  assert.ok(fixtures(entrants()).every(g=>g.href.startsWith('matches3/')));
 });

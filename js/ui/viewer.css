@@ -15,7 +15,7 @@ body {
   color:var(--paper); font:14px "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
   font-variant-numeric:tabular-nums;
 }
-main { width:min(96vw,1440px,200dvh - 540px); padding:12px 0 }
+main { width:min(96vw,1440px,200dvh - 540px - var(--pad,0px)); padding:12px 0 }
 header,nav,footer,.controls,.score,.team,.stats,.health>div,.brand,button,#sizes,.zoom {
   display:flex; align-items:center;
 }
@@ -49,7 +49,7 @@ a.brand span::before {
 a.brand:hover span { color:#fff2cd; text-decoration:underline; text-underline-offset:4px }
 nav { gap:6px }
 #save { padding:0 10px }
-#new,#journal,#clash { color:var(--gold) }
+#new,#journal,#clash,#spells { color:var(--gold) }
 #new { font-weight:bold }
 #sizes { gap:2px; padding:3px; background:#0b1319; border:1px solid #384752; box-shadow:inset 0 2px var(--ink) }
 #sizes span { padding:0 9px; color:var(--muted); font-size:12px }
@@ -170,7 +170,8 @@ footer {
   background:#18232d; border:1px solid var(--ink); border-top:0; box-shadow:inset 0 1px #384752;
 }
 #news { margin-right:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#journal,#clash { height:34px; padding:0 9px }
+#journal,#clash,#spells { height:34px; padding:0 9px }
+.shots { display:flex; gap:4px }
 #clash { gap:0 }
 #journal::after { content:""; width:5px; height:5px; border:solid; border-width:2px 2px 0 0; transform:translateY(2px) rotate(-45deg) }
 #journal[aria-expanded=true]::after { transform:translateY(-1px) rotate(135deg) }
@@ -184,7 +185,7 @@ footer {
 body:has(#stage.expanded) { overflow:hidden }
 #stage.expanded { position:fixed; inset:0; height:100dvh; z-index:5 }
 #stage:is(:fullscreen,.expanded) { display:flex; flex-direction:column; justify-content:center; background:#10181e; border:none; padding:0; box-shadow:none }
-:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 352px); margin:0 auto }
+:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 352px - var(--pad,0px)); margin:0 auto }
 
 @media (max-width:1100px), (max-height:810px) {
   div.brand span,.help { display:none }
@@ -200,7 +201,7 @@ body:has(#stage.expanded) { overflow:hidden }
   .health span { font-size:12px }
 }
 @media (max-width:860px), (max-height:700px) {
-  main { width:min(98vw,200dvh - 480px); padding:8px 0 }
+  main { width:min(98vw,200dvh - 480px - var(--pad,0px)); padding:8px 0 }
   #open span,#sizes span,.team::before,.shield,.stats span::after { display:none }
   .brand { gap:5px }
   h1 { font-size:20px }
@@ -215,10 +216,10 @@ body:has(#stage.expanded) { overflow:hidden }
   .controls { gap:9px; padding:6px 10px }
   #play { height:36px; width:36px }
   footer { height:38px; padding:0 9px }
-  #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 328px) }
+  #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 328px - var(--pad,0px)) }
 }
 @media (max-width:690px), (max-height:610px) {
-  main { width:min(98vw,max(450px,200dvh - 570px)) }
+  main { width:min(98vw,max(450px,200dvh - 570px - var(--pad,0px))) }
   header { flex-wrap:wrap; row-gap:8px; margin-bottom:9px }
   #sizes { order:3; width:100% }
   #sizes button { flex:1 }
@@ -243,7 +244,7 @@ body:has(#stage.expanded) { overflow:hidden }
   #sizes button { gap:4px; padding:0 4px }
   #sizes small { font-size:11px }
   #clash span { display:none }
-  #journal,#clash { padding:0 6px }
+  #journal,#clash,#spells { padding:0 6px }
   #fit,#pan { min-width:42px; font-size:12px; padding:0 5px; gap:3px }
   .zoom button { min-width:32px }
   #magnification { min-width:36px; font-size:12px }
@@ -260,7 +261,7 @@ body:has(#stage.expanded) { overflow:hidden }
   header { margin-inline:1px; margin-bottom:5px }
 }
 @media (max-width:690px) and (min-height:526px), (max-width:429px) {
-  main { width:min(98vw,max(360px,200dvh - 650px)) }
+  main { width:min(98vw,max(360px,200dvh - 650px - var(--pad,0px))) }
   footer { display:grid; grid-template-columns:auto 1fr auto; gap:4px 8px; height:82px; padding:4px 6px }
   #news { width:100%; min-width:0 }
   #clash span { display:inline }
@@ -268,14 +269,14 @@ body:has(#stage.expanded) { overflow:hidden }
   .zoom button { min-width:40px; height:36px }
   #fit,#pan { min-width:60px; font-size:13px }
   #magnification { min-width:42px }
-  #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 416px) }
+  #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 416px - var(--pad,0px)) }
 }
 @media (max-width:540px) and (max-height:525px), (max-height:345px) {
   #pan svg,#magnification { display:none }
 }
 /* Allow the map to use the full height of a phone in landscape. */
 @media (min-width:430px) and (max-height:525px) and (orientation:landscape) {
-  main { width:min(100vw,max(430px,200dvh - 152px)); padding:0; display:grid; grid-template-columns:102px minmax(0,1fr); gap:8px }
+  main { width:min(100vw,max(430px,200dvh - 152px - var(--pad,0px))); padding:0; display:grid; grid-template-columns:102px minmax(0,1fr); gap:8px }
   header { flex-direction:column; flex-wrap:nowrap; justify-content:center; gap:12px; margin:0 }
   a.brand { display:flex; flex-direction:column; gap:5px }
   .brand svg { display:none }
@@ -293,6 +294,94 @@ body:has(#stage.expanded) { overflow:hidden }
   .health strong { font-size:13px }
   .controls { padding:0 8px }
   footer { height:32px }
-  #journal,#clash,.zoom button { height:30px }
-  #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 248px) }
+  #journal,#clash,#spells,.zoom button { height:30px }
+  #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 248px - var(--pad,0px)) }
+}
+
+/* Hero rosters replace the flags, leaving the desktop viewport at full height. */
+.season3 .team::before,.season3 .shield { display:none }
+.season3 .team { gap:12px; padding:0 10px; box-shadow:inset 3px 0 var(--flag) }
+.season3 .team.red { box-shadow:inset -3px 0 var(--flag) }
+.season3 .bar { height:8px; margin-top:3px }
+.season3 .tier { display:block; margin-top:4px; color:var(--gold); font-size:12px }
+.season3 .red .tier { text-align:right }
+.roster { display:flex; gap:4px }
+.hero {
+  --glow:#ffce75; --tint:#7a4524;
+  height:60px; width:94px; padding:3px 5px; gap:1px; display:grid; align-content:center;
+  grid-template-columns:auto 1fr; grid-template-rows:21px 17px 7px;
+  background:linear-gradient(135deg,var(--tint) -40%,#19242d 68%);
+}
+.hero[data-kind=sage] { --glow:#99f7ff; --tint:#136f87 }
+.hero:disabled { opacity:.8 }
+.hero:disabled svg { filter:grayscale(1) }
+.hero[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--glow) }
+.hero svg { width:25px; height:25px; stroke:none; shape-rendering:crispEdges; grid-row:span 2 }
+.hero-title { color:var(--glow); font:bold 13px system-ui,sans-serif }
+.hero-hp { font:13px var(--mono) }
+.hero:disabled span { color:var(--muted); font:12px system-ui,sans-serif }
+.life { grid-column:1/-1; width:100%; height:100%; background:var(--ink); border:1px solid var(--ink) }
+.life i { display:block; height:100%; background:var(--glow); box-shadow:inset 0 -2px var(--tint) }
+#radar .heroes { stroke:var(--flag); fill:white; stroke-width:1.5 }
+#cast {
+  position:absolute; top:3%; left:50%; transform:translateX(-50%);
+  border-block:1px solid var(--team); color:var(--paper); box-shadow:0 2px #0007;
+  background:#0c171eef; padding:4px 12px; font-weight:bold; pointer-events:none;
+}
+#inspect.tracking { left:1%; bottom:2%; width:auto; max-width:66% }
+#inspect.tracking strong,#inspect.tracking b { display:none }
+#inspect.tracking span { color:var(--paper); white-space:normal }
+#cast::before,#events .spell span::before { content:"◆"; color:var(--team); margin-right:5px }
+#events .spell { font-weight:bold }
+@media (max-width:1160px), (max-height:850px) {
+  .season3 .team { gap:8px }
+  .season3 .stats { display:grid; grid-template-columns:auto auto; gap:5px 9px }
+  .season3 .stats span::after { display:none }
+  .season3 .health span { font-size:12px }
+  .hero { width:84px; padding:2px 3px }
+  .hero-title { font-size:12px }
+  .hero svg { width:22px; height:22px }
+  .season3 .help { display:none }
+}
+@media (max-width:860px), (max-height:700px) {
+  .season3 .team { grid-template-columns:auto minmax(0,1fr); gap:4px 8px }
+  .season3 .red { grid-template-columns:minmax(0,1fr) auto }
+  .roster { grid-row:1/3 }
+  .red .roster { grid-column:2 }
+  .hero { width:65px }
+  .hero svg { display:none }
+  .hero-title,.hero-hp { grid-column:1/-1 }
+  .season3 .stats { display:flex; gap:0 }
+  .season3 .health { display:grid; grid-template-columns:1fr auto; gap:2px }
+  .season3 .health>div:first-child { display:contents }
+  .season3 .health strong { grid-column:1/-1 }
+  .season3 .red strong { text-align:right }
+  .season3 .red .health span { grid-row:2; grid-column:1 }
+  .season3 .red .tier { grid-column:2 }
+  .season3 .tier { grid-row:2; margin:0; line-height:1.1 }
+  .season3 .bar { display:none }
+}
+@media (max-width:690px), (max-height:610px) {
+  main.season3 { --pad:52px }
+  .season3 .score { height:102px }
+  .season3 .team { display:flex; flex-direction:column; justify-content:center; align-items:stretch; gap:3px; padding:0 7px }
+  .season3 .health { flex:none; align-items:center }
+  .season3 .tier,.season3 .health span { font-size:11px }
+  .roster { order:2; gap:2px }
+  .hero { flex:1; min-width:0; height:42px; padding:2px; grid-template-rows:15px 14px 5px }
+  .hero-title,.hero-hp,.hero:disabled span { font-size:11px }
+  #cast { font-size:11px; padding:3px 5px }
+}
+@media (min-width:430px) and (max-height:525px) and (orientation:landscape) {
+  main.season3 { --pad:72px }
+  .season3 .score { height:90px }
+  .season3 .team { gap:1px }
+  .hero { height:38px }
+}
+@media (max-height:335px) {
+  .season3 header { gap:6px }
+}
+@media (max-width:500px) and (max-height:525px), (max-height:355px) {
+  .season3 #news,.season3 #journal::after { display:none }
+  .season3 footer { justify-content:space-between; gap:2px }
 }

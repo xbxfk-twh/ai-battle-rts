@@ -7,7 +7,7 @@ const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {createInterface} = require('node:readline');
 const {once} = require('node:events');
-const {Match, replay, sizes, types, dist, vacant} = require('./js/core/game.js');
+const {Match, replay, sizes, types, levels, upgrade, dist, vacant} = require('./js/core/game.js');
 const {width:W, height:H, limit:LIMIT}=sizes.small;
 const Bots = require('./js/core/bots.js');
 const {play, render} = require('./arena.js');
@@ -34,10 +34,10 @@ function unit(s,side,kind,x,y) {
   return u;
 }
 
-test('v4 starts with two bases and no troops; maps have independent physical bounds',()=>{
+test('v5 starts with two bases and no troops; maps have independent physical bounds',()=>{
   for (const [size,w,h,limit] of [['small',72,36,2400],['medium',112,56,3600],['large',160,80,4800]]) {
     const {state:s,log,rules}=fresh(0,size);
-    assert.deepEqual([log.version,rules.width,rules.height,rules.limit],[4,w,h,limit]);
+    assert.deepEqual([log.version,rules.width,rules.height,rules.limit],[5,w,h,limit]);
     assert.deepEqual(s.units,[]);
     assert.deepEqual(s.buildings.map(b=>[b.kind,b.side,b.left]),[['base',0,0],['base',1,0]]);
     for (const t of s.teams) assert.deepEqual([t.gold,t.pop,t.cap,t.buildings],[rules.initialGold,0,10,1]);
@@ -45,14 +45,15 @@ test('v4 starts with two bases and no troops; maps have independent physical bou
 });
 
 test('the recorded orders reproduce every tick, including construction and damage', () => {
-  const g=fresh(), frames=[JSON.stringify([g.state,[]])];
+  const g=new Match(52,['ember','tide'],'medium'), W=g.rules.width;
+  const frames=[JSON.stringify([g.state,[]])], casts=new Set();
   const completed=new Set(), trained=new Set();
   while (!g.state.result) {
     const pair=g.log.players.map((name,i)=>Bots.decide(name,g.state,i));
     g.advance(pair,(s,hits)=>{
       const occupied=new Set();
       for (const u of [...s.units,...s.creeps]) {
-        assert.ok(u.hp>0 && u.hp<=types[u.kind].hp);
+        assert.ok(u.hp>0 && u.hp<=(u.maxHp??types[u.kind].hp));
         assert.equal(s.terrain[u.y][u.x],'.');
         const p=u.x+u.y*W;
         assert.ok(!occupied.has(p));
@@ -60,6 +61,10 @@ test('the recorded orders reproduce every tick, including construction and damag
         assert.ok(!s.buildings.some(b=>dist(u,b)<=types[b.kind].r));
         assert.ok(!s.mines.some(m=>dist(u,m)===0));
         if (u.side!==2) trained.add(u.kind);
+      }
+      for (const e of s.effects) {
+        assert.ok(e.tick<=s.tick && s.tick-e.tick<12);
+        casts.add(e.skill);
       }
       for (const b of s.buildings) if (!b.left) completed.add(b.kind);
       for (const [side,t] of s.teams.entries()) {
@@ -75,7 +80,8 @@ test('the recorded orders reproduce every tick, including construction and damag
     });
   }
   assert.deepEqual(completed,new Set(['base','farm','camp','barracks','tower']));
-  assert.deepEqual(trained,new Set(['worker','guard','bow','giant','rider']));
+  assert.deepEqual(trained,new Set(['worker','guard','bow','giant','rider','vanguard','sage']));
+  assert.deepEqual(casts,new Set(['cleave','mend','storm','sanctuary']));
   const log=JSON.parse(JSON.stringify(g.log));
   const end=replay(log,(s,hits)=>assert.equal(JSON.stringify([s,hits]),frames[s.tick]));
   assert.deepEqual(end,g.state);
@@ -107,6 +113,17 @@ test('v2 and v3 recordings preserve their original opening, economy, limits and 
     assert.equal(last.teams[0].mined,185);
     assert.deepEqual(last.result,log.result);
   }
+});
+
+test('v4 replays keep the earlier worker cost, population and farm supply',()=>{
+  const log={version:4,seed:5,size:'small',players:['a','b'],
+    orders:[[0,[['train',1,'worker']],[]],[20,[['build',19,'farm',11,14]],[]]],
+    result:{winner:-1,reason:'timeout',tick:2400,hp:[320,320],score:[356,334],
+      buildings:[2,1],pop:[1,0],cap:[18,10]}};
+  const last=replay(log);
+  assert.equal(last.effects,undefined);
+  assert.equal(last.teams[0].gold,44);
+  assert.deepEqual(last.result,log.result);
 });
 
 for (const [size,{width:W,height:H}] of Object.entries(sizes))
@@ -175,18 +192,25 @@ function snapshot(g,swap) {
   const s=g.state,{width,height}=g.rules;
   const rows=[...s.buildings,...s.units,...s.creeps].map(o=>[
     swap&&o.side!==2?1-o.side:o.side,o.kind,swap?width-1-o.x:o.x,swap?height-1-o.y:o.y,
-    o.hp,o.walk,o.cargo,o.left,o.training?.kind,o.training?.left,o.order?.[0]
+    o.hp,o.walk,o.cargo,o.left,o.training?.kind,o.training?.left,o.order?.[0],
+    o.level,o.xp,o.skillCd,o.ultCd,o.shield,o.tier,o.upgrade
   ]);
   return [swap?s.teams.slice().reverse():s.teams,rows.sort()];
 }
 test('mirrored strategies and exchanged seats stay symmetric through every decision',()=>{
   for (const name of Bots.names) {
     const {result:r}=Bots.demo(19,[name,name],'small');
-    assert.deepEqual([r.tick,r.reason,r.winner],[LIMIT,'timeout',-1]);
+    assert.equal(r.winner,-1);
+    if (r.reason==='timeout') assert.equal(r.tick,LIMIT);
+    else {
+      assert.equal(r.reason,'elimination');
+      assert.deepEqual(r.buildings,[0,0]);
+    }
     for (const k of ['hp','score','buildings','pop','cap']) assert.equal(r[k][0],r[k][1]);
   }
-  for (const size of Object.keys(sizes)) for (const seed of size==='small'?[0,16,42,0xffffffff]:[0]) {
-    const a=fresh(seed,size), b=new Match(seed,['forge','rush'],size);
+  for (const size of Object.keys(sizes)) for (const seed of size==='small'?[0,16,42,0xffffffff,52]:[0,52]) {
+    const pair=seed===52?['ember','tide']:['rush','forge'];
+    const a=new Match(seed,pair,size), b=new Match(seed,pair.slice().reverse(),size);
     while (!a.state.result && !b.state.result) {
       for (const g of [a,b]) g.advance(g.log.players.map((name,i)=>Bots.decide(name,g.state,i)));
       assert.deepEqual(snapshot(a,false),snapshot(b,true),size+' seed '+seed+' tick '+a.state.tick);
@@ -247,6 +271,7 @@ test('a stationary squad blocking the straight route can be bypassed',()=>{
 test('foundations require an on-site worker; pausing, assisting, training and rallying work',()=>{
   const g=fresh(), s=g.state, w=trainWorker(g), y=w.y;
   const pos=[w.x+2,y], rally=[w.x,y+2];
+  s.teams[0].gold=types.barracks.cost+types.guard.cost;
   g.advance([[['build',w.id,'barracks',...pos]]]);
   const b=s.buildings.at(-1);
   assert.equal(b.kind,'barracks');
@@ -328,8 +353,8 @@ test('farms grant supply only when complete; parallel queues reserve weighted po
   advance(g,4);
   const b=s.buildings.at(-1);
   assert.equal(b.left,0);
-  // One worker, three giants and a guard use eight of the base's ten slots.
-  for (const i of [-1,0,1,2]) unit(s,0,i===2?'guard':'giant',base.x-2,base.y+i);
+  // Three workers use six slots. Training a rider reserves the final four.
+  for (const i of [-1,1]) unit(s,0,'worker',base.x-2,base.y+i);
   t.gold=200;
   const rider=['train',b.id,'rider'], worker=['train',base.id,'worker'];
   const farm=['build',w.id,'farm',w.x,w.y+1];
@@ -346,12 +371,12 @@ test('farms grant supply only when complete; parallel queues reserve weighted po
   assert.ok(!b.training && s.units.some(u=>u.kind==='rider'));
   assert.deepEqual([f.left,t.pop,t.cap],[0,10,18]);
   g.advance([[worker]]);
-  assert.ok(base.training && t.pop===11);
+  assert.ok(base.training && t.pop===12);
   // Losing supply must not delete troops or silently admit another order.
   f.hp=1;
   const enemy=unit(s,1,'guard',f.x,f.y+1);
   g.advance([[],[['attack',enemy.id,f.id]]]);
-  assert.deepEqual([t.pop,t.cap,t.buildings],[11,10,2]);
+  assert.deepEqual([t.pop,t.cap,t.buildings],[12,10,2]);
   const before=t.gold;
   g.advance([[worker]]);
   assert.equal(base.training,null);
@@ -424,6 +449,166 @@ test('wolf and bear bounties are paid once, including simultaneous equal damage'
       const share=sides.includes(side)?types[kind].bounty/sides.length:0;
       assert.deepEqual([t.bounty,t.gold,t.mined,t.kills],[share,g.rules.initialGold+share,0,0]);
     }
+  }
+});
+
+// Keep these small fights away from base fire, terrain, and neutral aggro.
+// The regular Match and order parser run every tick of each encounter.
+function clearing() {
+  const g=fresh(),s=g.state;
+  s.creeps=[];
+  s.mines=[];
+  s.terrain=s.terrain.map((row,y)=>y>=10&&y<=25?row.slice(0,20)+'.'.repeat(34)+row.slice(54):row);
+  g.nav.refresh();
+  return g;
+}
+function hero(s,side,kind,x,y,level=1) {
+  const u=unit(s,side,kind,x,y), xp=levels[level-1], maxHp=u.hp+types[kind].growth*(level-1);
+  s.teams[side].heroes[kind]={level,xp};
+  return Object.assign(u,{level,xp,hp:maxHp,maxHp,levelTick:-100,skillCd:0,ultCd:0});
+}
+
+test('recruitment and tier upgrades share the base queue and unlock one of each hero',()=>{
+  const g=fresh(),s=g.state,t=s.teams[0],base=s.buildings[0],w=trainWorker(g);
+  const sword=['train',base.id,'vanguard'], staff=['train',base.id,'sage'], tech=['upgrade',base.id];
+  g.advance([[sword,tech]]);
+  assert.equal(base.training,null);
+  assert.equal(base.upgrade,0);
+  t.gold=600;
+  g.advance([[['build',w.id,'farm',w.x,w.y+1],sword,tech]]);
+  assert.equal(base.upgrade,0);
+  assert.deepEqual([t.tier,t.pop,base.training.left],[1,8,types.vanguard.train-10]);
+  advance(g,5);
+  assert.ok(s.units.some(u=>u.kind==='vanguard'));
+  assert.ok(t.cap>=14);
+  const gold=t.gold;
+  g.advance([[sword,staff]]);
+  assert.equal(base.training,null);
+  assert.equal(t.gold,gold);
+  g.advance([[tech,staff]]);
+  assert.deepEqual([base.tier,t.tier,base.upgrade,t.gold],[1,1,110,gold-upgrade.cost]);
+  assert.equal(base.training,null);
+  advance(g,10);
+  assert.deepEqual([base.tier,t.tier,base.upgrade],[1,1,10]);
+  g.advance([[staff]]);
+  assert.equal(base.training,null);
+  assert.deepEqual([base.tier,t.tier,base.upgrade],[2,2,0]);
+  g.advance([[tech,sword,staff]]);
+  assert.deepEqual(g.log.orders.at(-1)[1],[staff]);
+  advance(g,5);
+  assert.deepEqual(s.units.map(u=>u.kind).sort(),['sage','vanguard','worker']);
+  assert.deepEqual([t.gold,t.pop],[gold-upgrade.cost-types.sage.cost,14]);
+});
+
+test('nearby kills level a hero; death and recruitment preserve XP but reset HP and cooldowns',()=>{
+  const g=fresh(),s=g.state,t=s.teams[0],train=['train',s.buildings[0].id,'vanguard'];
+  t.gold=400;
+  g.advance([[train]]);
+  advance(g,5);
+  const h=s.units[0], {x,y}=h, original=t.heroes;
+  assert.deepEqual([h.level,h.xp,h.hp,h.maxHp],[1,0,142,142]);
+  const victims=[hero(s,1,'sage',x+1,y),...[[0,2],[0,1],[1,1],[1,-1]].map(([dx,dy])=>
+    unit(s,1,'worker',x+dx,y+dy))];
+  for (const u of victims) { u.hp=1; u.cd=100; }
+  g.advance([[['cast',h.id,'cleave',x,y]]]);
+  assert.equal(t.kills,5);
+  assert.deepEqual([h.level,h.xp,h.levelTick,h.maxHp],[3,64,61,186]);
+  assert.deepEqual(original.vanguard,{level:1,xp:0});
+  assert.deepEqual(t.heroes.vanguard,{level:3,xp:64});
+  h.hp=1;
+  const attacker=unit(s,1,'guard',x+1,y);
+  g.advance([[],[['attack',attacker.id,h.id]]]);
+  assert.ok(!s.units.includes(h));
+  g.advance([[train]]);
+  advance(g,4);
+  // Check the spawn frame, before the nearby guard can strike again.
+  let next;
+  g.advance([],s=>{
+    if (!next) {
+      const current=s.units.find(u=>u.kind==='vanguard');
+      if (current) next={...current};
+    }
+  });
+  assert.notEqual(next.id,h.id);
+  assert.deepEqual([next.level,next.xp,next.hp,next.maxHp,next.skillCd,next.ultCd],[3,64,186,186,0,0]);
+});
+
+test('auras use the five-tile boundary and only benefit the correct side',()=>{
+  for (const [offense,defense,loss] of [[6,6,8],[5,6,10],[6,5,6],[5,5,8]]) {
+    const g=clearing(),s=g.state;
+    hero(s,0,'vanguard',30-offense,16);
+    const attacker=unit(s,0,'guard',30,16), target=unit(s,1,'guard',31,16);
+    const mage=hero(s,1,'sage',31+defense,16);
+    mage.cd=target.cd=99;
+    g.advance([[['attack',attacker.id,target.id]]]);
+    assert.equal(types.guard.hp-target.hp,loss);
+    assert.equal(attacker.hp,types.guard.hp);
+  }
+});
+
+test('cleave respects level, range, side, radius and cooldown; a cast can accompany movement',()=>{
+  const g=clearing(),s=g.state,h=hero(s,0,'vanguard',30,16);
+  const ally=unit(s,0,'guard',32,18),victim=unit(s,1,'guard',34,16),outside=unit(s,1,'guard',35,16);
+  const cast=['cast',h.id,'cleave',32,16], walk=['move',h.id,29,16];
+  g.advance([[['cast',h.id,'storm',31,16],['cast',h.id,'mend',31,16],
+    ['cast',h.id,'cleave',33,16],cast,cast,walk],[cast]]);
+  assert.deepEqual(g.log.orders[0],[0,[cast,walk],[]]);
+  assert.deepEqual([victim.hp,outside.hp,ally.hp],[42,56,56]);
+  assert.deepEqual([h.x,h.skillCd,h.ultCd],[29,50,0]);
+  const effects=s.effects;
+  assert.deepEqual(effects,[{skill:'cleave',id:h.id,side:0,x:32,y:16,fromX:30,fromY:16,tick:1}]);
+  const again=['cast',h.id,'cleave',31,16];
+  for (let i=0;i<5;i++) g.advance([[again]],s=>assert.equal(s.effects.length,s.tick<=12?1:0));
+  assert.equal(h.skillCd,0);
+  assert.equal(g.log.orders.length,1);
+  assert.equal(effects.length,1);
+  g.advance([[again]]);
+  assert.equal(s.effects[0].tick,61);
+});
+
+test('mend heals only allies in the circle and never exceeds maximum health',()=>{
+  const g=clearing(),s=g.state,h=hero(s,0,'sage',30,16);
+  const ally=unit(s,0,'guard',38,16),outside=unit(s,0,'guard',39,16),enemy=unit(s,1,'guard',35,16);
+  h.cd=100;
+  for(const u of [ally,outside,enemy]) u.hp=10;
+  const hurt=unit(s,0,'worker',34,18);
+  hurt.hp--;
+  const heal=['cast',h.id,'mend',35,16];
+  g.advance([[['cast',h.id,'sanctuary',35,16],heal]]);
+  assert.deepEqual([ally.hp,outside.hp,enemy.hp,hurt.hp],[26,10,10,types.worker.hp]);
+  assert.deepEqual([h.skillCd,h.ultCd],[55,0]);
+  g.advance([[heal]]);
+  assert.equal(ally.hp,26);
+  assert.equal(g.log.orders.length,1);
+});
+
+test('storm and sanctuary resolve together in both seats; shields absorb damage and expire',()=>{
+  for (const side of [0,1]) {
+    const g=clearing(),s=g.state;
+    const sword=hero(s,side,'vanguard',30,16,3), sage=hero(s,1-side,'sage',41,16,3);
+    const inside=unit(s,1-side,'guard',39,16), edge=unit(s,1-side,'guard',40,16);
+    const outside=unit(s,1-side,'guard',40,21);
+    const storm=['cast',sword.id,'storm',36,16],shield=['cast',sage.id,'sanctuary',36,16];
+    const pair=[[],[]];
+    pair[side]=[storm,['cast',sword.id,'cleave',31,16]];
+    pair[1-side]=[shield];
+    g.advance(pair);
+    assert.equal(s.effects.length,2);
+    assert.deepEqual([sword.ultCd,sage.ultCd,sword.skillCd],[170,170,0]);
+    // 27 damage reduced by the sage aura to 22, leaving 4 of 26 shield.
+    assert.deepEqual([inside.hp,inside.shield,edge.shield,outside.shield||0],[56,4,26,0]);
+    pair[side]=[storm];
+    g.advance(pair);
+    assert.equal(g.log.orders.length,1);
+    advance(g,5);
+    assert.equal(edge.shield,26);
+    advance(g,1);
+    assert.equal(edge.shield,0);
+    advance(g,10);
+    assert.equal(sage.ultCd,0);
+    g.advance(pair);
+    assert.equal(s.effects.length,2);
+    assert.equal(s.effects[0].tick,181);
   }
 });
 

@@ -70,8 +70,9 @@ function renderer(canvas, frames) {
 
   const W=frames[0].terrain[0].length, area=W*frames[0].terrain.length;
   // Older maps use the original training and construction times.
-  const size=frames[0].size;
-  const types=size&&Pine.sizes[size].width!==W?Pine.rulesFor(size,true).types:Pine.types;
+  const size=frames[0].size||Object.keys(Pine.sizes).find(k=>Pine.sizes[k].width===W);
+  const types=frames[0].effects!==undefined?Pine.types:
+    Pine.rulesFor(size,size&&Pine.sizes[size].width===W?4:3).types;
   const trails=[], visits=new Map(), last=new Map();
   // Store distance at each frame boundary, so stopping, turning and seeking
   // keep the same foot plant. Gaits advance in pixels, not wall-clock time.
@@ -203,6 +204,45 @@ function renderer(canvas, frames) {
       box(x+i,y-13,2,4,'#ffe884');
     }
   }
+  function citadel(x,y,c) {
+    // Raised keep, brass battlements and a pair of flanking pennants.
+    stone(x-12,y-47,24,28);
+    roof(x,y-60,13,c);
+    for(const d of [-1,1]) {
+      const X=x+7*d;
+      box(X-2,y-43,5,13,ink);
+      box(X-1,y-42,2,8,gold);
+      box(X-1,y-42,1,6,light);
+      stone(x+18*d-7,y-36,14,36);
+      roof(x+18*d,y-46,10,c);
+      box(x+18*d-5,y-32,10,18,c[0]);
+      box(x+18*d-4,y-31,8,15,c[2]);
+      box(x+18*d-5,y-32,10,2,gold);
+      for(let i=-3;i<=3;i++) box(x+18*d+i,y-26+Math.abs(i),1,2,light);
+      box(x+18*d-7,y-13,14,3,wood);
+      box(x+18*d-7,y-13,14,1,gold);
+    }
+    box(x-4,y-46,8,23,c[0]);
+    box(x-3,y-45,6,21,c[2]);
+    for(let i=-4;i<=4;i++) box(x+i,y-38+Math.abs(i),1,10-2*Math.abs(i),gold);
+    box(x-1,y-36,3,5,light);
+    box(x-5,y-36,11,12,ink);
+    box(x-4,y-35,9,10,c[1]);
+    for(const i of [-3,1]) {
+      box(x+i,y-34,3,8,gold);
+      box(x+i+1,y-33,1,6,light);
+    }
+    stone(x-12,y-21,24,21);
+    for(const i of [-12,-6,0,6]) stone(x+i,y-25,4,5);
+    for(const i of [-12,8]) {
+      box(x+i,y-17,4,18,wood);
+      box(x+i,y-17,3,16,gold);
+      box(x+i,y-17,1,15,light);
+    }
+    box(x-12,y-20,24,3,wood);
+    box(x-12,y-20,24,2,gold);
+    gate(x,y);
+  }
   function tower(x,y,c) {
     stone(x-6,y-21,12,21);
     stone(x-8,y-24,16,8);
@@ -291,14 +331,15 @@ function renderer(canvas, frames) {
   // construction stencil and damage effects need painting per frame.
   const structures=colors.slice(0,2).map(c=>{
     const table={};
-    for(const kind of ['base','tower','farm','barracks','camp']) {
+    for(const kind of ['base','citadel','tower','farm','barracks','camp']) {
       const img=document.createElement('canvas');
-      img.width=64; img.height=64;
+      img.width=64; img.height=72;
       ctx=img.getContext('2d');
-      if(kind==='base') castle(32,58,c);
-      else if(kind==='tower') tower(32,58,c);
-      else if(kind==='farm') farm(32,58,c);
-      else hall(32,58,c,kind==='camp');
+      if(kind==='base') castle(32,65,c);
+      else if(kind==='citadel') citadel(32,65,c);
+      else if(kind==='tower') tower(32,65,c);
+      else if(kind==='farm') farm(32,65,c);
+      else hall(32,65,c,kind==='camp');
       table[kind]=img;
     }
     return table;
@@ -325,8 +366,17 @@ function renderer(canvas, frames) {
       ctx.rect(x-w-3,y-h*progress,w*2+6,h+3);
       ctx.clip();
     }
-    ctx.drawImage(structures[b.side][b.kind],x-32,y-58);
-    if(b.kind==='base') flag(x,y-52,c,t);
+    const tier2=b.kind==='base'&&b.tier===2;
+    ctx.drawImage(structures[b.side][tier2?'citadel':b.kind],x-32,y-65);
+    if(tier2) {
+      for(const d of [-1,1]) flag(x+d*18,y-46,c,t+d);
+      spark(x,y-60,3,gold);
+    } else if(b.kind==='base') flag(x,y-52,c,t);
+    if(b.upgrade>0) {
+      const p=1-b.upgrade/Pine.upgrade.time;
+      bar(x,y+3,32,p,gold);
+      for(const d of [-1,1]) spark(x+d*23,y-4-38*p,3,light);
+    }
     if(b.left) {
       ctx.restore();
       const top=y-8-Math.floor(h*progress);
@@ -341,8 +391,9 @@ function renderer(canvas, frames) {
       bar(x,y+3,w*1.5|0,progress,gold);
     } else {
       if(b.training) bar(x,y+3,28,1-b.training.left/types[b.training.kind].train,c[3]);
-      if(b.hp<spec.hp) bar(x,y-h-(b.kind==='base'?20:5),w*1.5|0,b.hp/spec.hp,c[2]);
-      if(b.hp<spec.hp*.6) for(let i=0;i<6;i++) {
+      const hp=b.hp/(b.maxHp||spec.hp);
+      if(hp<1) bar(x,y-h-(b.kind==='base'?20:5),w*1.5|0,hp,c[2]);
+      if(hp<.6) for(let i=0;i<6;i++) {
         const d=(t+i*7)%31;
         box(x+w/2+Math.sin(i*14+d/7)*4,y-16-d,4,6,d<12?'#ff8d23':'#58465199');
       }
@@ -383,15 +434,97 @@ function renderer(canvas, frames) {
     const prev=frames[i-1], a=entity(prev,from), b=entity(prev,to);
     if(!a || !b) continue;
     const [x,y]=position(a,1), [tx,ty]=contact(x,y,b,1);
-    const shot=['bow','base','tower'].includes(a.kind);
+    const shot=['bow','sage','base','tower'].includes(a.kind);
     const flight=shot?Math.min(i,Math.max(1.2,Math.hypot(tx-x,ty-y)/22)):0;
     const release=i-flight;
     const f=frames[Math.floor(release)], source=entity(f,from)||a;
     const [sx,sy]=position(source,release%1);
-    const wind=a.kind==='giant'?5:a.kind==='bear'?4:a.kind==='rider'?2.7:3;
-    const action={from,to,kind:a.kind,tx,ty,sx,sy:sy-(a.kind==='bow'?3:16),
+    const wind=a.kind==='giant'||a.kind==='vanguard'?5:a.kind==='bear'?4:a.kind==='rider'?2.7:3;
+    const action={from,to,kind:a.kind,tx,ty,
+      sx:sx+(a.kind==='sage'?14*(Math.sign(tx-sx)||1):0),sy:sy-(a.kind==='bow'?3:a.kind==='sage'?20:16),
       wind,release,hit:i,flight,dead:!entity(frames[i],to),side:b.side};
     for(let j=Math.max(0,Math.floor(release-wind));j<=Math.min(i+4,frames.length-1);j++) actions[j].push(action);
+  }
+
+  // Wind-up and impact are indexed by replay time, so scrubbing is exact.
+  for(let i=1;i<frames.length;i++) for(const e of frames[i].effects||[]) {
+    if(e.tick!==i) continue;
+    const action={spell:e,from:e.id,tx:px(e.x),ty:px(e.y),wind:4,release:i,hit:i};
+    for(let j=Math.max(0,i-4);j<Math.min(frames.length,i+4);j++) actions[j].push(action);
+  }
+  function spell(e,t,above) {
+    const age=t-e.tick;
+    if(age< -4||age>=12) return;
+    const {skill}=e, storm=skill==='storm', cleave=skill==='cleave', healing=skill==='mend';
+    const magic=storm||cleave?amber:mint, pal=colors[e.side];
+    const x=px(e.x), y=px(e.y), r=Pine.spells[skill].radius*16;
+    const p=clamp(age/12), a=Math.atan2(e.y-e.fromY,e.x-e.fromX);
+    ctx.save();
+    ctx.globalAlpha=age<0?.32+.09*(4+age):1-smooth((age-5)/7);
+    if(!above) {
+      arc(x,y,r,r,storm||cleave?'#63302190':'#153f5ba6',3);
+      arc(x,y,r,r,magic);
+      for(let i=0;i<8;i++) {
+        const b=i*PI/4+t*.04;
+        const X=x+r*cos(b), Y=y+r*sin(b);
+        box(X-2,Y-2,5,5,pal[0]);
+        box(X-1,Y-1,3,3,pal[2]);
+        spark(X,Y,1,magic);
+      }
+      if(age<0) arc(x,y,5-age*3,5-age*3,light);
+      else if(cleave) {
+        const q=smooth(age/5), b=a-1.8+3.6*q;
+        for(let j=0;j<6;j++) {
+          const f=a+j*PI/3;
+          line(x,y,x+cos(f)*r*.8,y+sin(f)*r*.8,'#7e3824b5',3);
+          line(x,y,x+cos(f)*r*.7,y+sin(f)*r*.7,gold);
+        }
+        arc(x,y,r*.85,r*.85,'#fc751c',5,b-1.9,b);
+        arc(x,y,r*.88,r*.88,light,3,b-1.4,b);
+      } else {
+        const wave=r*(.15+.85*smooth(age/8));
+        arc(x,y,wave,wave,magic,2);
+        if(!storm&&!healing) {
+          arc(x,y,r,r*.62,'#acfaff',2,PI,2*PI);
+          arc(x,y,r*.55,r,'#ecffff99',1,PI,2*PI);
+        }
+      }
+    } else if(age>=0) {
+      if(storm) {
+        for(const d of [0,1,-1]) {
+          const lag=age-(d===0?0:d===1?2:4);
+          if(lag<0||lag>4) continue;
+          const X=x+d*.43*r,Y=y-d*.27*r;
+          let prev=X;
+          for(let i=0;i<8;i++) {
+            const xx=X+Math.round(6*sin(i*16+Math.floor(lag)*9+d));
+            line(prev,Y-i*9,xx,Y-i*9-9,'#f38827af',6);
+            line(prev,Y-i*9,xx,Y-i*9-9,'#ffffcb',2);
+            prev=xx;
+          }
+          spark(X,Y,6,'#ffffff');
+        }
+      } else for(let i=0;i<10;i++) {
+        const b=i*PI/5, h=(p+i*.37)%1;
+        const X=x+cos(b)*r*(cleave?.97:healing?.45+.35*(i%2):1);
+        const Y=y+sin(b)*r*(cleave?.97:healing?.45+.35*(i%2):1);
+        if(cleave) spark(X,Y-16*p,2,light);
+        else if(healing) {
+          line(X,Y-21+22*h,X,Y-15+22*h,'#94ffdf95',2);
+          spark(X,Y-15+22*h,h>.6?3:2,'#e8fff4');
+        } else {
+          line(X,Y,X,Y-15*h,'#aefff780');
+          spark(X,Y-15*h,2,mint);
+        }
+      }
+    }
+    ctx.restore();
+  }
+  function shield(u,x,y,t) {
+    const r=types[u.kind].hero?15:10;
+    arc(x,y-3,r,r+2,'#12638377',3,.15,PI-.15);
+    arc(x,y-3,r,r+2,mint,1,.15,PI-.15);
+    spark(x+Math.sin(t*.36+u.id)*r*.8,y+r-2,2,'#e5fffa');
   }
 
   function dust(x,y,u,phase,mounted) {
@@ -422,6 +555,58 @@ function renderer(canvas, frames) {
       .#11oo#.
       .#ttro#.
       ..#rrr#.
+    `,
+    vanguard:`
+      ..........##.........
+      .......###aw#..#.....
+      ....###wwwwa###w#....
+      ...#wwwwmaaayyy#.....
+      .##ammmwaoyyyya##....
+      #aoyysmyymwmyyoyy#...
+      .#aoyssymsdsdyoyo#...
+      ..##oyoyyyooyyyy##...
+      ....#ys#########o#...
+      ....#sy#aw##wa#yo#...
+      ...##dy###oy###yo#...
+      ..#aya#oo#oy#ooy#....
+      .#ayyy#ssyoyoys#ay##.
+      #aywoyo#122221#yayyo#
+      #y2321yo#3211#oy212y#
+      #o2222yo#oyayo#o211o#
+      .#y11yo#dsoyo2#oyyo#.
+      .#0yy0#dssddsd#s#r#..
+      ..#mm#1111ya110#.#...
+      ..#ds#2211oo221#.....
+      ...##23210001221#....
+      ...#y2210#.#012yo#...
+      ..#oyo00#...#00oy#...
+      ...#####.....####....
+    `,
+    sage:`
+      ........##.........
+      .......#ww#........
+      ..#...#wffm#...#...
+      .#f#..#fvvf#..#f#..
+      .#vf###gvvg###fv#..
+      ..#vfggfwwfggfv#...
+      ...#gwfffffwvg#....
+      ...#fmwwmggwvv#....
+      ..#vvwmpppppmvg#...
+      ..#vmmg#ppp#pmg#...
+      ..#gmg#ptpptpmg#...
+      .#vwmv##pppp#mwf#..
+      .#fmv#gf#yy#fgmwf#.
+      #fv##3232vf221#gv#.
+      #g##32111ww1112#g#.
+      .##f1100#vf#011fg#.
+      .#gf21g11yy12g2mf#.
+      ..#gfg#2y11y2#fg#..
+      ...##213v22v31##...
+      ...#221vg22gv12#...
+      ..#221vgfwwfgv12#..
+      .#02yvgf#ww#fgvy0#.
+      .#yygff#.##.#ffgy#.
+      ..###f#......#f##..
     `,
     bow:`
       .....#####...
@@ -563,7 +748,7 @@ function renderer(canvas, frames) {
   };
   const sprites=colors.map((c,side)=>{
     const palette={'#':ink,d:'#4a536b',s:'#8d9eb7',m:'#d0e1ed',w:'#fffae5',
-      a:'#fff5b8',y:'#fdc950',r:'#65352b',o:'#ac632f',t:'#e19b50',p:'#ffc180',...c};
+      f:'#74ffdf',v:'#2abfb5',g:'#256487',a:'#fff5b8',y:'#fdc950',r:'#65352b',o:'#ac632f',t:'#e19b50',p:'#ffc180',...c};
     const table={};
     for(const [name,mask] of Object.entries(masks)) {
       if((side===2)!==['wolf','snout','bear','muzzle'].includes(name)) continue;
@@ -636,10 +821,11 @@ function renderer(canvas, frames) {
   function soldier(u,c,step) {
     const img=sprites[u.side][u.kind];
     if(u.kind==='bow') {
-      line(-5,-4,-8,-11,ink,3);
-      for(const a of [-1,1]) {
-        line(-6,-6,-8+a,-13+a,wood);
-        box(-9+a,-14+a,2,3,'#ede9cf');
+      line(-5,-4,-8,-11,ink,4);
+      line(-5,-4,-8,-11,wood,2);
+      for(const a of [-2,0,2]) {
+        line(-6,-6,-9+a,-15+a,wood);
+        box(-10+a,-16+a,2,4,'#ede9cf');
       }
     } else if(u.kind==='rider') {
       const tail=Math.round(-9+step);
@@ -652,18 +838,30 @@ function renderer(canvas, frames) {
       line(-4,-10,tail,-5,c[2],3);
     }
     ctx.drawImage(img,-Math.floor(img.width/2),-img.height-2);
-    if(u.kind==='guard'||u.kind==='giant') {
-      const big=u.kind==='giant', x=(big?-10:-8)+Math.round(step*1.4);
-      const edge=big?gold:'#e3f3ff', w=big?10:9;
-      box(x,-11,w,8,ink);
-      box(x+1,-4,w-2,2,ink);
-      box(x+1,-10,w-2,6,edge);
-      box(x+2,-4,w-4,1,edge);
-      box(x+2,-9,w-4,6,c[2]);
-      box(x+3,-5,w-5,2,c[1]);
-      box(x+3,-9,1,3,c[3]);
-      if(big) box(x+4,-8,2,2,light);
+    if(u.kind==='guard') {
+      const x=-5+Math.round(step);
+      for(let i=-5;i<=5;i++) {
+        const h=12-Math.abs(i);
+        box(x+i,-12,1,h,ink);
+        if(Math.abs(i)<5) box(x+i,-11,1,h-2,'#e2f4ff');
+        if(Math.abs(i)<4) box(x+i,-10,1,h-4,i<0?c[2]:c[1]);
+      }
+      box(x,-10,1,6,light);
+      box(x-2,-9,5,1,light);
+    } else if(u.kind==='giant') {
+      // Wide brass pauldrons and a clenched gauntlet instead of a shield.
+      const x=-9+Math.round(step);
+      box(x-3,-14,10,8,ink);
+      box(x-2,-13,8,6,c[1]);
+      box(x-2,-13,6,5,c[2]);
+      box(x-2,-13,8,2,gold);
+      box(x-1,-10,2,2,light);
+      box(x,-8,6,6,ink);
+      box(x+1,-7,4,4,'#8b909f');
+      box(x+1,-6,4,1,'#edeeee');
+      box(x+2,-7,1,4,'#5e656e');
     }
+
   }
 
   function beast(u,x,y,phase,start,t,action,hit) {
@@ -723,7 +921,7 @@ function renderer(canvas, frames) {
     const dx=cos(a), dy=sin(a);
     const x=dx*(7+draw*2)-step, y=dy*(7+draw*2);
     const grip=2+draw*7, sx=x-grip*dx, sy=y-grip*dy;
-    for(const d of [-6,6]) {
+    for(const d of [-8,8]) {
       const bx=x-d*dy-2*dx, by=y+d*dx-2*dy;
       line(bx,by,sx,sy,light);
       line(bx,by,x,y,ink,3);
@@ -751,13 +949,18 @@ function renderer(canvas, frames) {
       line(gx-6*dx,gy-6*dy,x,y,wood,3);
       line(gx-6*dx,gy-6*dy,x,y,'#ffcb73');
       line(x-dx*4,y-dy*4,x,y,light,2);
-      box(x-dx*5-1,y-dy*5,3,4,c[2]);
+      for(let j=0;j<7;j++) {
+        box(x-dx*5-j,y-dy*5,1,6-j*.6|0,c[1]);
+        box(x-dx*5-j,y-dy*5,1,4-j*.4|0,c[2]);
+      }
     } else if(hammer) {
       line(0,0,x,y,wood,3);
       line(0,0,x,y,'#efbc66');
-      const d=4;
-      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,ink,6);
-      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,'#ebaa4d',4);
+      const d=5;
+      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,ink,8);
+      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,'#70798d',6);
+      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,'#c1c8d0',4);
+      line(x-2*dx,y-2*dy,x+2*dx,y+2*dy,gold,4);
       line(x-d*dy+dx,y+d*dx+dy,x+d*dy+dx,y-d*dx+dy,light);
     } else {
       if(dt> -1.1 && dt<.85) {
@@ -772,6 +975,151 @@ function renderer(canvas, frames) {
     }
     box(gx-1,gy-1,3,3,'#fbc489');
   }
+  const amber='#ffb321', mint='#5afbd7';
+  function spark(x,y,r,c) {
+    box(x-r,y,2*r+1,1,c);
+    box(x,y-r,1,2*r+1,c);
+    box(x,y,1,1,'#fff');
+  }
+  function arc(x,y,w,h,c,size=1,a=0,b=PI*2) {
+    const count=Math.max(1,Math.ceil(Math.max(w,h)*(b-a)/size*1.4));
+    ctx.fillStyle=c;
+    for(let j=0;j<=count;j++) {
+      const t=mix(a,b,j/count);
+      ctx.fillRect(Math.round(x+cos(t)*w)-(size>>1),Math.round(y+sin(t)*h)-(size>>1),size,size);
+    }
+  }
+
+  // Draw a permanent battle ring under each hero before the fighters.
+  // The centre colour remains visible behind a moving crowd.
+  function aura(u,x,y,t) {
+    const mage=u.kind==='sage', c=mage?mint:amber, dir=mage?-1:1;
+    const rim=mage?'#123a50':'#793318', r=15+sin(t*.32)*.7;
+    y+=5;
+    arc(x,y,r,6,rim,4);
+    arc(x,y,r,6,c,2);
+    arc(x,y,11,4,colors[u.side][2],2);
+    for(let i=0;i<4;i++) {
+      const a=i*PI/2+dir*t*.085;
+      const X=x+cos(a)*r, Y=y+sin(a)*6;
+      if(mage) {
+        spark(X,Y,3,rim);
+        spark(X,Y,2,'#f2ffff');
+      } else {
+        line(X,Y,X+cos(a)*3,Y+sin(a)*2,rim,4);
+        line(X,Y,X+cos(a)*3,Y+sin(a)*2,light,2);
+      }
+    }
+    const age=t-u.levelTick;
+    if(age>=0&&age<12) {
+      ctx.save();
+      ctx.globalAlpha=1-age/12;
+      arc(x,y,16+age*1.4,7+age*.5,light,2);
+      for(const d of [-1,1]) for(let j=0;j<3;j++) {
+        const X=x+d*(11+j*3), Y=y-(age*3.6+j*5)%37;
+        line(X,Y,X,Y+6,c,2);
+        spark(X,Y,2,'#fff');
+      }
+      ctx.restore();
+    }
+  }
+  const digits=['','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111'];
+  function badge(u,x,y,t,heroes,labels) {
+    const mage=u.kind==='sage', c=mage?mint:amber;
+    const level=Math.max(1,Math.min(5,u.level||1)), fill=colors[u.side];
+    // A front rank's tag must never cover the face of the hero behind it.
+    let top=Math.max(5,y-(mage?33:30));
+    const clear=(X,Y)=>X>13&&X<field.width-12&&Y<field.height-5&&
+      !heroes.some(([v,a,b])=>u!==v&&Math.abs(a-X)<22&&Y>=b-27&&Y<=b+5)&&
+      !labels.some(([a,b])=>Math.abs(a-X)<25&&Math.abs(b-Y)<11);
+    if(!clear(x,top)) {
+      for(const [X,Y] of [[x,y+19],[x+24,top],[x-24,top],[x+24,y+19],[x-24,y+19]]) {
+        if(clear(X,Y)) { x=X; top=Y; break; }
+      }
+    }
+    labels.push([x,top]);
+    const age=t-u.levelTick;
+    box(x-11,top-3,23,6,ink);
+    box(x-6,top-2,17,4,fill[0]);
+    box(x-6,top-1,Math.ceil(17*u.hp/(u.maxHp||types[u.kind].hp)),2,fill[2]);
+    box(x-13,top-5,9,10,ink);
+    box(x-12,top-4,7,8,age>=0&&age<8?light:c);
+    for(let i=0;i<15;i++) if(digits[level][i]==='1') box(x-10+i%3,top-3+Math.floor(i/3),1,1,ink);
+    if(age>=0&&age<10) {
+      const Y=top-6-age;
+      for(const d of [-1,1]) line(x,Y,x+d*3,Y+3,light,2);
+      spark(x-10,Y+3,2,c);
+    }
+  }
+
+  // The sword follows a circular swing. The floating caster plants neither
+  // foot and channels a little of the staff crystal into each projectile.
+  function hero(u,c,step,t,dt,aim,wind,drive,back,hit) {
+    const mage=u.kind==='sage', img=sprites[u.side][u.kind];
+    const swing=drive*(1-back), load=wind*(1-drive), wave=sin(t*.55+u.id);
+    if(mage) {
+      ctx.translate(0,Math.round(-3+sin(t*.42)*1.5-load*2));
+      for(const d of [-1,1]) {
+        const x=10*d, y=-6-2*d*wave;
+        line(d*5,-12,x,y,c[0],5);
+        line(d*5,-12,x,y,c[2],3);
+        line(x,y,x+d*2,y-4,mint,2);
+      }
+    } else {
+      // Trailing cloth has a notched hem and two broad folds in team colour.
+      for(let i=0;i<14;i++) {
+        const top=-16+Math.round(i*.48+.9*sin(t*.5+i*.45)+step*1.1);
+        const bottom=-2-Math.round(i*.22+.9*sin(t*.5+i*.45)+(i>11?1:0));
+        const x=-5-i;
+        box(x,top-1,1,bottom-top+3,c[0]);
+        box(x,top,1,bottom-top,i%7<2?c[1]:c[2]);
+        box(x,top,1,1,c[3]);
+        box(x,bottom,1,1,gold);
+      }
+    }
+    ctx.drawImage(img,-Math.floor(img.width/2),-img.height-2);
+    if(hit) box(-7,-20,15,14,'#fff0b564');
+    if(mage) {
+      const X=11+3*swing, Y=-23-4*load+3*swing+wave;
+      line(8,-4,X,Y,ink,4);
+      line(8,-4,X,Y,gold,2);
+      line(3,-10,10,-14-swing*2,ink,4);
+      line(3,-10,10,-14-swing*2,c[2],2);
+      box(7,-13-swing*2,3,2,gold);
+      box(9,-15-swing*2,3,3,'#ffd8ad');
+      for(const d of [-1,1]) {
+        line(X,Y+4,X+d*4,Y,ink,3);
+        line(X,Y+4,X+d*4,Y,gold);
+      }
+      for(let j=-5;j<=4;j++) {
+        const w=3-Math.floor(Math.abs(j)*.6);
+        box(X-w-1,Y+j-2,w*2+3,1,'#144254');
+        box(X-w,Y+j-2,w*2+1,1,j>0?'#139c9a':mint);
+      }
+      spark(X-1,Y-3,1+Math.round(2*load),'#fff');
+    } else {
+      const rest=-.94-step*.08;
+      const a=mix(mix(rest,-1.37,load),aim+.7*smooth(dt),swing);
+      const dx=cos(a),dy=sin(a);
+      const x=7+load+2*swing,y=-10-3*load+2*swing;
+      const X=x+dx*18,Y=y+dy*18;
+      if(dt>-.8&&dt<1.1) for(let i=0;i<13;i++) {
+        const f=a-i*.11;
+        box(x+17*cos(f),y+17*sin(f),2,2,i<6?light:'#ffc64399');
+      }
+      line(3,-11,x,y,ink,5);
+      line(x-4*dx,y-4*dy,X,Y,ink,4);
+      line(x+3*dx,y+3*dy,X-3*dx,Y-3*dy,ink,7);
+      line(x+3*dx,y+3*dy,X-2*dx,Y-2*dy,'#eefaff',5);
+      line(x+5*dx-dy,y+5*dy+dx,X-3*dx-dy,Y-3*dy+dx,'#849bbe',2);
+      line(x+4*dx,y+4*dy,X,Y,light,2);
+      line(x+5*dx,y+5*dy,X-5*dx,Y-5*dy,amber);
+      line(x-5*dy,y+5*dx,x+5*dy,y-5*dx,ink,4);
+      line(x-5*dy,y+5*dx,x+5*dy,y-5*dx,gold,2);
+      box(x-1,y-1,3,3,c[2]);
+    }
+  }
+
   function unit(u,x,y,i,t,byId,action,hit) {
     const c=colors[u.side], spec=types[u.kind], n=Math.floor(t);
     const workerUnit=u.kind==='worker', mounted=u.kind==='rider', heavy=u.kind==='giant';
@@ -797,7 +1145,7 @@ function renderer(canvas, frames) {
     const drive=smooth(1+dt/(span*.42));
     const back=smooth((dt-.55)/(heavy?3.2:2.25));
     const face=Math.sign(tx-x)||Math.sign(start);
-    const bowman=u.kind==='bow';
+    const bowman=u.kind==='bow'||u.kind==='sage';
     const facing=tx===undefined?1:clamp(Math.abs(tx-x)/10);
     const push=bowman?0:Math.round(mix(-2*wind,mounted?4:2,drive)*(1-back)*facing);
     const bob=(mounted?Math.round(lift*1.6):Math.round(-Math.abs(lift)*2))
@@ -815,6 +1163,14 @@ function renderer(canvas, frames) {
       ctx.restore();
       if(working&&dt>=0&&dt<.7) box(tx,ty,1,1,'#deb96c');
       if(u.hp<spec.hp&&(hit||u.hp<spec.hp*.5)) health(x,oy-13,6,u.hp/spec.hp,c[3]);
+      return;
+    }
+    if(spec.hero) {
+      if(u.kind==='vanguard') legs(step,lift,c);
+      ctx.translate(0,bob);
+      const angle=tx===undefined?0:Math.atan2(ty-oy+9,Math.abs(tx-ox));
+      hero(u,c,step,t,dt,angle,wind,drive,back,hit);
+      ctx.restore();
       return;
     }
     if(mounted) horse(u,phase,bob);
@@ -838,6 +1194,7 @@ function renderer(canvas, frames) {
   function effects(events,t) {
     const struck=new Set();
     for(const e of events) {
+      if(e.spell) continue;
       const {tx,ty,sx,sy,flight,dead,kind}=e, age=t-e.hit;
       if(age<0) {
         if(!flight || age< -flight) continue;
@@ -845,6 +1202,12 @@ function renderer(canvas, frames) {
         const dx=tx-sx, dy=ty-sy, arc=flight*2.4;
         const x=sx+dx*p, y=sy+dy*p-4*arc*p*(1-p);
         const a=Math.atan2(dy+4*arc*(2*p-1),dx);
+        if(kind==='sage') {
+          line(x-11*cos(a),y-11*sin(a),x,y,'#24667eaa',4);
+          line(x-9*cos(a),y-9*sin(a),x,y,mint,2);
+          spark(x,y,3,'#efffff');
+          continue;
+        }
         line(x-9*cos(a),y-9*sin(a),x,y,ink,2);
         line(x-8*cos(a),y-8*sin(a),x,y,'#ffc85e');
         box(x-1,y-1,2,2,light);
@@ -885,13 +1248,23 @@ function renderer(canvas, frames) {
     for(const b of [...s.buildings].sort((a,b)=>a.y-b.y)) building(b,time);
     const events=actions[n], attacking=new Map(), hurt=new Set();
     for(const e of events) {
+      if(e.spell&&time<e.hit) spell(e.spell,time,false);
       if(time>=e.release-e.wind && time<e.release+4) attacking.set(e.from,e);
-      if(time>=e.hit && time<e.hit+.8) hurt.add(e.to);
+      if(!e.spell&&time>=e.hit&&time<e.hit+.8) hurt.add(e.to);
     }
     const units=s.units.map((u,i)=>[u,...position(u,time-n),i]);
     if(s.creeps) for(const u of s.creeps) units.push([u,...position(u,time-n),units.length]);
     units.sort((a,b)=>a[2]-b[2]);
-    for(const [u,x,y,i] of units) unit(u,x,y,i,time,byId,attacking.get(u.id),hurt.has(u.id));
+    for(const e of s.effects||[]) spell(e,time,false);
+    const heroes=s.effects?units.filter(([u])=>types[u.kind].hero):[];
+    for(const [u,x,y] of heroes) aura(u,x,y,time);
+    for(const [u,x,y,i] of units) {
+      unit(u,x,y,i,time,byId,attacking.get(u.id),hurt.has(u.id));
+      if(u.shield) shield(u,x,y,time);
+    }
     effects(events,time);
+    for(const e of s.effects||[]) spell(e,time,true);
+    const labels=[];
+    for(const [u,x,y] of heroes) badge(u,x,y,time,heroes,labels);
   };
 }

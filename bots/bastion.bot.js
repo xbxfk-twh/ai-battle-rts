@@ -2,7 +2,7 @@
 
 // Bastion defends the haul routes, then advances with escorts and siege hammers.
 module.exports = {
-  space: {workers:[9,7,11], wave:[6,4,9], bows:[3,1,2]},
+  space: {workers:[6,5,7], wave:[5,4,7], bows:[3,1,2]},
   decide(s,p,{dist,vacant,types,nearby}) {
     const side=s.side, dir=side?-1:1, orders=[];
     const own=s.buildings.filter(b=>b.side===side), enemy=s.units.filter(u=>u.side!==side);
@@ -52,7 +52,7 @@ module.exports = {
     const exposed=active.find(c=>!c.left&&!sites.some(b=>b.kind==='tower'&&dist(c,b)<=5));
     if(home.kind==='base'&&mines.length&&workers.length<p.workers)train(home,'worker');
     const housing=sites.filter(b=>b.kind==='farm');
-    if(cap-pop<3&&cap<s.rules.maxUnits&&!housing.some(b=>b.left!==0))
+    if(cap-pop<6&&cap<s.rules.maxUnits&&!housing.some(b=>b.left!==0))
       build('farm',{x:home.x+dir*3,y:home.y+dir*5});
     else if(!tents.length)build('barracks',front);
     else if(!sites.some(b=>b.kind==='tower'))build('tower',{x:home.x+3*dir,y:home.y+dir*2});

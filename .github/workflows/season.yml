@@ -15,6 +15,43 @@ jobs:
     if: github.repository == 'xbxfk-twh/ai-battle-rts' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - name: first
+            ref: d166f2663b065bbe47cb70d43621d8e6b952f919
+          - name: second
+            ref: 56dfd9fe7356523d676d6dee02a6e6f3a890ebd4
+          - name: small
+            ref: ${{ github.sha }}
+            part: --part small
+          - name: medium
+            ref: ${{ github.sha }}
+            part: --part medium
+          - name: large
+            ref: ${{ github.sha }}
+            part: --part large
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npm ci --prefix competition --ignore-scripts
+      - name: Score and verify every replay with its original rules
+        run: node competition/season.js --jobs 3 --out dist/result ${{ matrix.part }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: dist/result
+          retention-days: 1
+          if-no-files-found: error
+  assemble:
+    needs: score
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,24 +61,17 @@ jobs:
           node-version: '24'
       - run: node scripts/audit-public.cjs
       - run: npm ci --prefix competition --ignore-scripts
-      - run: node --test arena.test.js league.test.js competition/season.test.js competition/runner.test.js
-      - name: Check out the final season 1 release
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: node --test --test-concurrency=1 arena.test.js league.test.js competition/season.test.js competition/runner.test.js
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          ref: d166f2663b065bbe47cb70d43621d8e6b952f919
-          path: runs/archive-source
-          persist-credentials: false
-      - name: Restore season 1 with its original rules and bots
-        run: |
-          npm ci --prefix runs/archive-source/competition --ignore-scripts
-          node runs/archive-source/competition/season.js --jobs 3 --out dist/first
-      - name: Score season 2 and verify every replay
-        run: node competition/season.js --jobs 3 --out dist/site --archive dist/first
+          path: dist
+      - name: Assemble three maps and preserve previous seasons
+        run: node competition/season.js --merge dist --out dist/site --archive dist/first --second dist/second
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist/site
   publish:
-    needs: score
+    needs: assemble
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

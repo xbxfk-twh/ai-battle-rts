@@ -5,15 +5,18 @@
   const $ = selector => document.querySelector(selector);
   const teams = [...document.querySelectorAll('.team')];
   const names = new Map([['rush','疾风'],['forge','铁砧'],['flank','游隼'],
-    ['kestrel','红隼'],['bastion','堡垒'],['starter','新兵']]);
+    ['kestrel','红隼'],['bastion','堡垒'],['starter','新兵'],['ember','赤矛'],['tide','潮汐']]);
   const kinds = {worker:'工人',guard:'近卫',bow:'弓手',giant:'重装兵',rider:'骑兵',
-    base:'主城',barracks:'兵营',tower:'箭塔',camp:'矿站',farm:'农舍',wolf:'野狼',bear:'棕熊'};
+    vanguard:'霆锋',sage:'星祈',base:'主城',barracks:'兵营',tower:'箭塔',camp:'矿站',farm:'农舍',wolf:'野狼',bear:'棕熊'};
+  const spells={cleave:'裂地斩',storm:'雷陨',mend:'星雨',sanctuary:'星界'};
+  const heroes={vanguard:{aura:'鼓舞 · 攻击 +2',basic:'cleave',ult:'storm'},
+    sage:{aura:'守护 · 减伤 20%',basic:'mend',ult:'sanctuary'}};
   const teamClass = ['blue','red','neutral'];
   const clock = t => [Math.floor(t/600), Math.floor(t/10)%60].map(n => String(n).padStart(2,'0')).join(':');
   const seek=$('#seek'), play=$('#play'), alert=$('[role=alert]');
   const canvas=$('canvas'), info=$('#inspect'), marker=$('#marker'), events=$('#events');
   const radar=$('#radar'), windowRect=$('#radar rect'), scales=[1,1.5,2,3,4,5,6,8,10,12];
-  let log, rules, frames, draw, time, end, playing, last, shown, hover, pinned, reports, shots;
+  let log, rules, frames, draw, time, end, playing, last, shown, hover, pinned, reports, shots, casts, lastShot;
   let W,H,z=1,ox=0,oy=0,drag,following;
 
   // Record transitions once. Seeking never reruns either AI or re-emits events.
@@ -33,12 +36,17 @@
       const was=old.get(b.id);
       if (!was) add(b,'开工');
       else if (was.left && !b.left) add(b,'建成');
+      else if (b.upgrade && !was.upgrade) add(b,'开始升级');
+      else if (b.tier>was.tier) add(b,'升至 '+b.tier+' 级');
       else if (was.hp>b.hp) add(b,'遭到攻击',100);
       old.delete(b.id);
     }
     for (const u of s.units) {
       const was=old.get(u.id);
-      if (u.kind==='worker') {
+      if (heroes[u.kind]) {
+        if (!was) add(u,'出战 · '+u.level+' 级');
+        else if (u.level>was.level) add(u,'升至 '+u.level+' 级');
+      } else if (u.kind==='worker') {
         if (was?.cargo && !u.cargo) add(u,'首次交付黄金',Infinity);
         if (was?.hp>u.hp) add(u,'遭袭',80);
       } else if (!was) add(u,'首次出营',Infinity);
@@ -53,8 +61,19 @@
       if (u.side===2) add(u,'被击败，赏金 '+Pine.types[u.kind].bounty);
       else if (u.kind==='base' && s.teams[u.side].buildings)
         add(u,'被摧毁，剩余建筑 '+s.teams[u.side].buildings);
+      else if (heroes[u.kind]) add(u,'阵亡');
       else if (u.kind==='worker') add(u,'阵亡',45);
       else if (!u.order) add(u,'被摧毁');
+    }
+    // Effects stay visible across several frames. Bookmark each cast once.
+    for (const e of s.effects||[]) {
+      const key=e.id+':'+e.skill;
+      if (recent.get(key)===e.tick) continue;
+      recent.set(key,e.tick);
+      const kind=e.skill==='cleave'||e.skill==='storm'?'vanguard':'sage';
+      const cast={...e,tick:s.tick,kind,text:titles[e.side]+' · '+kinds[kind]+'释放「'+spells[e.skill]+'」'};
+      list.push(cast);
+      impacts.push(cast);
     }
     s.mines.forEach((m,i)=>{
       if (!m.gold && prev.mines[i].gold) list.push({tick:s.tick,id:m.id,x:m.x,y:m.y,text:'金矿 #'+m.id+' 已枯竭'});
@@ -74,7 +93,8 @@
         count++;
         if (Pine.types[h.kind].step) kinds.add(h.kind);
       }
-      hit.score=Math.min(22,count)+kinds.size*7;
+      const bonus=!hit.skill?0:heroes[hit.kind].ult===hit.skill?34:22;
+      hit.score=Math.min(22,count)+kinds.size*7+bonus;
     }
     hits.sort((a,b)=>b.score-a.score);
     const best=[];
@@ -84,14 +104,26 @@
     }
     return best.sort((a,b)=>a.tick-b.tick);
   }
-  $('#clash').onclick=()=>{
-    const shot=shots.find(h=>h.tick>time+20) || shots[0];
+  function watch(shot) {
     select(null);
-    scale(W/16,[shot.x+.5,shot.y+.5]);
+    // Include the caster and the edge of the impact area in a 2:1 viewport.
+    const r=Pine.spells?.[shot.skill]?.radius||0;
+    const dx=(shot.fromX??shot.x)-shot.x, dy=(shot.fromY??shot.y)-shot.y;
+    const width=Math.max(16,Math.abs(dx)+2*r+4,2*Math.abs(dy)+4*r+6);
+    scale(W/width,[shot.x+.5+dx/2,shot.y+.5+dy/2]);
     if (Number($('#speed').value)>1) $('#speed').value='1';
-    show(shot.tick-20);
+    lastShot=shot;
+    $('#cast').hidden=true;
+    show(shot.tick-(shot.skill?10:20));
     setPlaying(true);
-  };
+  }
+  function nextShot(list) {
+    const i=list.indexOf(lastShot);
+    if (i>=0 && time>=lastShot.tick-20 && time<lastShot.tick+12) watch(list[(i+1)%list.length]);
+    else watch(list.find(h=>h.tick>time) || list[0]);
+  }
+  $('#clash').onclick=()=>nextShot(shots);
+  $('#spells').onclick=()=>nextShot(casts);
 
   function journal(open) {
     events.hidden=!open;
@@ -102,12 +134,14 @@
     events.replaceChildren(...reports.map(r=>{
       const button=document.createElement('button');
       button.className=teamClass[r.side] || '';
+      if (r.skill) button.classList.add('spell');
       button.innerHTML='<time></time><span></span>';
       button.firstChild.textContent=clock(r.tick);
       button.lastChild.textContent=r.text;
       if (r===current) button.setAttribute('aria-current','true');
       button.onclick=()=>{
         journal(false);
+        if (r.skill) return watch(r);
         select(r.id);
         if (r.id) scale(Math.max(z,Math.ceil(W/48)),[r.x+.5,r.y+.5]);
         else scale(1);
@@ -143,8 +177,15 @@
   }
   function overview(s) {
     if (z===1) return;
-    const dots=['','','',''];
-    for (const u of s.units) dots[u.side]+='M'+(u.x+.5)+' '+(u.y+.5)+'h.01';
+    const dots=['','','',''], marks=['',''];
+    for (const u of s.units) {
+      const p='M'+(u.x+.5)+' '+(u.y+.5);
+      if (heroes[u.kind]) {
+        const r=W*.022;
+        marks[u.side]+=p+'m0 -'+r+'l'+r+' '+r+' -'+r+' '+r+' -'+r+' -'+r+'Z';
+      } else dots[u.side]+=p+'h.01';
+    }
+    radar.querySelectorAll('.heroes').forEach((p,i)=>p.setAttribute('d',marks[i]));
     for (const b of s.buildings) dots[b.side]+='M'+b.x+' '+(b.y+.5)+'h1';
     for (const u of s.creeps) dots[2]+='M'+(u.x+.5)+' '+(u.y+.5)+'h.01';
     for (const m of s.mines) if (m.gold) dots[3]+='M'+m.x+' '+(m.y+.5)+'h1';
@@ -169,6 +210,7 @@
   function select(id) {
     pinned=id;
     hover=null;
+    if (following) markHero(null);
     following=false;
     follow.hidden=info.hidden=marker.hidden=true;
     $('#pan').setAttribute('aria-pressed',z>1);
@@ -216,6 +258,11 @@
     if (!u.kind) return u.gold?'可派工人采集':'矿脉已枯竭';
     if (u.side===2 && u.order[0]!=='attack')
       return u.order[0]==='return'?'返回矿区':'击败奖励 '+rules.types[u.kind].bounty+' 金';
+    if (heroes[u.kind]) {
+      const {aura}=heroes[u.kind], next=Pine.levels[u.level];
+      return aura+' · '+(next?'经验 '+u.xp+'/'+next:'满级');
+    }
+    if (u.upgrade) return '升级中 · 剩余 '+Math.ceil(u.upgrade/Pine.HZ)+' 秒';
     if (u.left) return '建造中 '+pct(u.left,Pine.types[u.kind].build);
     if (u.training) {
       const {kind,left}=u.training;
@@ -257,15 +304,24 @@
     Object.assign(marker.style,{left:sx*100+'%',top:sy*100+'%',width:2*r*z/W*100+'%'});
     info.className=teamClass[u.side] || '';
     const offset=Math.min(.11,(r+.4)*z/W);
-    info.style.left=(sx+(sx<.5?offset:-offset))*100+'%';
-    info.style.top=sy*100+'%';
-    info.style.transform='translate('+(sx<.5?0:-100)+'%,'+(sy<.5?0:-100)+'%)';
-    info.querySelector('strong').textContent=(u.kind?['蓝方 · ','红方 · ','野外 · '][u.side]+kinds[u.kind]:'金矿')+' #'+u.id;
-    info.querySelector('b').textContent=u.kind?'生命 '+u.hp+' / '+Pine.types[u.kind].hp:'剩余 '+u.gold+' 金';
-    info.querySelector('span').textContent=describe(u,s);
+    const tracking=following && heroes[u.kind];
+    if (tracking) {
+      info.classList.add('tracking');
+      info.style.cssText='';
+    } else {
+      info.style.left=(sx+(sx<.5?offset:-offset))*100+'%';
+      info.style.top=sy*100+'%';
+      info.style.transform='translate('+(sx<.5?0:-100)+'%,'+(sy<.5?0:-100)+'%)';
+    }
+    info.querySelector('strong').textContent=(u.kind?['蓝方 · ','红方 · ','野外 · '][u.side]+kinds[u.kind]:'金矿')+
+      (u.level?' '+u.level+' 级':u.tier?' '+u.tier+' 级':' #'+u.id);
+    info.querySelector('b').textContent=u.kind?'生命 '+u.hp+' / '+(u.maxHp??rules.types[u.kind].hp)+
+      (u.shield?'　盾 '+u.shield:''):'剩余 '+u.gold+' 金';
+    info.querySelector('span').textContent=describe(u,s)+(tracking && u.shield?' · 盾 '+u.shield:'');
   }
   follow.onclick=()=>{
     following=!following;
+    markHero(following?pinned:null);
     if (following && z===1) scale(Math.max(2,W/36));
     $('#pan').setAttribute('aria-pressed',z>1 && !following);
     inspect(shown,true);
@@ -306,13 +362,66 @@
     if (!pointers.delete(e.pointerId)) return;
     if (pointers.size) return beginDrag(true);
     if (!drag.moved && e.type==='pointerup') {
-      const id=at(shown,point(e))?.id;
-      select(pinned===id?null:id);
-      inspect(shown);
+      const u=at(shown,point(e));
+      if (u && heroes[u.kind] && time<end) track(u);
+      else {
+        select(pinned===u?.id?null:u?.id);
+        inspect(shown);
+      }
     }
     drag=null;
   };
   $('#journal').onclick=()=>journal(events.hidden);
+
+  function markHero(id) {
+    for (const button of document.querySelectorAll('.hero'))
+      button.setAttribute('aria-pressed',id!=null && button.dataset.id===String(id));
+  }
+  function track(u) {
+    if (following && pinned===u.id) return select(null);
+    select(u.id);
+    following=true;
+    markHero(pinned);
+    scale(Math.max(z,W/24),position(u));
+    inspect(shown,true);
+  }
+  function createRoster(team,side) {
+    const roster=team.querySelector('.roster');
+    roster.hidden=team.querySelector('.tier').hidden=false;
+    for (const kind of Object.keys(heroes)) {
+      const button=$('#hero').content.firstElementChild.cloneNode(true);
+      button.dataset.kind=kind;
+      button.querySelector('use').setAttribute('href','#s-'+kind);
+      button.onclick=()=>{
+        const u=shown.units.find(u=>u.side===side && u.kind===kind);
+        if (u && time<end) track(u);
+      };
+      roster.append(button);
+    }
+  }
+  function showRoster(team,side,s,own) {
+    const t=s.teams[side], base=s.buildings.find(b=>b.side===side && b.kind==='base');
+    const tier=team.querySelector('.tier');
+    tier.textContent=!base?'主城已毁':base.upgrade?'升本 '+Math.ceil(base.upgrade/Pine.HZ)+'s':'主城 '+base.tier+' 级';
+    for (const button of team.querySelectorAll('.hero')) {
+      const {kind}=button.dataset, u=own.find(u=>u.kind===kind);
+      const recruit=s.buildings.find(b=>b.side===side && b.training?.kind===kind);
+      const level=u?.level??t.heroes?.[kind]?.level;
+      const status=recruit?'招募中':level?'已阵亡':'未招募';
+      const label=kinds[kind]+(level?' '+level+'级':'');
+      const hp=u?u.hp+'/'+u.maxHp:status;
+      button.disabled=!u || s.tick===end;
+      button.dataset.id=u?.id??'';
+      button.querySelector('.hero-title').textContent=label;
+      button.querySelector('.hero-hp').textContent=hp;
+      button.querySelector('.life i').style.width=(u?100*u.hp/u.maxHp:0)+'%';
+      if (!u) {button.title=label+' · '+status; continue;}
+      const {aura,basic,ult}=heroes[kind];
+      const cooldown=(name,cd)=>spells[name]+(cd?' '+Math.ceil(cd/Pine.HZ)+'s':' 就绪');
+      button.title='点按跟随 '+label+'　生命 '+hp+(u.shield?'　护盾 '+u.shield:'')+'\n'+aura+
+        '　'+cooldown(basic,u.skillCd)+'　'+(level>=3?cooldown(ult,u.ultCd):spells[ult]+' 3级解锁');
+    }
+  }
 
   function setPlaying(value) {
     playing=value;
@@ -331,11 +440,19 @@
     if (shown===s) return;
     shown=s;
     overview(s);
+    const pending=lastShot?.skill && time<lastShot.tick && time>=lastShot.tick-10;
+    const cast=!pending && (s.effects?.find(e=>e.id===lastShot?.id && e.tick===lastShot.tick) ||
+      s.effects?.findLast(e=>e.x+.5>=ox && e.x+.5<=ox+W/z && e.y+.5>=oy && e.y+.5<=oy+H/z));
+    $('#cast').hidden=!cast || time===end;
+    if (cast) {
+      $('#cast').className=teamClass[cast.side];
+      $('#cast').textContent=(cast.side?'红方':'蓝方')+' · '+spells[cast.skill];
+    }
     seek.value=Math.floor(time);
     seek.style.setProperty('--played',time/end*100+'%');
     seek.setAttribute('aria-valuetext',clock(time));
     $('#time').textContent=clock(time);
-    const event=reports[s.news];
+    const event=cast && casts.find(e=>e.id===cast.id && e.tick===cast.tick) || reports[s.news];
     $('#news').textContent=clock(event.tick)+'　'+event.text;
     teams.forEach((team,i) => {
       const a=s.teams[i];
@@ -344,6 +461,7 @@
       team.querySelector('.bar div').style.width=(cap?Math.min(100,100*used/cap):0)+'%';
       team.classList.toggle('full',modern && used>=cap);
       const own=s.units.filter(u=>u.side===i), workers=own.filter(u=>u.kind==='worker').length;
+      if (log.version>=5) showRoster(team,i,s,own);
       const data=[a.gold,workers,own.length-workers,a.buildings??s.buildings.filter(b=>b.side===i && !b.left).length];
       team.querySelectorAll('.stats b').forEach((el,j)=>el.textContent=data[j]);
     });
@@ -363,11 +481,15 @@
       const prev=list.at(-1);
       if (prev) report(s,prev,title,feed,recent,hits,impacts);
       list.push({tick:s.tick,seed:s.seed,size:s.size,terrain:s.terrain,hits,news:feed.length-1,
-        teams:s.teams.map(copy),units:s.units.map(copy),creeps:(s.creeps||[]).map(copy),
+        effects:s.effects,teams:s.teams.map(copy),units:s.units.map(copy),creeps:(s.creeps||[]).map(copy),
         mines:s.mines.map((m,i)=>prev?.mines[i].gold===m.gold ? prev.mines[i] : copy(m)),
         buildings:s.buildings.map(b=>({...b,training:b.training && copy(b.training)}))});
     }).result;
     frames=list;
+    casts=feed.filter(e=>e.skill);
+    lastShot=null;
+    $('#spells').hidden=!casts.length;
+    $('main').classList.toggle('season3',record.version>=5);
     shots=highlights(impacts);
     $('#clash').hidden=!shots.length;
     reports=feed;
@@ -375,7 +497,7 @@
     shown=drag=null;
     select(null);
     log=record;
-    rules=Pine.rulesFor(frames[0].size,log.version<4);
+    rules=Pine.rulesFor(frames[0].size,log.version);
     const terrain=frames[0].terrain;
     W=terrain[0].length;
     H=terrain.length;
@@ -404,6 +526,7 @@
       team.querySelector('strong').title=log.players[i];
       team.querySelector('.health').title=log.version>=4?'已用人口（含训练中）/ 人口上限':'主城生命值';
       team.classList.toggle('modern',log.version>=4);
+      if (log.version>=5) createRoster(team,i);
     });
     const why=result.reason==='elimination'?(result.winner<0?'双方建筑同时被摧毁':'摧毁敌方全部建筑'):
       result.reason==='timeout'?'时间到，双方均有建筑存留':
@@ -433,7 +556,7 @@
   play.onclick=toggle;
   $('#speed').onchange=e=>e.target.blur();
   $('#back').onclick=()=>show(time-50);
-  seek.oninput=()=>show(Number(seek.value));
+  seek.oninput=()=>{ lastShot=null; show(Number(seek.value)); };
   const stage=$('#stage');
   $('#full').onclick=async()=>{
     if (document.fullscreenElement) return document.exitFullscreen();
@@ -458,12 +581,12 @@
   $('#sizes').onclick=e=>{
     const choice=e.target.closest('button');
     if (!choice) return;
-    const bots=log.players.every(p=>Bots.names.includes(p))?log.players:['rush','forge'];
+    const bots=log.players.every(p=>Bots.names.includes(p))?log.players:['ember','tide'];
     demo(log.seed,bots,choice.dataset.size);
   };
   $('#new').onclick=()=>{
     const seed=crypto.getRandomValues(new Uint32Array(1))[0]%100000;
-    const a=seed%3, b=(a+1+((seed>>5)%2))%3;
+    const n=Bots.names.length, a=seed%n, b=(a+1+((seed>>5)%(n-1)))%n;
     demo(seed,[Bots.names[a],Bots.names[b]],frames[0].size);
   };
   document.addEventListener('keydown',e=>{
@@ -474,6 +597,7 @@
     else if (e.key==='+' || e.key==='=') zoom(1);
     else if (e.key==='-') zoom(-1);
     else if (e.key==='0') zoom(0);
+    else if (e.key.toLowerCase()==='x' && casts.length) nextShot(casts);
     else if (['w','a','s','d'].includes(e.key.toLowerCase())) {
       select(null);
       if (z===1) scale(2);
@@ -514,6 +638,6 @@
   document.ondragover=e=>e.preventDefault();
   document.ondrop=e=>{ e.preventDefault(); open(e.dataTransfer.files[0]); };
   const embedded=$('#recording');
-  load(embedded?JSON.parse(embedded.textContent):Bots.demo(0,['rush','forge'],'medium'));
+  load(embedded?JSON.parse(embedded.textContent):Bots.demo(52,['ember','tide'],'medium'));
   requestAnimationFrame(advance);
 })();

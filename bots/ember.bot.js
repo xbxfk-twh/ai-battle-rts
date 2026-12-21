@@ -1,0 +1,117 @@
+'use strict';
+
+// Ember: use a sword hero to clear the forward mine, then divert riders
+// into the enemy economy while the infantry presses the nearest strongpoint.
+const Ember={
+  space:{miners:[5,4,6],tech:[65,55,80],raid:[2,1,3]},
+  decide(s,p,{types,dist,vacant}) {
+    const {side,rules}=s,dir=side?-1:1,t=s.tick/rules.hz,orders=[];
+    const ours=o=>o.side===side, foe=o=>!ours(o);
+    const structures=s.buildings.filter(ours),targets=s.buildings.filter(foe);
+    const home=structures[0], base=home.kind==='base'?home:null;
+    const units=s.units.filter(ours),enemies=s.units.filter(foe);
+    const workers=units.filter(u=>u.kind==='worker'),army=units.filter(u=>u.kind!=='worker');
+    const nearest=(list,a,score=x=>dist(a,x))=>list.reduce((b,x)=>!b||score(x)<score(b)?x:b,null);
+    const at=(a,x,y)=>({x:a.x+x*dir,y:a.y+y*dir});
+    const posts=structures.filter(b=>!b.left&&['base','camp'].includes(b.kind));
+    const mines=s.mines.filter(m=>m.gold>0);
+    const free=workers.filter(w=>!['place','build'].includes(w.order[0]));
+    const halls=structures.filter(b=>b.kind==='barracks');
+    const camp=structures.filter(b=>b.kind==='camp');
+    const team=s.teams[side], max=rules.maxUnits;
+    let gold=team.gold,space=team.cap-team.pop;
+    const planned=k=>structures.some(b=>b.kind===k&&b.left)||workers.some(w=>w.order[0]==='place'&&w.order[1]===k);
+    const need=k=>!units.some(u=>u.kind===k)&&base?.training?.kind!==k;
+    function train(b,kind) {
+      const a=types[kind];
+      if(!b||b.training||b.upgrade||b.left||gold<a.cost||space<a.pop)return;
+      orders.push(['train',b.id,kind]);gold-=a.cost;space-=a.pop;
+    }
+    function build(kind,goal) {
+      const spec=types[kind];
+      if(planned(kind)||!free.length||structures.length>=rules.maxBuildings||gold<spec.cost)return;
+      for(let r=0;r<=5;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++) {
+        if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;
+        const q=at(goal,i,j);
+        if(!vacant(s,kind,q.x,q.y)||structures.some(b=>dist(b,q)<=spec.r+types[b.kind].r+1)||
+            s.mines.some(m=>dist(m,q)<spec.r+2))continue;
+        const w=nearest(free,q,v=>dist(q,v)+v.cargo);
+        free.splice(free.indexOf(w),1);
+        orders.push(['build',w.id,kind,q.x,q.y]);gold-=spec.cost;
+        return;
+      }
+    }
+    for(const b of structures) if(b.left&&free.length&&!workers.some(w=>w.order[0]==='build'&&w.order[1]===b.id))
+      orders.push(['assist',free.pop().id,b.id]);
+    const second=team.tier===2;
+    const wantHero=need('vanguard')?'vanguard':second&&need('sage')?'sage':null;
+    const tech=base&&team.tier===1&&!base.upgrade&&t>=p.tech&&army.length>=2;
+    if(workers.length<4)train(base,'worker');
+    if(space<=(wantHero?6:4)&&team.cap<max) build('farm',at(home,1,5));
+    if(base&&workers.length>=4&&wantHero)train(base,wantHero);
+    else if(tech&&!base.training&&gold>=rules.upgrade.cost) {
+      orders.push(['upgrade',base.id]); gold-=rules.upgrade.cost;
+    } else if(workers.length>=4&&workers.length<p.miners&&mines.length)train(base,'worker');
+    const safe=m=>!s.creeps.some(c=>dist(c,m)<=5)&&!enemies.some(e=>dist(m,e)<5);
+    const ore=nearest(mines.filter(m=>dist(m,home)>6&&dist(m,home)<rules.width*.52&&safe(m)&&
+      !camp.some(c=>dist(c,m)<=6)),home);
+    if(!halls.length&&team.heroes.vanguard)build('barracks',at(home,5,0));
+    else if(ore&&t>50&&camp.length<(rules.width>90?4:2)&&!tech&&(!wantHero||!base))build('camp',at(ore,-3,0));
+    else if(!posts.length&&mines.length)build('camp',at(nearest(mines,home),3,0));
+    const save=base&&((wantHero&&!base.training&&space>=6)||tech);
+    if(!save)for(const b of halls) {
+      const seq=['rider','guard','bow','rider','giant','guard','bow','guard'];
+      const k=seq[b.produced%seq.length];
+      train(b,space<types[k].pop&&space>=3?'bow':k);
+    }
+    const effort=new Map(mines.map(m=>[m,Math.min(rules.width,...posts.map(b=>dist(m,b)))*3+(safe(m)?0:20)]));
+    for(const w of free) {
+      const m=nearest(mines,w,v=>effort.get(v)+dist(w,v)*.35-(w.order[1]===v.id?6:0));
+      if(!m)break;
+      effort.set(m,effort.get(m)+3);
+      if(w.order[0]!=='mine'||(!w.work&&!w.cargo&&w.order[1]!==m.id))orders.push(['mine',w.id,m.id]);
+    }
+
+    const sword=army.find(u=>u.kind==='vanguard');
+    const enemyBase=targets.find(b=>b.kind==='base');
+    const incursion=enemies.filter(v=>v.kind!=='worker'&&dist(v,home)<11);
+    const hunt=nearest(s.creeps.filter(v=>dist(v,home)<rules.width*.48),sword||home);
+    const main=enemyBase||nearest(targets,sword||home);
+    const prey=enemies.filter(e=>e.kind==='worker');
+    const raid=army.filter(u=>u.kind==='rider').slice(0,p.raid);
+    const hostiles=enemies.concat(s.creeps);
+    for(const u of army) {
+      const close=hostiles.filter(e=>dist(u,e)<=6);
+      if(u.kind==='vanguard') {
+        const best=radius=>nearest(close.filter(v=>dist(u,v)<=radius),u,v=>
+          dist(u,v)-3*close.filter(e=>dist(e,v)<=2).length-(types[v.kind].hero?4:0));
+        const contact=best(2),target=best(6);
+        if(target&&u.level>=3&&!u.ultCd)orders.push(['cast',u.id,'storm',target.x,target.y]);
+        else if(contact&&!u.skillCd)orders.push(['cast',u.id,'cleave',contact.x,contact.y]);
+      }
+      if(u.kind==='sage') {
+        const hurt=nearest(army.filter(v=>dist(v,u)<=5),u,v=>v.hp/(v.maxHp||types[v.kind].hp));
+        if(close.length&&u.level>=3&&!u.ultCd)orders.push(['cast',u.id,'sanctuary',hurt.x,hurt.y]);
+        else if(!u.skillCd&&hurt.hp<(hurt.maxHp||types[hurt.kind].hp)-6)
+          orders.push(['cast',u.id,'mend',hurt.x,hurt.y]);
+      }
+      const hunter=hunt&&sword&&sword.level<3&&t<88&&dist(sword,hunt)<rules.width*.39;
+      const miner=nearest(prey,u,v=>dist(v,u)+(v.hp*.2)-(v.cargo||0));
+      const aid=incursion.length&&dist(u,home)<rules.width*.4;
+      let goal=main;
+      if(!enemyBase)goal=nearest(targets,u);
+      else if(aid)goal=nearest(incursion,u);
+      else if(raid.includes(u)&&miner&&t<rules.limit/17) {
+        orders.push(['attack',u.id,miner.id]);continue;
+      } else if(hunter)goal=hunt;
+      else if(u.kind==='sage'&&sword&&dist(u,sword)>4)goal=sword;
+      else if(u.kind==='giant'||(dist(u,main)<=3&&!close.length)) {
+        orders.push(['attack',u.id,main.id]);continue;
+      }
+      if(goal.side===2||aid&&goal.order) orders.push(['attack',u.id,goal.id]);
+      else orders.push(['march',u.id,goal.x,goal.y]);
+    }
+    return orders;
+  }
+};
+if(typeof module!=='undefined')module.exports=Ember;

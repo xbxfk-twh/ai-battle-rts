@@ -13,10 +13,10 @@ module.exports={
     const free=workers.filter(u=>!['place','build'].includes(u.order[0]));
     const orders=[];
     let {gold,pop,cap}=s.teams[s.side];
-    if (home.kind==='base' && !home.training && workers.length<p.workers && gold>=types.worker.cost && pop<cap) {
+    if (home.kind==='base' && !home.training && workers.length<p.workers && gold>=types.worker.cost && pop+types.worker.pop<=cap) {
       orders.push(['train',home.id,'worker']);
       gold-=types.worker.cost;
-      pop++;
+      pop+=types.worker.pop;
     }
     if (!hall && free.length===workers.length && free.length && gold>=types.barracks.cost) {
       const dir=s.side?-1:1, x=home.x+dir*4;
@@ -30,7 +30,7 @@ module.exports={
     }
     if (hall?.left && free.length===workers.length && free.length)
       orders.push(['assist',free.pop().id,hall.id]);
-    if (cap-pop<=2 && cap<s.rules.maxUnits && free.length===workers.length && free.length && gold>=types.farm.cost) {
+    if (cap-pop<=4 && cap<s.rules.maxUnits && free.length===workers.length && free.length && gold>=types.farm.cost) {
       for(const i of [0,1,-1,2,-2,3,-3]) {
         const x=home.x+(s.side?-i:i),y=home.y+(s.side?-4:4);
         if(!vacant(s,'farm',x,y))continue;
@@ -41,9 +41,9 @@ module.exports={
     }
     const mine=s.mines.filter(m=>m.gold).sort((a,b)=>dist(a,home)-dist(b,home))[0];
     for (const w of free) if (mine && w.order[0]!=='mine') orders.push(['mine',w.id,mine.id]);
-    if (hall && !hall.left && !hall.training && pop<cap) {
+    if (hall && !hall.left && !hall.training) {
       const kind=hall.produced%(p.bows+1)?'bow':'guard';
-      if (gold>=types[kind].cost) orders.push(['train',hall.id,kind]);
+      if (gold>=types[kind].cost && pop+types[kind].pop<=cap) orders.push(['train',hall.id,kind]);
     }
     const ready=army.filter(u=>u.order[0]==='hold');
     if (ready.length>=p.wave || foe.kind!=='base' || s.tick>s.rules.limit*.6)
