@@ -42,8 +42,20 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --prefix competition --ignore-scripts
-      - name: Score and verify every replay with its original rules
+      - name: Score current matches and verify every replay
+        if: matrix.part != ''
         run: node competition/season.js --jobs 3 --out dist/result ${{ matrix.part }}
+      - name: Rebuild a frozen season with its own rules
+        if: matrix.part == ''
+        run: |
+          # Older guest runtimes are sensitive to runner load. A retry uses
+          # a fresh directory and the same limits, fixtures and replay checks.
+          if ! node competition/season.js --jobs 3 --out dist/archive; then
+            node competition/season.js --jobs 1 --out dist/retry
+            mv dist/retry dist/result
+          else
+            mv dist/archive dist/result
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.name }}

@@ -83,7 +83,7 @@ window.PineCodex=(()=>{
             <button data-locate>${glyph('aim')}${t('定位','Locate')}</button>
           </div>
         </div>
-        <div class="pc-mid"><div class="pc-heading"></div><div class="pc-stats"></div></div>
+        <div class="pc-mid"><div class="pc-heading"></div><div class="pc-stats"></div><div class="pc-now"></div></div>
         <div class="pc-details"></div>
       </div>`;
       for (const b of root.querySelectorAll('[data-page]')) picture(b.firstChild,b.dataset.page);
@@ -141,6 +141,8 @@ window.PineCodex=(()=>{
         growth.innerHTML=`<b>${role}</b> · ${t('每级','Per level')} +${spec.growth} HP${spec.mana?' +'+spec.manaGrowth+' MP':''} +2 ${t('攻击','ATK')}<br>`+
           t(`9 格内参与击杀获得经验，${unlock} 级解锁${name(spec.ultimate)}。阵亡重招保留等级。`,
             `Earn XP within 9 tiles of a kill. Unlock ${name(spec.ultimate)} at Lv.${unlock}. Recruits keep their level.`);
+        const bonus=types.rider.bonus?.[kind];
+        if (bonus) growth.innerHTML+=t(`骑兵对其额外造成 ${bonus} 点伤害。`,` Riders deal +${bonus} damage.`);
       }
       const a=stats(kind,lv), other=types[compare]?.hero?lv:1;
       const b=compare?stats(compare,other):{};
@@ -265,6 +267,20 @@ window.PineCodex=(()=>{
       const status=live?.shield?t('护盾 ','Shield ')+live.shield+' · '+sec(live.shieldUntil-frame.tick):
         live?.level?'XP '+live.xp+' / '+(levels[lv]??t('满级','Max')):level?t('等级预览','Preview')+' · '+levels[lv-1]+' XP':task(live);
       value($('.pc-task'),status);
+      const effectsNow=$('.pc-now');
+      effectsNow.hidden=!spec.train||!types.vanguard;
+      if (!effectsNow.hidden) {
+        const buffs=[];
+        if (live) {
+          if (live.level) buffs.push(task(live));
+          for (const h of frame.units) {
+            if (!h.level||h.side!==live.side||Pine.dist(h,live)>types[h.kind].aura) continue;
+            if (h.kind==='vanguard'&&kind!=='worker') buffs.push(t('鼓舞 +2 攻击','Inspiration +2 ATK'));
+            if (h.kind==='sage') buffs.push(t('守护减伤 20%','Protection −20%'));
+          }
+        }
+        value(effectsNow,buffs.join(' · '));
+      }
       for (const b of root.querySelectorAll('[data-cool]')) {
         const id=b.dataset.cool, s=spells[id], cd=live?.[id===spec.skill?'skillCd':'ultCd'];
         const locked=lv<s.level, low=live&&s.mana>live.mana;
@@ -304,7 +320,7 @@ window.PineCodex=(()=>{
         frame=s;
         if (english!==en) { english=en;layout(); }
         if (id!=null&&(force||id!==selectedId)) {
-          const u=typeof unit==='object'?unit:[...s.units,...s.buildings,...s.creeps||[],...s.mines].find(o=>o.id===id);
+          const u=typeof unit==='object'?unit:[...s.units,...s.buildings,...(s.creeps||[]),...s.mines].find(o=>o.id===id);
           if (u&&kinds.includes(entityKind(u))) {
             selectedId=id;
             choose(entityKind(u),id);

@@ -83,6 +83,7 @@
 .pc-stats b,.pc-stats i{font:600 14px var(--pc-font)}
 .pc-stats b{margin-left:auto;color:#fff2ce}
 .pc-stats i{border-left:1px solid var(--pc-trim);padding-left:5px}
+.pc-now{font-size:13px;min-height:19px;color:#8fdfbd;margin-top:7px}
 .pc-details{display:flex;flex-direction:column;justify-content:center;gap:6px}
 .pc-row{font-size:13px;color:var(--pc-muted);gap:10px}
 .pc-row+.pc-row{border-top:1px solid #334550;padding-top:6px}
