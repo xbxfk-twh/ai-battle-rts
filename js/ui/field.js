@@ -1,8 +1,7 @@
 'use strict';
 
-// Bake the seeded terrain once. Each tree trunk, rock pile and pond is on the
-// same blocked cell used by the pathfinder. Paths come from actual foot traffic.
-function makeField({seed, terrain}) {
+// Bake deterministic scenery once. Legacy maps retain their solid obstacles.
+function makeField({seed, terrain, openField}) {
   const field=document.createElement('canvas');
   const W=field.width=terrain[0].length*16, H=field.height=terrain.length*16;
   const valley=terrain.length>=64, meadow=terrain.length===40||terrain.length===56;
@@ -93,6 +92,68 @@ function makeField({seed, terrain}) {
   paint=null;
   for(let y=-patch;y<H+pad;y+=patch) for(let x=-patch;x<W+pad;x+=patch)
     ctx.drawImage(grass,x-pad,y-pad);
+  // On the open maps the terrain codes are scenery. Leave grass between
+  // features, even across a large patch of wetlands or woodland.
+  if(openField) {
+    for(let j=0;j<terrain.length;j++) for(let i=0;i<terrain[j].length;i++) {
+      const k=terrain[j][i];
+      if(k==='.') continue;
+      const x=i*16+rnd(2,14), y=j*16+rnd(3,13);
+      const shade=k==='~'?'#62ad9b52':k==='T'?'#3e80492e':'#d7b56c30';
+      oval(x,y,rnd(12,25),rnd(7,15),shade);
+      if(k==='~'&&rng.pct(40)) pools.push([x,y]);
+      if(k==='#'&&rng.pct(46)) stones.push([x,y]);
+      if(k==='T'&&rng.pct(57)) trees.push([x,y,rng.pct(38)?rnd(6,8):0]);
+    }
+    for(const [x,y] of pools) {
+      const r=rnd(7,17), h=rnd(3,7);
+      // Break shallow water into thin, uneven pools with grass showing through.
+      for(let b=-h;b<=h;b++) {
+        const a=Math.round(r*Math.sqrt(1-b*b/((h+.2)**2)));
+        const dx=Math.round(2.6*Math.sin(y+b*.8));
+        const l=x-a+dx+rnd(-2,2), w=2*a+rnd(-2,2);
+        box(l-1,y+b,w+2,1,'#95c89980');
+        box(l,y+b,w,1,valley?'#53b5b7ae':'#63c9b7be');
+        if(w>8&&Math.abs(b)<h-1) box(l+2,y+b,w-rnd(4,7),1,'#349db672');
+      }
+      box(x-r+2,y-1,rnd(2,5),1,'#c2ebd8');
+      box(x+1,y+h-1,rnd(2,4),1,'#b9ebc3');
+      water.push([x-3,y-1,rnd(3,6)]);
+      if(rng.pct(40)) {
+        box(x+3,y-1,4,2,'#507e70');
+        box(x+3,y-2,3,2,'#c0c2a0');
+      }
+      if(rng.pct(36)) for(let j=0;j<4;j++) {
+        const a=x+rnd(-5,2), b=y+h;
+        box(a,b-rnd(1,3),1,4,'#618a39');
+        box(a+1,b-1,1,2,'#bbcf53');
+      }
+    }
+    for(const [x,y] of stones) {
+      const r=rnd(2,4);
+      oval(x+1,y,r+2,2,'#5e6a3c66');
+      oval(x,y-1,r,2,'#777864');
+      box(x-r+1,y-3,r*2-1,2,'#c9c3a1');
+      box(x-r+1,y-3,r,1,'#e6dcb1');
+      for(let j=0;j<3;j++) {
+        const a=x+rnd(-9,8), b=y+rnd(-3,4);
+        box(a,b,3,2,'#959076');
+        box(a,b,2,1,'#e0d5a9');
+      }
+    }
+    trees.sort((a,b)=>a[1]-b[1]);
+    for(const [x,y,r] of trees) {
+      if(r) { pine(x,y+4,r,pick(needles)); continue; }
+      for(let i=0;i<3;i++) {
+        const a=x+rnd(-5,5), b=y+rnd(-3,3);
+        oval(a,b,4,2,'#4676409c');
+        oval(a,b-2,3,2,'#488c46');
+        box(a-2,b-4,3,2,'#8ec24a');
+        if(rng.pct(26)) box(a+1,b-2,2,1,'#ffd973');
+      }
+    }
+    return {field,water};
+  }
   for(let j=0;j<terrain.length;j++) for(let i=0;i<terrain[j].length;i++) {
     const k=terrain[j][i], x=i*16+8, y=j*16+8;
     if(k==='~') pools.push([x,y,terrain[j][i+1]==='~',terrain[j+1]?.[i]==='~',terrain[j+1]?.[i+1]==='~']);

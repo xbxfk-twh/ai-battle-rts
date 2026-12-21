@@ -22,6 +22,8 @@ jobs:
             ref: d166f2663b065bbe47cb70d43621d8e6b952f919
           - name: second
             ref: 56dfd9fe7356523d676d6dee02a6e6f3a890ebd4
+          - name: third
+            ref: 1a18578d1d58cbe8c55630431c8711000d659b79
           - name: small
             ref: ${{ github.sha }}
             part: --part small
@@ -66,7 +68,7 @@ jobs:
         with:
           path: dist
       - name: Assemble three maps and preserve previous seasons
-        run: node competition/season.js --merge dist --out dist/site --archive dist/first --second dist/second
+        run: node competition/season.js --merge dist --out dist/site --archive dist/first --second dist/second --third dist/third
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist/site

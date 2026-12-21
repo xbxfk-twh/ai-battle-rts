@@ -12,7 +12,7 @@ const Bots=(()=>{
       const params=Object.fromEntries(Object.entries(ai.space).map(([k,v])=>[k,v[0]]));
       return ai.decide({...s,side,rules:rulesFor(s.size)},params,{types,dist,vacant});
     }
-    const {width:W,height:H,maxUnits,maxBuildings,limit}=sizes[s.size];
+    const {width:W,height:H,maxUnits,maxBuildings,limit}=sizes[s.size], {spells}=rulesFor(s.size);
     const small=s.size==='small', large=s.size==='large';
     const orders=[], targets=s.buildings.filter(b=>b.side!==side);
     const home=s.buildings.find(b=>b.side===side);
@@ -172,90 +172,49 @@ const Bots=(()=>{
     if (blade) {
       const target=near(enemy.concat(s.creeps),blade)[0];
       if (target&&dist(blade,target)<=6) {
-        if (blade.level>=3&&!blade.ultCd) orders.push(['cast',blade.id,'storm',target.x,target.y]);
-        else if (!blade.skillCd&&dist(blade,target)<=2) orders.push(['cast',blade.id,'cleave',target.x,target.y]);
+        if (blade.level>=3&&!blade.ultCd&&blade.mana>=spells.storm.mana) orders.push(['cast',blade.id,'storm',target.x,target.y]);
+        else if (!blade.skillCd&&blade.mana>=spells.cleave.mana&&dist(blade,target)<=2) orders.push(['cast',blade.id,'cleave',target.x,target.y]);
       }
     }
     if (foe.kind!=='base') return orders;
-    const expedition=away.find(m=>s.creeps.some(c=>dist(c,m)<6));
-    if (forge && !danger && army.length>=5 && time<85 && expedition) {
-      const camp=near(s.creeps,expedition)[0];
-      for(const u of near(army,camp).slice(0,4))
-        orders.push(['attack',u.id,camp.id]);
-    }
-    if (!small) {
-      // Route each wing through its own rally area and crossing. A blocked
-      // waypoint is shifted in the same direction relative to each spawn.
-      function waypoint(x,y) {
-        const p=sector(x,y);
-        for (let d=0;d<=8;d++) for(let i=-d;i<=d;i++) for(let j=-d;j<=d;j++) {
-          if (Math.max(Math.abs(i),Math.abs(j))!==d) continue;
-          const q={x:p.x+i*dir,y:p.y+j*dir};
-          if (s.terrain[q.y]?.[q.x]==='.' && !s.mines.some(m=>!dist(q,m)) &&
-              !s.buildings.some(b=>dist(q,b)<=types[b.kind].r)) return q;
-        }
-        return foe;
-      }
-      const miners=enemy.filter(u=>u.kind==='worker');
-      const flank=waypoint(.78,s.seed%2 ? .82 : .18);
-      const guards=danger?near(army,danger).filter(u=>dist(u,danger)<W*.25).slice(0,raids.length+2):[];
-      const stages=[waypoint(.38,.39),waypoint(.39,.71)];
-      const gates=[waypoint(.61,.42),waypoint(.61,.73)];
-      const wing=u=>+(relative(u).y>=H*.56);
-      const ready=stages.map((p,i)=>army.filter(u=>wing(u)===i&&dist(p,u)<=5).length);
-      const wave=rush?3:forge?5:4;
-      const commit=s.tick>limit*.65 || !mines.length;
-      for (const u of army) {
-        const p=relative(u), i=wing(u);
-        const [op,x,y]=u.order;
-        const heading=q=>op==='march' && x===q.x && y===q.y;
-        // Finish an interception even if another unit briefly gets closer.
-        if (op==='attack' && enemy.some(e=>e.id===x && (dist(u,e)<=7 || raids.includes(e)))) continue;
-        if (dist(u,foe)<=7 && (u.kind==='giant'||rush||foe.hp<120)) {
-          orders.push(['attack',u.id,foe.id]);
-        } else if (guards.includes(u)) {
-          orders.push(['attack',u.id,near(raids,u)[0].id]);
-        } else if (u.kind==='rider' && miners.length) {
-          const target=near(miners,u)[0];
-          if (dist(u,target)<=8 || p.x>=W*.69 || commit) orders.push(['attack',u.id,target.id]);
-          else orders.push(['move',u.id,flank.x,flank.y]);
-        } else if (heading(foe) || p.x>=W*.57 || commit) {
-          orders.push(['march',u.id,foe.x,foe.y]);
-        } else if (gates.some(heading)) {
-          continue;
-        } else if (p.x>W*.43 || ready[i]>=wave && dist(stages[i],u)<=7) {
-          orders.push(['march',u.id,gates[i].x,gates[i].y]);
-        } else if (dist(stages[i],u)>3) {
-          orders.push(['march',u.id,stages[i].x,stages[i].y]);
-        } else if (op!=='hold') orders.push(['hold',u.id]);
-      }
-      return orders;
-    }
-
-    const ready=army.filter(u=>relative(u).x<18);
-    const raid=army.filter(u=>u.kind==='rider'&&(!forge||army.length<3));
+    // Derive the front and the staging point from the live economy. No
+    // crossings, lanes or seed-selected flanks are built into the maps.
     const miners=enemy.filter(u=>u.kind==='worker');
-    const staging=point(12,by+1);
-    const wave=ready.length>=(rush?3:forge?5:4) || time>110;
-    const guards=near(army,danger||home).slice(0,danger?raids.length+2:0);
+    const staging=near(depots,foe)[0]||home;
+    const guards=danger?near(army,danger).filter(u=>dist(u,danger)<W*.3).slice(0,raids.length+2):[];
+    const rally=near(mines.filter(m=>dist(m,staging)<=7),staging)[0]||staging;
+    const wave=army.length>=(rush?3:forge?5:4)||s.tick>limit*.4||!mines.length;
+    const hunt=forge&&!danger&&time<88&&army.length>=3?near(s.creeps,staging)[0]:null;
+    const risks=soldiers.concat(s.creeps,targets.filter(b=>b.kind==='tower'&&!b.left));
     for (const u of army) {
-      const p=relative(u);
-      if (u.order[0]==='attack' && enemy.some(e=>e.id===u.order[1]&&dist(u,e)<=4)) continue;
-      const siege=rush && (u.kind!=='rider'||enemy.some(e=>e.kind!=='worker'&&dist(e,foe)<=5));
-      if (dist(u,foe)<=7 && (u.kind==='giant'||siege||foe.hp<120)) {
+      const advancing=u.order[0]==='march'&&u.order[1]===foe.x&&u.order[2]===foe.y;
+      if (dist(u,foe)<=7&&(u.kind==='giant'||rush||foe.hp<120)) {
         orders.push(['attack',u.id,foe.id]);
       } else if (guards.includes(u)) {
         orders.push(['attack',u.id,near(raids,u)[0].id]);
-      } else if (raid.includes(u) && miners.length) {
-        // Approach around the flank and dive into the worker line.
-        const top=(s.seed%2===0);
-        const flank=point(W-12,top?2:H-3);
-        while (flank.x!==foe.x && s.terrain[flank.y][flank.x]!=='.') flank.x+=dir;
-        if (p.x<W*.72 && time<100) orders.push(['move',u.id,flank.x,flank.y]);
-        else orders.push(['attack',u.id,near(miners,u)[0].id]);
-      } else if (p.x>=18 || wave || (u.order[0]==='march'&&u.order[1]===foe.x)) {
+      } else if (u.kind==='rider'&&miners.length) {
+        // Pick the least defended miner and approach from its exposed side.
+        const risk=p=>risks.reduce((n,e)=>n+Math.max(0,8-dist(p,e)),0);
+        const pick=miners.slice().sort((a,b)=>dist(u,a)+3*risk(a)-dist(u,b)-3*risk(b))[0];
+        if (dist(pick,u)<=10||s.tick>limit*.6) orders.push(['attack',u.id,pick.id]);
+        else if (u.order[0]!=='route') {
+          const flanks=[];
+          for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]]) {
+            const q={x:pick.x+dir*dx*7,y:pick.y+dir*dy*7};
+            if (vacant(s,'farm',q.x,q.y)) flanks.push(q);
+          }
+          const cost=q=>4*risk(q)+dist(u,q);
+          const p=flanks.sort((a,b)=>cost(a)-cost(b))[0];
+          orders.push(p?['route',u.id,p.x,p.y]:['attack',u.id,pick.id]);
+        }
+      } else if (hunt&&dist(hunt,staging)<W*.38 && army.indexOf(u)<4) {
+        orders.push(['attack',u.id,hunt.id]);
+      } else if (wave||advancing||dist(u,foe)<dist(u,home)) {
         orders.push(['march',u.id,foe.x,foe.y]);
-      } else if (dist(u,staging)>3) orders.push(['march',u.id,staging.x,staging.y]);
+      } else if (dist(u,rally)>4) {
+        const q={x:rally.x+2*dir,y:rally.y};
+        if (vacant(s,'farm',q.x,q.y)) orders.push(['march',u.id,q.x,q.y]);
+      } else if (u.order[0]!=='hold') orders.push(['hold',u.id]);
     }
     return orders;
   }

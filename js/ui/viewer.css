@@ -11,7 +11,7 @@
 }
 [hidden] { display:none!important }
 body {
-  margin:0; min-height:100dvh; display:grid; place-items:center; background:#10181e;
+  margin:0; min-height:100dvh; display:grid; justify-items:center; align-items:start; background:#10181e;
   color:var(--paper); font:14px "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
   font-variant-numeric:tabular-nums;
 }
@@ -114,9 +114,14 @@ main[aria-busy] .map::after {
   content:"AI 正在对战…"; position:absolute; inset:0; display:grid; place-items:center; z-index:3;
   background:#10181ecc; color:var(--gold); font-size:18px; font-weight:bold;
 }
-canvas { display:block; width:100%; image-rendering:pixelated; cursor:crosshair; transform-origin:0 0; touch-action:none }
-canvas.zoomed { cursor:grab }
-canvas.zoomed:active { cursor:grabbing }
+.map canvas { display:block; width:100%; image-rendering:pixelated; cursor:crosshair; transform-origin:0 0; touch-action:pan-y }
+.map canvas.zoomed { cursor:grab; touch-action:none }
+.map canvas.zoomed:active { cursor:grabbing }
+#orders { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; fill:none; filter:drop-shadow(0 1px 1px #131c21a8) }
+#orders path { vector-effect:non-scaling-stroke }
+#orders .reach { stroke:#fff5c9ba; stroke-width:1.4; stroke-dasharray:6 4; fill:#fff1a008 }
+#orders .destination { stroke:#fff2b8; stroke-width:2; stroke-dasharray:4 5; stroke-linecap:round }
+#orders .flags { fill:#ffce59; stroke:#4c3319; stroke-width:1.5 }
 #radar {
   position:absolute; right:1%; bottom:2%; width:clamp(96px,17%,172px); height:auto;
   background:#537849eb; border:2px solid #dabe85; box-shadow:0 0 0 2px var(--ink);
@@ -127,11 +132,14 @@ canvas.zoomed:active { cursor:grabbing }
   box-shadow:0 0 0 1px var(--ink),inset 0 0 0 1px var(--ink),0 3px #080e1377; font-size:13px;
 }
 #inspect,#marker { pointer-events:none }
-#inspect { width:min(175px,38%); padding:9px 12px }
+#inspect { width:min(199px,40%); padding:7px 9px }
 #inspect strong,#inspect b,#inspect span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #inspect strong { color:var(--team,var(--gold)) }
 #inspect b { font-weight:500; margin:4px 0 1px }
 #inspect span { color:var(--muted) }
+#inspect small { display:block; font-size:12px; color:#9fdcff; margin-top:3px }
+#inspect small:empty { display:none }
+#inspect.selected span { white-space:normal; line-height:1.35 }
 #marker { position:absolute; aspect-ratio:1; transform:translate(-50%,-50%); border:2px solid #ffeaa2; box-shadow:0 0 0 1px #0007 }
 #events { left:1%; bottom:2%; width:min(320px,96%); max-height:72%; padding:5px; overflow:auto; overscroll-behavior:contain; z-index:2; scrollbar-color:var(--bright) var(--ink) }
 #events button { width:100%; justify-content:flex-start; height:34px; border:0; background:none; box-shadow:none; font-size:inherit; padding:0 8px }
@@ -172,6 +180,11 @@ footer {
 #news { margin-right:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #journal,#clash,#spells { height:34px; padding:0 9px }
 .shots { display:flex; gap:4px }
+#side-guide { display:none }
+#guide { font:inherit; margin-left:6px; color:var(--gold) }
+#stage:is(:fullscreen,.expanded) #guide { display:none }
+#codex { min-width:0; width:100%; margin:16px 0; scroll-margin-top:8px }
+#codex:empty { display:none }
 #clash { gap:0 }
 #journal::after { content:""; width:5px; height:5px; border:solid; border-width:2px 2px 0 0; transform:translateY(2px) rotate(-45deg) }
 #journal[aria-expanded=true]::after { transform:translateY(-1px) rotate(135deg) }
@@ -225,7 +238,7 @@ body:has(#stage.expanded) { overflow:hidden }
   #sizes button { flex:1 }
   #sizes span { display:block }
 }
-@media (max-width:560px), (max-height:550px) {
+@media (max-width:560px), (max-height:610px) {
   header { margin:0 5px 9px }
   h1 { font-size:18px; letter-spacing:1px }
   .brand svg { width:29px }
@@ -271,12 +284,14 @@ body:has(#stage.expanded) { overflow:hidden }
   #magnification { min-width:42px }
   #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 416px - var(--pad,0px)) }
 }
-@media (max-width:540px) and (max-height:525px), (max-height:345px) {
+@media (max-width:540px) and (max-height:525px), (max-height:375px) {
   #pan svg,#magnification { display:none }
 }
 /* Allow the map to use the full height of a phone in landscape. */
 @media (min-width:430px) and (max-height:525px) and (orientation:landscape) {
   main { width:min(100vw,max(430px,200dvh - 152px - var(--pad,0px))); padding:0; display:grid; grid-template-columns:102px minmax(0,1fr); gap:8px }
+  #codex,[role=alert] { grid-column:1/-1 }
+  .season3 .team { min-width:0 }
   header { flex-direction:column; flex-wrap:nowrap; justify-content:center; gap:12px; margin:0 }
   a.brand { display:flex; flex-direction:column; gap:5px }
   .brand svg { display:none }
@@ -314,21 +329,40 @@ body:has(#stage.expanded) { overflow:hidden }
 }
 .hero[data-kind=sage] { --glow:#99f7ff; --tint:#136f87 }
 .hero:disabled { opacity:.8 }
+.hero-mp,.mana { display:none }
 .hero:disabled svg { filter:grayscale(1) }
-.hero[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--glow) }
+.hero[aria-pressed=true]:enabled { box-shadow:inset 0 0 0 2px var(--team) }
 .hero svg { width:25px; height:25px; stroke:none; shape-rendering:crispEdges; grid-row:span 2 }
 .hero-title { color:var(--glow); font:bold 13px system-ui,sans-serif }
 .hero-hp { font:13px var(--mono) }
 .hero:disabled span { color:var(--muted); font:12px system-ui,sans-serif }
 .life { grid-column:1/-1; width:100%; height:100%; background:var(--ink); border:1px solid var(--ink) }
-.life i { display:block; height:100%; background:var(--glow); box-shadow:inset 0 -2px var(--tint) }
+.hero:enabled { box-shadow:inset 0 0 0 1px var(--flag) }
+.hero:enabled .hero-title { color:var(--team) }
+.life i { display:block; height:100%; background:#278340; box-shadow:inset 0 2px #8bde60,inset 0 -2px #1c592b }
+.wounded .life i { background:#cb8821; box-shadow:inset 0 2px #ffe477,inset 0 -2px #83480d }
+.critical .life i { background:#ce3731; box-shadow:inset 0 2px #ff8677,inset 0 -2px #8a1e22 }
+/* V6 heroes have a second resource. Keep numeric values above the bars. */
+.has-mana .hero { grid-template-rows:19px 16px 16px; grid-template-columns:auto 1fr; gap:2px; height:66px }
+.has-mana .hero svg { grid-row:1; width:17px; height:17px }
+.has-mana .hero-hp,.has-mana .hero-mp,.has-mana .life,.has-mana .mana {
+  display:block; grid-column:1/-1; grid-row:2; width:100%; height:100%;
+}
+.has-mana .hero-mp,.has-mana .mana { grid-row:3 }
+.has-mana .hero-hp,.has-mana .hero-mp { z-index:1; font:bold 12px/16px var(--mono); color:#fff; text-shadow:1px 1px #000 }
+.has-mana .life,.has-mana .mana { background:var(--ink); border:1px solid var(--ink) }
+.has-mana .mana i { display:block; height:100%; background:#175fda; box-shadow:inset 0 2px #54bcff,inset 0 -2px #143e9d }
+.has-mana .hero:disabled .hero-mp,.has-mana .hero:disabled .mana { display:none }
+.has-mana .hero:disabled .life,.has-mana .hero:disabled .hero-hp { grid-row:2/4; align-content:center }
+.has-mana .hero:disabled .hero-hp { font:12px system-ui,sans-serif; color:var(--muted) }
+.hero.leveled:enabled { box-shadow:inset 0 0 0 2px var(--gold); filter:brightness(1.2) }
 #radar .heroes { stroke:var(--flag); fill:white; stroke-width:1.5 }
 #cast {
   position:absolute; top:3%; left:50%; transform:translateX(-50%);
   border-block:1px solid var(--team); color:var(--paper); box-shadow:0 2px #0007;
   background:#0c171eef; padding:4px 12px; font-weight:bold; pointer-events:none;
 }
-#inspect.tracking { left:1%; bottom:2%; width:auto; max-width:66% }
+#inspect.tracking { left:1%; bottom:2%; width:auto; max-width:min(68%,calc(98% - 100px)) }
 #inspect.tracking strong,#inspect.tracking b { display:none }
 #inspect.tracking span { color:var(--paper); white-space:normal }
 #cast::before,#events .spell span::before { content:"◆"; color:var(--team); margin-right:5px }
@@ -368,6 +402,10 @@ body:has(#stage.expanded) { overflow:hidden }
   .season3 .health { flex:none; align-items:center }
   .season3 .tier,.season3 .health span { font-size:11px }
   .roster { order:2; gap:2px }
+  main.has-mana { --pad:76px }
+  .has-mana .score { height:114px }
+  .has-mana .hero { height:54px; grid-template-rows:16px 14px 14px; gap:1px }
+  .has-mana .hero-hp,.has-mana .hero-mp { font-size:11px; line-height:14px }
   .hero { flex:1; min-width:0; height:42px; padding:2px; grid-template-rows:15px 14px 5px }
   .hero-title,.hero-hp,.hero:disabled span { font-size:11px }
   #cast { font-size:11px; padding:3px 5px }
@@ -377,11 +415,44 @@ body:has(#stage.expanded) { overflow:hidden }
   .season3 .score { height:90px }
   .season3 .team { gap:1px }
   .hero { height:38px }
+  main.has-mana { --pad:96px }
+  .has-mana .score { height:102px }
+  .has-mana .hero { height:50px; grid-template-rows:14px 13px 13px }
+  .has-mana .hero-hp,.has-mana .hero-mp { line-height:13px }
 }
 @media (max-height:335px) {
-  .season3 header { gap:6px }
+  .season3 header { gap:4px }
+  .has-mana .team { padding:0 4px }
+  .has-mana .tier,.has-mana .health span { font-size:10px }
 }
-@media (max-width:500px) and (max-height:525px), (max-height:355px) {
+@media (max-width:500px) and (max-height:525px), (max-height:375px) {
   .season3 #news,.season3 #journal::after { display:none }
   .season3 footer { justify-content:space-between; gap:2px }
+}
+@media (max-width:690px), (max-height:610px) {
+  #guide { margin-left:2px; padding:0 6px; font-size:12px }
+  #inspect small { font-size:11px }
+  #inspect { font-size:11px; padding:4px 5px }
+}
+@media (max-width:360px) {
+  #magnification { min-width:33px }
+  .zoom button { min-width:33px }
+  #fit,#pan { min-width:45px }
+}
+@media (min-width:430px) and (max-height:525px) and (orientation:landscape) {
+  #guide { display:none }
+  #side-guide { display:flex; color:var(--gold); height:29px; width:92px }
+  main.has-mana { width:min(100vw,max(396px,200dvh - 248px)) }
+}
+
+@media (max-height:375px) and (min-width:430px) {
+  #stage { min-width:0 }
+  .has-mana .stats span { gap:1px; font-size:10px }
+  .has-mana .stats svg { width:12px }
+  .has-mana .versus { min-width:38px }
+  .has-mana #seed { display:none }
+  .has-mana .team { gap:0 }
+  #journal,#spells,#clash { padding:0 4px }
+  #fit,#pan { min-width:36px }
+  .zoom button { min-width:29px }
 }

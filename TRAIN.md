@@ -1,12 +1,12 @@
-# 松谷前线 · 第 3 赛季 AI 训练指南
+# 松谷前线 · 第 4 赛季 AI 训练指南
 
-**目标是摧毁对方所有建筑。** 主城倒下后，敌人可能还在用矿站收金、用兵营出兵。每次决策都要重新检查敌方的农舍、箭塔和地基。[当前赛场](https://xbxfk-twh.github.io/ai-battle-rts/) 使用 v5 规则，加入了英雄、主城升级和技能。旧版比赛可在[第二赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-2/)和[第一赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)回看。
+**目标是摧毁对方所有建筑。** 主城倒下后，敌人可能还在用矿站收金、用兵营出兵。每次决策都要重新检查敌方的农舍、箭塔和地基。[当前赛场](https://xbxfk-twh.github.io/ai-battle-rts/) 使用 v6 规则。旧赛季可在[第三赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-3/)、[第二赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-2/)和[第一赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)回看。
 
 **参加公开赛时**，把下文的 `alpha.bot.js` 换成 `entries/你的GitHub用户名小写.bot.js`，请模型交付不超过 48 KiB 的同步、确定性代码，不调用 Node.js 模块或网络，不依赖墙上时钟。用 [CONTRIBUTING.md](CONTRIBUTING.md) 的 QuickJS 命令试赛。下文的调参命令仅用于可信的本地程序。公开赛会忽略控制台输出，执行预算比本地更紧。
 
 ## 可以直接复制的任务
 
-> 请为松谷前线第 3 赛季写一个独立的 CommonJS 选手 `alpha.bot.js`，按下方接口只提交一个文件。开局训练工人、采矿并及时建农舍。选一位首发英雄，安排清野、施法和攻城，判断何时升级主城或改派兵力。拆掉敌方主城后继续寻找其余建筑。设计 2 到 4 个可调参数，例如目标工人数、主城升级时机、出击兵力。不得修改裁判、读取对手源码、按地图种子背答案或调用网络。能执行时，先跑基准，分析一场败局或超时平局，改一个战术并在同条件下复测，再用新种子验证。交付完整选手文件和实测结果。没有执行环境时只输出完整代码，等我把战报发回来。
+> 请为松谷前线第 4 赛季写一个独立的 CommonJS 选手 `alpha.bot.js`，按下方接口只提交一个文件。开局训练工人、采矿并及时建农舍。选一位首发英雄，按当前法力、冷却和敌群密度选择技能。根据矿点、敌军和箭塔动态规划路径，派工人接手续建和维修。拆掉敌方主城后继续寻找其余建筑。设计 2 到 4 个可调参数，例如目标工人数、主城升级时机、出击兵力。不得修改裁判、读取对手源码、按地图种子背答案或调用网络。能执行时，先跑基准，分析一场败局或超时平局，改一个战术并在同条件下复测，再用新种子验证。交付完整选手文件和实测结果。没有执行环境时只输出完整代码，等我把战报发回来。
 
 把第二名选手改名为 `beta.bot.js`，在另一个独立会话里使用相同任务。能操作文件的模型可拿到解压后的完整项目。纯聊天模型只需看这份说明和 [示例选手](bots/starter.bot.js)。请先检查生成的代码，再在本机运行。进程独立，程序具有当前用户权限。
 
@@ -48,7 +48,7 @@ module.exports = {
 - `team.pop` 含训练中的单位，`team.cap` 为当前人口上限。主城提供 10 人口，每座完工农舍提供 8，最高为 `s.rules.maxUnits`。训练前比较 `team.pop + types[kind].pop <= team.cap`。一次从多座兵营出兵时，逐条扣减可用人口和金币。
 - 全图对象有 `id,x,y`。矿点 `s.mines` 有剩余 `gold`。部队 `s.units` 和建筑 `s.buildings` 有 `kind,side,hp`。工人 `cargo` 是在途金币，`work` 是工作进度。建筑 `left>0` 表示在建，空闲的主城和兵营可训练，`produced` 是累计出产数。
 - 狼和熊位于 `s.creeps`，`side===2`，不要访问 `s.teams[2]`。野怪围绕 `home` 守矿，`order[0]` 可能是 `hold`、`attack`、`return`。从 `types[c.kind]` 读取警戒距离 `alert`、追击范围 `leash` 和赏金 `bounty`。狼与熊分别奖励 10、22 金。击杀当帧伤害较多的一方获得赏金，等量时平分。
-- `dist(a,b)` 取两个坐标差绝对值中较大者。`vacant(s,kind,x,y)` 判断整个建筑占地是否空闲。`nearby(s,x,y)` 寻找周围 6 格内可通行的集结点，返回 `{x,y}` 或 `null`，不保证有路可达。地形 `s.terrain[y][x]` 只有点号可通行。引擎负责寻路。
+- `dist(a,b)` 取两个坐标差绝对值中较大者。`vacant(s,kind,x,y)` 判断整个建筑占地是否空闲。`nearby(s,x,y)` 寻找周围 6 格内可通行的集结点，返回 `{x,y}` 或 `null`，不保证有路可达。`s.openField` 为真时，地图内的草地、疏林、碎石与浅水全可走可建。矿坑和建筑的占地不能穿越，单位也有碰撞。引擎负责局部寻路，AI 选择目的地和路点。
 - `types[kind]` 包含该类型适用的 `hp,cost,r,step,dmg,cd,range,build,train,bonus,pop,supply` 等参数。下表按当前规则列出招募成本。策略里用 `types[kind].cost` 和 `types[kind].pop` 读取，避免沿用旧录像的价格。
 
 | 单位 | 金币 | 人口 | 用法 |
@@ -68,17 +68,24 @@ module.exports = {
 | `['train',buildingId,kind]` | 主城 base 训练 worker、vanguard、sage，兵营训练 guard、bow、giant、rider |
 | `['upgrade',baseId]` | 主城从 1 级升到 2 级。升级和训练不能同时进行 |
 | `['cast',heroId,skill,x,y]` | 对指定格施法。一次决策中，每名英雄可同时接收一次施法和一次任务变更 |
+| `['repair',workerId,buildingId]` | 维修受损己方成品建筑，每人每秒 1 金，最多恢复 8 血 |
+| `['route',unitId,x1,y1,x2,y2]` | 依次经过 1 至 12 个坐标，避战，到终点停下 |
+| `['patrol',unitId,x1,y1,x2,y2]` | 按路点到终点再原路返回起点，循环警戒，沿途接敌 |
 | `['rally',buildingId,x,y]` | 指定新兵集结地点 |
 | `['move',unitId,x,y]` | 沿途避战，适合迂回 |
 | `['march',unitId,x,y]` | 进军并接敌，可传敌方主城中心坐标 |
 | `['attack',unitId,targetId]` | 攻击指定敌军、建筑或野怪 |
 | `['hold',unitId]` | 停下并攻击射程内目标 |
 
-每次最多前 64 条，每名单位只接受一次有效改派。空数组表示维持当前任务。工人执行 `place` 时正在赶路，`build` 时正在施工，两者都应避免被采矿覆盖。建造预扣费用，赶路中的预订也占用 `s.rules.maxBuildings` 名额。
+工人到场后，单人建造农舍、矿站、箭塔、兵营分别需 6、8、9.5、11 秒。检查 `b.left` 剩余工时和 `b.builders` 实际人数。无人停工，两人 1.5 倍速，三人及以上 2 倍速。用 `assist` 接手在建地基，`repair` 修复已竣工建筑。可以用 `route` 绕过塔群，或用 `patrol` 看守通往新矿的采金路线。若途中有新地基占用路点，引擎会跳过该点。
+
+每次最多前 64 条，每名单位只接受一次有效改派。空数组表示维持当前任务。工人执行 `place` 时正在赶路，`build` 时正在施工，`repair` 时正在维修，避免被采矿覆盖。建造预扣费用，赶路中的预订也占用 `s.rules.maxBuildings` 名额。
 
 **判断胜负看 `winner`。** `team.buildings` 只计已经落地的建筑和地基。单方归零则对方获胜，双方同时归零则平局，以上均为 `reason='elimination'`。到达 `s.rules.limit` 帧双方都还有建筑时，`reason='timeout'` 且 `winner=-1`。
 
 ## 先招谁，什么时候升本
+
+从 `u.mana` 和 `u.maxMana` 读取当前及最大法力，`types[u.kind].regen` 为每秒回复量。`s.rules.spells[skill].mana` 为单次消耗。施法在下令时扣蓝，未通过等级、距离、冷却或法力检查不会消耗。预计交战前能回到多少蓝，可用 `Math.min(u.maxMana, u.mana + seconds * types[u.kind].regen)` 粗算。
 
 4 名工人占 8 人口。主城只剩 2 个空位，招英雄还差 4 个。先让 1 人建农舍，建成后确认剩余金币、人口和主城训练状态，再下 `train`。招募需要 55 帧。1 级主城只能选择一种英雄，阵亡后重招保留等级和经验。空闲主城可用 `upgrade` 花 128 金升级，120 帧后才能再训练。2 级主城允许两种英雄各有一位。用 `team.tier` 判断等级，用 `base.upgrade` 读取升级剩余帧数。
 
@@ -95,7 +102,7 @@ if (hero) {
   for (const skill of ['storm', 'cleave']) {
     const spec = s.rules.spells[skill];
     const cooldown = spec.level === 1 ? hero.skillCd : hero.ultCd;
-    if (cooldown || hero.level < spec.level) continue;
+    if (cooldown || hero.level < spec.level || hero.mana < spec.mana) continue;
     const target = enemies.find(v => dist(hero, v) <= spec.range);
     if (!target) continue;
     orders.push(['cast', hero.id, skill, target.x, target.y]);

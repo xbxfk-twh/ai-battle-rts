@@ -83,6 +83,10 @@ meter::-moz-meter-bar{background:currentColor}
 #heroes em,#heroes b{font:13px var(--number);color:#bfd2d8}
 #heroes em{margin-right:-4px}
 #heroes b{font-weight:bold;color:#fff4d7}
+#heroes button[data-kind]{position:relative;padding-bottom:8px}
+#heroes button[data-kind] i{position:absolute;left:1px;right:1px;bottom:5px;height:3px;background:linear-gradient(90deg,#5bd783 var(--life),#102125 0)}
+#heroes button.powered i:after{position:absolute;inset:4px 0 -4px;content:"";background:linear-gradient(90deg,#318bff var(--mana),#0a162a 0)}
+#heroes button[data-kind][aria-pressed=true]{background:#0a1b29;box-shadow:none;color:#ffda92}
 #heroes #skill{color:var(--gold);height:28px;padding:0 13px;background:#40352b;box-shadow:inset 0 0 0 1px #9c774e,0 1px #090e14}
 #heroes button:hover:not(:disabled),#exhibition:hover strong{color:#fff}
 #skill svg{width:16px;height:16px}
@@ -96,6 +100,9 @@ meter::-moz-meter-bar{background:currentColor}
 #finished{left:50%;transform:translateX(-50%);bottom:10px;text-align:center;background:#0d1721eb;padding:6px 12px;width:max-content;max-width:95%;overflow-wrap:anywhere}
 #camera{display:flex;align-items:center;height:44px;background:#202e36;color:#cad6db;border-top:2px solid #101820;padding:0 8px;font-size:14px}
 #event{padding-left:6px;color:#f2e2bd;white-space:nowrap}
+#camera #guide{color:#ffdc98;white-space:nowrap;padding-inline:9px}
+#codex{grid-column:1/-1;scroll-margin-top:6px}
+#codex:empty{display:none}
 #camera small{padding-left:18px;color:var(--muted)}
 #fit{margin-left:auto}
 #camera button{height:36px;padding:0 14px}
@@ -211,9 +218,10 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
 @media(max-width:650px),(pointer:coarse){#camera small{display:none}}
 @media(max-width:934px) {
   main{width:min(718px,96vw)}
-  .desk{display:block}
-  #exhibition{width:100%;margin-top:13px}
-  aside{margin-top:16px}
+  .desk{display:grid;grid-template-columns:100%}
+  #exhibition{width:100%}
+  .desk aside{display:contents}
+  .ranking,.challenge{order:1}
   #maps button{aspect-ratio:auto;height:78px}
   #maps canvas{object-fit:cover;object-position:center 35%}
   #ladder{height:auto;max-height:340px}
@@ -244,6 +252,7 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   #camera{height:38px;font-size:12px;padding:0 2px 0 4px}
   #camera button{height:34px;padding:0 9px}
   #camera #minus,#camera #plus{width:34px}
+  #camera #guide{padding-inline:5px}
   #minus{margin-left:6px}
   #zoom{width:35px;font-size:12px}
   #finished{font:600 15px system-ui}
@@ -302,6 +311,9 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   #exhibition svg{width:32px;height:32px}
   :lang(en) #heroes [data-kind=vanguard] span{font-size:0}
   :lang(en) #heroes [data-kind=vanguard] span:after{content:"Van";font-size:12px}
+  nav a,nav button{padding-inline:6px}
+  nav .archive{padding-inline:5px}
+  #camera button{white-space:nowrap;padding-inline:7px}
 }
 @media(max-width:380px) {
   .brand div{letter-spacing:0;padding:0 4px}
@@ -324,7 +336,7 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   #camera button{padding-inline:6px}
   #camera #minus,#camera #plus{width:29px}
   #minus{margin-left:2px}
-  #event{padding-left:2px}
+  #event{display:none}
   .controls time:last-of-type{display:none}
   .avatar{width:24px;height:24px}
   .challenge{padding:8px 5px;gap:4px}
@@ -338,4 +350,6 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   .brand div{font-size:10px}
   nav a,nav button{padding-inline:4px;font-size:12px}
   #exhibition>svg{display:none}
+  #enter span{font-size:0}
+  #enter svg{display:block}
 }

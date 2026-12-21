@@ -86,13 +86,18 @@ const Ember={
         const best=radius=>nearest(close.filter(v=>dist(u,v)<=radius),u,v=>
           dist(u,v)-3*close.filter(e=>dist(e,v)<=2).length-(types[v.kind].hero?4:0));
         const contact=best(2),target=best(6);
-        if(target&&u.level>=3&&!u.ultCd)orders.push(['cast',u.id,'storm',target.x,target.y]);
-        else if(contact&&!u.skillCd)orders.push(['cast',u.id,'cleave',contact.x,contact.y]);
+        const cluster=target&&close.filter(e=>dist(e,target)<=3).length;
+        if(target&&u.level>=3&&!u.ultCd&&u.mana>=rules.spells.storm.mana&&
+           (cluster>=2||types[target.kind].hero||target.hp>45))
+          orders.push(['cast',u.id,'storm',target.x,target.y]);
+        else if(contact&&!u.skillCd&&u.mana>=rules.spells.cleave.mana)
+          orders.push(['cast',u.id,'cleave',contact.x,contact.y]);
       }
       if(u.kind==='sage') {
         const hurt=nearest(army.filter(v=>dist(v,u)<=5),u,v=>v.hp/(v.maxHp||types[v.kind].hp));
-        if(close.length&&u.level>=3&&!u.ultCd)orders.push(['cast',u.id,'sanctuary',hurt.x,hurt.y]);
-        else if(!u.skillCd&&hurt.hp<(hurt.maxHp||types[hurt.kind].hp)-6)
+        if(close.length&&u.level>=3&&!u.ultCd&&u.mana>=rules.spells.sanctuary.mana)
+          orders.push(['cast',u.id,'sanctuary',hurt.x,hurt.y]);
+        else if(!u.skillCd&&u.mana>=rules.spells.mend.mana&&hurt.hp<(hurt.maxHp||types[hurt.kind].hp)-10)
           orders.push(['cast',u.id,'mend',hurt.x,hurt.y]);
       }
       const hunter=hunt&&sword&&sword.level<3&&t<88&&dist(sword,hunt)<rules.width*.39;
@@ -102,6 +107,22 @@ const Ember={
       if(!enemyBase)goal=nearest(targets,u);
       else if(aid)goal=nearest(incursion,u);
       else if(raid.includes(u)&&miner&&t<rules.limit/17) {
+        if(dist(u,miner)>11) {
+          if(u.order[0]==='route'&&dist({x:u.order[3],y:u.order[4]},miner)<12)continue;
+          // Choose a two-point detour past the least protected flank.
+          const threats=hostiles.filter(v=>v.kind!=='worker').concat(targets.filter(b=>b.kind==='tower'));
+          const risk=q=>threats.reduce((sum,v)=>sum+Math.max(0,8-dist(v,q)),0);
+          const dx=Math.trunc((miner.x-u.x)*.55),dy=Math.trunc((miner.y-u.y)*.55);
+          const paths=[0,7,-7,13,-13].map(d=>[
+            {x:u.x+dx,y:u.y+dy+d*dir},at(miner,-6,Math.sign(d)*6)
+          ]).filter(pair=>pair.every(q=>vacant(s,'farm',q.x,q.y)));
+          const score=([a,b])=>dist(u,a)+dist(a,b)+3*risk(a)+3*risk(b);
+          const path=paths.sort((a,b)=>score(a)-score(b))[0];
+          if(path) {
+            orders.push(['route',u.id,path[0].x,path[0].y,path[1].x,path[1].y]);
+            continue;
+          }
+        }
         orders.push(['attack',u.id,miner.id]);continue;
       } else if(hunter)goal=hunt;
       else if(u.kind==='sage'&&sword&&dist(u,sword)>4)goal=sword;

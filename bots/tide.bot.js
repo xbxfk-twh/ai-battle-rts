@@ -47,6 +47,16 @@ const Tide={
     const boom=base&&!base.upgrade&&team.tier===1&&t>=p.tech&&sage&&army.length>=2;
     const assault=enemies.filter(e=>e.kind!=='worker'&&dist(home,e)<14);
     const danger=assault.length>0;
+    // Protect infrastructure without pulling the entire economy off ore.
+    const damaged=structures.filter(b=>!b.left&&types[b.kind].hp-b.hp>=8&&dist(b,home)<12);
+    const project=structures.find(b=>b.left>20&&(b.kind==='tower'||danger)&&b.builders===1);
+    if(free.length>=3&&gold>=1&&(damaged.length||project)) {
+      const job=damaged.find(b=>b.kind==='base')||project||damaged[0];
+      const w=nearest(free,job,v=>dist(job,v)-(v.order[1]===job.id?5:0));
+      free.splice(free.indexOf(w),1);
+      orders.push([job.left?'assist':'repair',w.id,job.id]);
+      if(!job.left)gold--;
+    }
     if(workers.length<5)train(base,'worker');
     if(team.cap<max&&space<=(hero||boom?6:5))build('farm',at(home,-2,5));
     if(workers.length>=5&&base) {
@@ -70,7 +80,7 @@ const Tide={
     const effort=new Map(mines.map(m=>[m,Math.min(rules.width,...posts.map(b=>dist(m,b)))*3+(safe(m)?0:23)]));
     for(const w of free) {
       if(assault.some(e=>dist(w,e)<3)&&dist(w,home)>4) {
-        orders.push(['move',w.id,home.x,home.y]);continue;
+        orders.push(['move',w.id,home.x-2*dir,home.y]);continue;
       }
       const m=nearest(mines,w,v=>effort.get(v)+dist(w,v)*.3-(w.order[1]===v.id?6:0));
       if(!m)break;
@@ -94,15 +104,19 @@ const Tide={
         const centre=r=>nearest(near,u,v=>-near.reduce((n,w)=>n+(dist(v,w)<=r?
           (r===3?Math.min(missing(w),24):1):0),0));
         const top=centre(3);
-        if(u.level>=3&&!u.ultCd&&nearby.length) {
+        if(u.level>=3&&!u.ultCd&&u.mana>=rules.spells.sanctuary.mana&&
+           nearby.some(e=>e.kind!=='worker'&&e.side!==2)) {
           const shield=centre(4);
           orders.push(['cast',u.id,'sanctuary',shield.x,shield.y]);
-        } else if(!u.skillCd&&near.some(v=>missing(v)>8))orders.push(['cast',u.id,'mend',top.x,top.y]);
+        } else if(!u.skillCd&&u.mana>=rules.spells.mend.mana&&near.some(v=>missing(v)>12))
+          orders.push(['cast',u.id,'mend',top.x,top.y]);
       }
       if(u.kind==='vanguard') {
         const target=nearest(nearby,u);
-        if(target&&u.level>=3&&!u.ultCd)orders.push(['cast',u.id,'storm',target.x,target.y]);
-        else if(target&&dist(u,target)<=2&&!u.skillCd)orders.push(['cast',u.id,'cleave',target.x,target.y]);
+        if(target&&u.level>=3&&!u.ultCd&&u.mana>=rules.spells.storm.mana)
+          orders.push(['cast',u.id,'storm',target.x,target.y]);
+        else if(target&&dist(u,target)<=2&&!u.skillCd&&u.mana>=rules.spells.cleave.mana)
+          orders.push(['cast',u.id,'cleave',target.x,target.y]);
       }
       const defend=danger&&dist(home,u)<rules.width*.43;
       const wild=!push&&hunt&&sage&&(sage.level<3||dist(home,hunt)<17);
@@ -110,6 +124,12 @@ const Tide={
       const threat=nearest(nearby.filter(e=>e.kind!=='worker'),u,e=>dist(u,e)+(e.hp/40));
       if(threat&&dist(threat,u)<=types[u.kind].range)orders.push(['attack',u.id,threat.id]);
       else if(defend||wild)orders.push(['attack',u.id,goal.id]);
+      else if(!push&&u.kind==='guard'&&camp.length) {
+        if(u.order[0]==='patrol')continue;
+        const outpost=nearest(camp,u), watch=at(outpost,2,0);
+        if(vacant(s,'farm',watch.x,watch.y))orders.push(['patrol',u.id,watch.x,watch.y]);
+        else orders.push(['march',u.id,rally.x,rally.y]);
+      }
       else if(!push&&dist(rally,u)<4)orders.push(['hold',u.id]);
       else if(push&&u.kind==='giant')orders.push(['attack',u.id,goal.id]);
       else {

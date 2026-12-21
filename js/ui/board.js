@@ -29,7 +29,7 @@ function start(data) {
     const symbol=id==='kestrel'?'hawk':id==='bastion'?'castle':id==='ember'?'spear':id==='tide'?'wave':'flag';
     return '<svg class="avatar" aria-hidden="true"><use href="#'+symbol+'"/></svg>';
   }
-  let clip=null,tick=0,running=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let clip=null,book,tick=0,running=!matchMedia('(prefers-reduced-motion: reduce)').matches;
   let previous=0,raf=0,loading=0,visible=true,heroTick=-1;
   const stage=$('#screen'),field=$('#focus'),seek=$('#scrub');
   const sides=[...document.querySelectorAll('.fixture>div')].map((el,i)=>({
@@ -73,15 +73,20 @@ function start(data) {
         b.dataset.id=hero.id;
         b.setAttribute('aria-pressed',clip.target?.id===hero.id);
         b.querySelector('b').textContent=hero.level;
-        b.title=t('跟随英雄','Follow hero')+' · '+hero.hp+'/'+hero.maxHp+' HP · '+hero.xp+' XP';
+        b.style.setProperty('--life',hero.hp/hero.maxHp*100+'%');
+        b.classList.toggle('powered',hero.maxMana!=null);
+        if (hero.maxMana) b.style.setProperty('--mana',hero.mana/hero.maxMana*100+'%');
+        b.title=t('跟随英雄','Follow hero')+' · '+hero.hp+'/'+hero.maxHp+' HP · '+hero.xp+' XP'+
+          (hero.maxMana?' · '+hero.mana+'/'+hero.maxMana+' MP':'');
       }
       const active=frame.effects.filter(e=>e.side===side);
       cast.hidden=!active.length;
       if (active.length) cast.textContent=active.map(e=>t(...spells[e.skill])).join(' + ');
     });
   }
-  function paint() {
+  function paint(force=false) {
     const frame=clip.draw(tick);
+    book?.update(frame,clip.target?.id,english,force);
     if (!$('#heroes').hidden && frame.tick!==heroTick) {
       showHeroes(frame);
       heroTick=frame.tick;
@@ -152,6 +157,8 @@ function start(data) {
     field.classList.remove('dragging');
     clip?.destroy();
     clip=null;
+    book=null;
+    $('#codex').inert=true;
     camera();
     updatePlayback();
     clearTimeout(loading);
@@ -171,7 +178,13 @@ function start(data) {
     // Let the new map and its heading paint before simulating a full game.
     loading=setTimeout(()=>{
       try {
-        clip=preview(stage,data.clips[size].log);
+        const {log}=data.clips[size];
+        clip=preview(stage,log);
+        book=window.PineCodex.mount($('#codex'),{
+          version:log.version,rules:Pine.rulesFor(size,log.version),icon:clip.icon,
+          select(id){focus(id);returnToMap();},returnToMap
+        });
+        $('#codex').inert=false;
         tick=clip.start;
         seek.max=clip.end;
         seek.disabled=$('#toggle').disabled=false;
@@ -213,15 +226,22 @@ function start(data) {
     tick=Math.max(0,Math.min(clip.end,next.tick+(running?-4:2)));
     clip.follow(tick,next);
     camera();
-    paint();
+    paint(true);
     updatePlayback();
   };
   $('#heroes').onclick=e=>{
     const b=e.target.closest('[data-kind]');
     if (!clip || !b) return;
-    clip.follow(tick,{id:Number(b.dataset.id)});
-    camera();
+    focus(Number(b.dataset.id));
   };
+  function focus(id) {
+    if (!clip) return;
+    clip.follow(tick,{id});
+    camera();
+    paint(true);
+  }
+  const returnToMap=()=>$('.theater').scrollIntoView({block:'center'});
+  $('#guide').onclick=()=>$('#codex').scrollIntoView({block:'start'});
 
   const pointers=new Map();
   let anchor,dragged=false;
@@ -288,11 +308,21 @@ function start(data) {
     if (pointers.size) anchor=gesture();
     else {
       field.classList.remove('dragging');
-      if (!dragged && e.type==='pointerup') $('#toggle').click();
+      if (!dragged && e.type==='pointerup') {
+        const picked=clip?.pick(tick,e.clientX,e.clientY);
+        if (picked&&clip.target?.id!==picked.id) focus(picked.id);
+        else $('#toggle').click();
+      }
     }
   };
   document.addEventListener('visibilitychange',updatePlayback);
-  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;updatePlayback()}).observe(stage);
+  const onscreen=new Set([stage]);
+  const visibility=new IntersectionObserver(entries=>{
+    for (const e of entries) if (e.isIntersecting) onscreen.add(e.target); else onscreen.delete(e.target);
+    if (visible!==!!onscreen.size) { visible=!!onscreen.size;updatePlayback(); }
+  });
+  visibility.observe(stage);
+  visibility.observe($('#codex'));
   function historyRows() {
     const exhibition=type==='exhibition';
     const pool=exhibition?exhibitions.filter(g=>!exhibitionMap||g.size===exhibitionMap):matches;
@@ -459,19 +489,19 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
   const payload=JSON.stringify({players,games,boards,seeds,clips}).replaceAll('<','\\u003c');
   const enter=url+'/blob/main/CONTRIBUTING.md';
   const no=String(Number(season)).padStart(2,'0');
-  const archives=archive?[1,2].filter(n=>n<season).map(n=>
-    `<a id="archive${n===1?'':n}" class="archive" href="season-${n}/index.html" title="第 ${n} 赛季 · Season ${n}"><span data-en="Season ${n}">第${n===1?'一':'二'}赛季</span><small>S${n}</small></a>`).join(''):'';
+  const archives=archive?[1,2,3].filter(n=>n<season).map(n=>
+    `<a id="archive${n===1?'':n}" class="archive" href="season-${n}/index.html" title="第 ${n} 赛季 · Season ${n}"><span data-en="Season ${n}">第${'一二三'[n-1]}赛季</span><small>S${n}</small></a>`).join(''):'';
   const exhibitionCount=games.filter(g=>g.exhibition).length;
   const roster=`<div><strong title="主城等级 · Base tier"></strong><small data-en="No hero">暂无英雄</small>
-    <button data-kind="vanguard" hidden><span data-en="Vanguard">霆锋</span><em>Lv.</em><b></b></button>
-    <button data-kind="sage" hidden><span data-en="Sage">星祈</span><em>Lv.</em><b></b></button></div>`;
+    <button data-kind="vanguard" hidden><span data-en="Vanguard">霆锋</span><em>Lv.</em><b></b><i></i></button>
+    <button data-kind="sage" hidden><span data-en="Sage">星祈</span><em>Lv.</em><b></b><i></i></button></div>`;
   const stats=`<span class="stats" hidden><svg aria-label="人口 · Population"><use href="#people"/></svg><span class="population"></span>
     <svg aria-label="建筑 · Buildings"><use href="#fort"/></svg><span class="build-count"></span></span>`;
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>松谷前线 · AI 公开赛</title>
 <meta name="description" content="Pinefront AI Open · 提交一个 .bot.js，向红隼发起挑战。查看分图排名和每局完整回放。">
-<style>${css}</style></head>
+<style>${css}</style><link rel="stylesheet" href="js/ui/codex.css"></head>
 <body>${art}
 <canvas id="sky" aria-hidden="true"></canvas>
 <main id="top">
@@ -502,7 +532,7 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
       <div id="loading" data-en="Drawing the battlefield…">正在绘制战场…</div>
     </div>
     <div id="camera">
-      <span id="event"></span><small data-en="Wheel to zoom · Drag to pan">滚轮缩放 · 拖动平移</small>
+      <span id="event"></span><button id="guide" aria-controls="codex" data-en="Guide ↓">图鉴 ↓</button><small data-en="Click unit to inspect">点选单位查看属性</small>
       <button id="fit" data-en="Full map" aria-pressed="true">全图</button>
       <button id="follow" data-en="Follow" aria-pressed="false">交战特写</button>
       <button id="minus" aria-label="缩小 · Zoom out">−</button><output id="zoom">1×</output>
@@ -546,6 +576,7 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
       <button id="challenge"><span data-en="Duels">挑战回放</span> ↓</button>
     </div>
   </aside>
+  <section id="codex" tabindex="-1"></section>
 </div>
 <section id="replays">
   <div class="heading">
@@ -586,6 +617,7 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
 </dialog>
 <script src="js/core/rng.js"></script><script src="js/core/game.js"></script>
 <script src="js/ui/field.js"></script><script src="js/ui/draw.js"></script>
+<script src="js/ui/codex.js"></script>
 <script src="js/ui/valley.js"></script><script src="js/ui/atlas.js"></script><script src="js/ui/preview.js"></script>
 <script>(${start.toString()})(${payload})</script></body></html>`;
 };

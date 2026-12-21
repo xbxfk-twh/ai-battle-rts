@@ -109,7 +109,7 @@ test('each battlefield has a local featured replay and all required viewer files
   const clips={};
   for(const {href,size} of games)
     clips[size]={href,log:{players:['</script><script>bad()</script>','b']}};
-  publish(folder,{repo:'https://github.com/test/rts',season:3,players,games,boards:{},seeds:[51,52,53]},clips);
+  publish(folder,{repo:'https://github.com/test/rts',season:4,players,games,boards:{},seeds:[51,52,53]},clips);
   const html=fs.readFileSync(path.join(folder,'index.html'),'utf8');
   assert.doesNotMatch(html,/<script>bad|battle\.gif/);
   assert.match(html,/<canvas id="screen"/);
@@ -147,5 +147,14 @@ test('first-season links keep pointing to the old rules after a season change',t
   addArchive(folder,prev,2);
   assert.equal(fs.readFileSync(path.join(folder,'season-2',second),'utf8'),'original v4');
   assert.ok(fs.readFileSync(path.join(folder,second),'utf8').includes('../season-2/'+second));
-  assert.ok(fixtures(entrants()).every(g=>g.href.startsWith('matches3/')));
+  const v5=path.join(tmp,'s3'), third='matches3/small-51-ember-tide.html';
+  fs.mkdirSync(path.join(v5,'matches3'),{recursive:true});
+  fs.writeFileSync(path.join(v5,'scores.json'),JSON.stringify({season:3,archive:true,games:[{href:third}]}));
+  fs.writeFileSync(path.join(v5,'index.html'),'<a href="season-2/index.html">S2</a>');
+  fs.writeFileSync(path.join(v5,third),'original v5');
+  addArchive(folder,v5,3);
+  assert.equal(fs.readFileSync(path.join(folder,'season-3',third),'utf8'),'original v5');
+  assert.match(fs.readFileSync(path.join(folder,'season-3/index.html'),'utf8'),/href="\.\.\/season-2\//);
+  assert.ok(fs.readFileSync(path.join(folder,third),'utf8').includes('../season-3/'+third));
+  assert.ok(fixtures(entrants()).every(g=>g.href.startsWith('matches4/')));
 });

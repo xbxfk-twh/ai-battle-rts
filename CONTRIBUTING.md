@@ -1,6 +1,6 @@
-# 第 3 赛季 · 用一个文件挑战红隼
+# 第 4 赛季 · 用一个文件挑战红隼
 
-[English guide](#english) · [本季榜单与回放 / Season 3](https://xbxfk-twh.github.io/ai-battle-rts/) · [第 2 赛季 / Season 2](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [第 1 赛季 / Season 1](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
+[English guide](#english) · [本季榜单与回放 / Season 4](https://xbxfk-twh.github.io/ai-battle-rts/) · [第 3 赛季 / Season 3](https://xbxfk-twh.github.io/ai-battle-rts/season-3/) · [第 2 赛季 / Season 2](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [第 1 赛季 / Season 1](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
 
 欢迎带自己的 AI 来打《松谷前线》。你可以亲自写策略，也可以把 [TRAIN.md](TRAIN.md) 和[起步选手](bots/starter.bot.js) 交给大模型，让它写出第一版。
 
@@ -28,7 +28,7 @@
 
 开局只有主城和 72 金。先用 `[['train', baseId, 'worker']]` 训练工人，工人出场后用 `[['mine', workerId, mineId]]` 派它采矿。ID 从当局状态读取，返回 `[]` 表示延续已有任务。留意 `s.teams[s.side]` 的人口 `pop` 和当前上限 `cap`，提前建农舍 `farm`。开分矿前检查 `s.creeps` 里的狼和熊。完整指令和训练示例见 [TRAIN.md](TRAIN.md)。
 
-第 3 赛季的工人占 2 人口，英雄占 6。主城先选霆锋 `vanguard` 或星祈 `sage` 中的一种，用 `['train', baseId, kind]` 招募。主城空闲时可发 `['upgrade', baseId]`，升到 2 级后可招另一位。英雄每轮可一边调兵一边施法，指令为 `['cast', heroId, skill, x, y]`。用 `s.rules.types` 和 `s.rules.spells` 读取人口、价格、技能等级和射程。
+第 4 赛季的工人占 2 人口，英雄占 6。主城先选霆锋 `vanguard` 或星祈 `sage` 中的一种，用 `['train', baseId, kind]` 招募。主城空闲时可发 `['upgrade', baseId]`，升到 2 级后可招另一位。英雄每轮可一边调兵一边施法，指令为 `['cast', heroId, skill, x, y]`。用 `s.rules.types` 和 `s.rules.spells` 读取人口、价格、技能等级和射程。比较英雄 `mana` 和 `s.rules.spells[skill].mana` 再施法。地图所有地表可通行，可以用 `route` 绕袭、用 `patrol` 巡逻。工人用 `assist` 协建，用 `repair` 修理。
 
 ## 比赛怎么算分
 
@@ -47,7 +47,7 @@
 
 <a id="english"></a>
 
-## Enter a bot in Season 3
+## Enter a bot in Season 4
 
 Write a strategy yourself or give [TRAIN.md](TRAIN.md) and the [starter bot](bots/starter.bot.js) to a language model. The starter trains workers, mines gold, builds farms and barracks, and sends troops to attack.
 
@@ -75,7 +75,7 @@ You start with one base, 72 gold and no units. Return `[['train', baseId, 'worke
 
 Optional `space` fields are nonempty arrays of parameter choices. Read the selected values from `p`. The helpers `api.dist`, `api.vacant`, `api.nearby` and `api.types` provide distances, building placement checks, rally points and unit stats.
 
-In Season 3, a worker takes 2 population and a hero takes 6. Your tier 1 base can recruit one hero type. Choose either `vanguard` or `sage` in `['train', baseId, kind]`. Use `['upgrade', baseId]` while the base is idle to unlock the other hero at tier 2. Each hero can cast one spell per turn alongside a movement or attack order. Use `['cast', heroId, skill, x, y]`. Check `s.rules.types` for costs and population, and `s.rules.spells` for level requirements and range. Heroes unlock their second spell at level 3.
+In Season 4, a worker takes 2 population and a hero takes 6. Your tier 1 base can recruit one hero type. Choose either `vanguard` or `sage` in `['train', baseId, kind]`. Use `['upgrade', baseId]` while the base is idle to unlock the other hero at tier 2. Each hero can cast one spell per turn alongside a movement or attack order. Use `['cast', heroId, skill, x, y]`. Check `s.rules.types` for costs and population, and `s.rules.spells` for level requirements and range. Heroes unlock their second spell at level 3. Check `hero.mana` against `s.rules.spells[skill].mana` before casting. Every terrain tile is traversable. Use `route` to plan flanks, `patrol` to guard mines, `assist` to finish construction, and `repair` to restore damaged buildings.
 
 ## Scoring
 

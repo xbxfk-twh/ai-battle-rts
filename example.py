@@ -11,7 +11,7 @@ def barracks_site(state, base):
     sites = []
     for y in range(1, len(terrain) - 1):
         for x in range(max(1, front - 4), min(len(terrain[y]) - 1, front + 5)):
-            if any(row[x-1:x+2] != "..." for row in terrain[y-1:y+2]):
+            if not state.get("openField") and any(row[x-1:x+2] != "..." for row in terrain[y-1:y+2]):
                 continue
             if any(max(abs(x-b["x"]), abs(y-b["y"])) <= 3 for b in occupied):
                 continue

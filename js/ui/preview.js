@@ -15,7 +15,7 @@ function preview(canvas,log) {
       }
     }
     for (const e of s.effects||[]) if (e.tick===s.tick) casts.push(e);
-    frames.push({tick:s.tick,seed:s.seed,size:s.size,terrain:s.terrain,hits:events,effects:s.effects,
+    frames.push({tick:s.tick,seed:s.seed,size:s.size,terrain:s.terrain,hits:events,effects:s.effects,openField:s.openField,
       teams:s.teams.map(copy),units:s.units.map(copy),creeps:(s.creeps||[]).map(copy),
       mines:s.mines.map((m,i)=>prev?.mines[i].gold===m.gold?prev.mines[i]:copy(m)),
       buildings:s.buildings.map(b=>({...b,training:b.training&&copy(b.training)}))});
@@ -115,16 +115,34 @@ function preview(canvas,log) {
     y=Math.round((cy+.15)*16-H/(2*zoom))/H;
     project();
   }
+  function position(u,tick) {
+    if (!u.walk) return u;
+    const f=Math.max(0,u.walk-tick%1)/u.span;
+    return {x:u.x+(u.fromX-u.x)*f,y:u.y+(u.fromY-u.y)*f};
+  }
+  function pick(tick,clientX,clientY) {
+    const r=canvas.getBoundingClientRect(), frame=frames[Math.floor(tick)];
+    const x=(clientX-r.left)*W/r.width/16-.5, y=(clientY-r.top)*H/r.height/16-.5;
+    let selected, best=Infinity;
+    for (const u of [...frame.units,...frame.creeps,...frame.buildings,...frame.mines]) {
+      const p=position(u,tick);
+      const h=Pine.types[u.kind]?.r??0;
+      const d=Math.max(Math.abs(p.x-x),Math.abs(p.y-y-(u.order ? .35 : 0)));
+      if (d<best && d<h+Math.max(.7,Math.min(1.4,6*W/r.width/16))) { selected=u;best=d; }
+    }
+    return selected;
+  }
   function track(tick) {
     if (target) {
       // Frame both the caster and the impact, then follow the moving hero.
       const e=target;
       if (e.skill && tick>=e.tick-4 && tick<e.tick+13)
         return centerOn(e.x*.6+e.fromX*.4,e.y*.6+e.fromY*.4);
-      const u=frames[Math.floor(tick)].units.find(u=>u.id===e.id);
+      const frame=frames[Math.floor(tick)], match=u=>u.id===e.id;
+      const u=frame.units.find(match)||frame.creeps.find(match)||frame.buildings.find(match)||frame.mines.find(match);
       if (u) {
-        const f=Math.max(0,u.walk-tick%1)/u.span;
-        return centerOn(u.x+(u.fromX-u.x)*f,u.y+(u.fromY-u.y)*f);
+        const p=position(u,tick);
+        return centerOn(p.x,p.y);
       }
       target=null;
     }
@@ -147,7 +165,8 @@ function preview(canvas,log) {
     return frames[Math.floor(tick)];
   }
   project();
-  return {draw,start,end,highlights,casts,limit,move,follow,
+  return {draw,start,end,highlights,casts,limit,move,follow,pick,
+    icon(...args){render?.icon(...args);},
     get zoom(){return zoom;}, get following(){return following;}, get target(){return target;},
     destroy(){render=null; frames.length=0; canvas.width=1;}};
 }

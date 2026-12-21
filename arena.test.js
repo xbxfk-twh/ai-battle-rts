@@ -34,10 +34,10 @@ function unit(s,side,kind,x,y) {
   return u;
 }
 
-test('v5 starts with two bases and no troops; maps have independent physical bounds',()=>{
+test('v6 starts with two bases and no troops; maps have independent physical bounds',()=>{
   for (const [size,w,h,limit] of [['small',72,36,2400],['medium',112,56,3600],['large',160,80,4800]]) {
     const {state:s,log,rules}=fresh(0,size);
-    assert.deepEqual([log.version,rules.width,rules.height,rules.limit],[5,w,h,limit]);
+    assert.deepEqual([log.version,rules.width,rules.height,rules.limit],[6,w,h,limit]);
     assert.deepEqual(s.units,[]);
     assert.deepEqual(s.buildings.map(b=>[b.kind,b.side,b.left]),[['base',0,0],['base',1,0]]);
     for (const t of s.teams) assert.deepEqual([t.gold,t.pop,t.cap,t.buildings],[rules.initialGold,0,10,1]);
@@ -54,7 +54,8 @@ test('the recorded orders reproduce every tick, including construction and damag
       const occupied=new Set();
       for (const u of [...s.units,...s.creeps]) {
         assert.ok(u.hp>0 && u.hp<=(u.maxHp??types[u.kind].hp));
-        assert.equal(s.terrain[u.y][u.x],'.');
+        assert.ok(s.terrain[u.y]?.[u.x]&&!g.nav.blocked[g.nav.cell(u)]);
+        if (u.level) assert.ok(Number.isInteger(u.mana)&&u.mana>=0&&u.mana<=u.maxMana);
         const p=u.x+u.y*W;
         assert.ok(!occupied.has(p));
         occupied.add(p);
@@ -149,10 +150,13 @@ test(size+' map symmetry, reachable mines and no diagonal traversal through bloc
     }
     const tiles=s.terrain.join('');
     assert.equal(tiles,[...tiles].reverse().join(''));
+    assert.equal(s.openField,true);
+    assert.equal(nav.blocked.reduce((a,b)=>a+b),18+s.mines.length);
     const base=s.buildings[0], d=nav.field(base.x,base.y,2);
     for (const m of s.mines) assert.ok([1,-1,W,-W].some(j=>d[m.x+m.y*W+j]<30000));
     assert.ok(!d.some((n,i)=>n===30000&&!nav.blocked[i]));
     for (let i=0;i<W*H;i++) for (const j of nav.links[i]) {
+      assert.ok(Math.abs(i%W-(i+j)%W)<=1,'no edge wrap');
       if (Math.abs(j)===1||Math.abs(j)===W) continue;
       const y=j>0?W:-W;
       assert.ok(!nav.blocked[i+y]&&!nav.blocked[i+j-y]);
@@ -172,7 +176,7 @@ test('parallel matches train, walk and build beyond the small map; score cannot 
     if (g.state.size!=='small') assert.ok(x>=W && y>=H);
     return [['move',u.id,width,y],['move',u.id,x,height],['build',u.id,'tower',x,y]];
   });
-  for (let i=0;i<12;i++) games.forEach((g,j)=>g.advance(i?[]:[[],orders[j]]));
+  for (let i=0;i<16;i++) games.forEach((g,j)=>g.advance(i?[]:[[],orders[j]]));
   games.forEach((g,j)=>{
     const [,,kind,x,y]=orders[j][2];
     const b=g.state.buildings.find(b=>b.kind===kind);
@@ -193,7 +197,7 @@ function snapshot(g,swap) {
   const rows=[...s.buildings,...s.units,...s.creeps].map(o=>[
     swap&&o.side!==2?1-o.side:o.side,o.kind,swap?width-1-o.x:o.x,swap?height-1-o.y:o.y,
     o.hp,o.walk,o.cargo,o.left,o.training?.kind,o.training?.left,o.order?.[0],
-    o.level,o.xp,o.skillCd,o.ultCd,o.shield,o.tier,o.upgrade
+    o.level,o.xp,o.skillCd,o.ultCd,o.shield,o.tier,o.upgrade,o.mana,o.manaClock,o.builders,o.pathIndex
   ]);
   return [swap?s.teams.slice().reverse():s.teams,rows.sort()];
 }
@@ -281,7 +285,7 @@ test('foundations require an on-site worker; pausing, assisting, training and ra
   assert.equal(b.left,left);
   assert.equal(b.training,null);
   g.advance([[['assist',w.id,b.id]]]);
-  advance(g,4);
+  advance(g,Math.ceil(b.left/g.rules.hz));
   assert.equal(b.hp,types.barracks.hp);
   assert.equal(b.left,0);
   g.advance([[['train',b.id,'guard'],['rally',b.id,...rally]]]);
@@ -317,7 +321,7 @@ test('foreign, blocked, malformed and unaffordable orders cannot modify the worl
   const g=fresh(),s=g.state, mine=s.mines[0], {x,y}=s.buildings[0];
   const w=unit(s,0,'worker',x+2,y), enemy=unit(s,1,'worker',s.buildings[1].x+2,s.buildings[1].y);
   s.teams[0].gold=30;
-  g.advance([[['move',enemy.id,x+4,y],['move',w.id,0,0],['build',w.id,'farm',mine.x,mine.y],
+  g.advance([[['move',enemy.id,x+4,y],['move',w.id,mine.x,mine.y],['build',w.id,'farm',mine.x,mine.y],
     ['build',w.id,'camp',x,y],['build',w.id,'barracks',x+4,y],
     ['train',1,'constructor'],['train',1,'guard'],['attack',w.id,w.id],['move',w.id,3,2.5]]]);
   assert.equal(g.log.orders.length,0);
@@ -350,7 +354,7 @@ test('simultaneous destruction of both last buildings is a draw',()=>{
 test('farms grant supply only when complete; parallel queues reserve weighted population',()=>{
   const g=fresh(),s=g.state, base=s.buildings[0], t=s.teams[0], w=trainWorker(g);
   g.advance([[['build',w.id,'barracks',w.x+2,w.y]]]);
-  advance(g,4);
+  advance(g,Math.ceil(types.barracks.build/g.rules.hz));
   const b=s.buildings.at(-1);
   assert.equal(b.left,0);
   // Three workers use six slots. Training a rider reserves the final four.
@@ -369,6 +373,8 @@ test('farms grant supply only when complete; parallel queues reserve weighted po
   assert.ok(f.left>0 && t.cap===10);
   advance(g,Math.ceil(types.rider.train/g.rules.hz)-2);
   assert.ok(!b.training && s.units.some(u=>u.kind==='rider'));
+  assert.ok(f.left>0&&t.cap===10);
+  advance(g,Math.ceil(f.left/g.rules.hz));
   assert.deepEqual([f.left,t.pop,t.cap],[0,10,18]);
   g.advance([[worker]]);
   assert.ok(base.training && t.pop===12);
@@ -465,7 +471,8 @@ function clearing() {
 function hero(s,side,kind,x,y,level=1) {
   const u=unit(s,side,kind,x,y), xp=levels[level-1], maxHp=u.hp+types[kind].growth*(level-1);
   s.teams[side].heroes[kind]={level,xp};
-  return Object.assign(u,{level,xp,hp:maxHp,maxHp,levelTick:-100,skillCd:0,ultCd:0});
+  const maxMana=types[kind].mana+(level-1)*types[kind].manaGrowth;
+  return Object.assign(u,{level,xp,hp:maxHp,maxHp,levelTick:-100,skillCd:0,ultCd:0,mana:maxMana,maxMana,manaClock:0});
 }
 
 test('recruitment and tier upgrades share the base queue and unlock one of each hero',()=>{
@@ -480,6 +487,7 @@ test('recruitment and tier upgrades share the base queue and unlock one of each 
   assert.deepEqual([t.tier,t.pop,base.training.left],[1,8,types.vanguard.train-10]);
   advance(g,5);
   assert.ok(s.units.some(u=>u.kind==='vanguard'));
+  advance(g,1);
   assert.ok(t.cap>=14);
   const gold=t.gold;
   g.advance([[sword,staff]]);
@@ -513,6 +521,7 @@ test('nearby kills level a hero; death and recruitment preserve XP but reset HP 
   g.advance([[['cast',h.id,'cleave',x,y]]]);
   assert.equal(t.kills,5);
   assert.deepEqual([h.level,h.xp,h.levelTick,h.maxHp],[3,64,61,186]);
+  assert.deepEqual([h.mana,h.maxMana],[89,110]);
   assert.deepEqual(original.vanguard,{level:1,xp:0});
   assert.deepEqual(t.heroes.vanguard,{level:3,xp:64});
   h.hp=1;
@@ -610,6 +619,112 @@ test('storm and sanctuary resolve together in both seats; shields absorb damage 
     assert.equal(s.effects.length,2);
     assert.equal(s.effects[0].tick,181);
   }
+});
+
+test('mana is paid once for an accepted cast, regenerates while moving and cannot exceed the cap',()=>{
+  for(const kind of ['vanguard','sage']) {
+    const g=clearing(), h=hero(g.state,0,kind,30,16,3);
+    const spec=g.rules.types[kind], cost=g.rules.spells[spec.ultimate].mana;
+    const cast=['cast',h.id,spec.ultimate,30,16];
+    h.mana=cost-1;
+    g.advance([[cast]]);
+    assert.equal(g.log.orders.length,0);
+    assert.deepEqual([h.ultCd,h.mana],[0,cost-1+spec.regen]);
+    g.advance([[['cast',h.id,spec.ultimate,0,0],cast,cast,['move',h.id,32,17]]]);
+    assert.equal(g.log.orders[0][1].length,2);
+    assert.equal(h.mana,2*spec.regen-1);
+    g.advance([[cast]]);
+    assert.equal(h.mana,3*spec.regen-1);
+    advance(g,55);
+    assert.equal(h.mana,h.maxMana);
+  }
+});
+
+test('every terrain can be crossed or built on; route follows ordered waypoints including corners',()=>{
+  const g=clearing(),s=g.state,w=g.rules.width;
+  s.terrain[0]='~'.repeat(5)+'T'.repeat(5)+'#'.repeat(w-10);
+  g.nav.refresh();
+  for (const x of [0,6,11]) assert.ok(vacant(s,'tower',x,0));
+  const u=unit(s,0,'rider',0,2),visited=[];
+  const route=['route',u.id,0,0,12,0,12,6,5,6];
+  g.advance([[['route',u.id,4],['route',u.id,w,0],
+    ['route',u.id,...Array(26).fill(1)],route]],()=>visited.push([u.x,u.y]));
+  assert.deepEqual(g.log.orders[0][1],[route]);
+  for(let t=0;t<9;t++) g.advance([],()=>visited.push([u.x,u.y]));
+  assert.ok(visited.every(([x])=>x<=12));
+  for(const [x,y] of [[0,0],[12,0],[12,6],[5,6]]) {
+    const index=visited.findIndex(([a,b])=>a===x&&b===y);
+    assert.ok(index>=0);
+    visited.splice(0,index+1);
+  }
+  assert.deepEqual([u.x,u.y,u.order],[5,6,['hold']]);
+});
+
+test('patrol returns to its origin, attacks intruders and resumes until redirected',()=>{
+  const g=clearing(),s=g.state,u=unit(s,0,'rider',26,12),path=['patrol',u.id,33,12,33,15];
+  const contacts=new Set();
+  for(let i=0;i<7;i++) g.advance(i?[]:[[path]],()=>contacts.add(u.x+','+u.y));
+  assert.ok(contacts.has('33,12')&&contacts.has('33,15')&&contacts.has('26,12'));
+  const v=unit(s,1,'worker',u.x,u.y-1);
+  v.hp=1;
+  advance(g,1);
+  assert.ok(!s.units.includes(v));
+  const pos=[u.x,u.y];
+  advance(g,1);
+  assert.notDeepEqual([u.x,u.y],pos);
+  g.advance([[['hold',u.id]]]);
+  assert.equal(u.pathIndex,undefined);
+  assert.deepEqual(u.order,['hold']);
+});
+
+test('a foundation needs on-site labour, more workers help up to twice normal speed',()=>{
+  for(const count of [1,2,3,4]) {
+    const g=clearing(),s=g.state;
+    const crew=[[29,16],[30,15],[31,16],[30,17]].slice(0,count).map(([x,y])=>unit(s,0,'worker',x,y));
+    g.advance([[['build',crew[0].id,'farm',30,16]]]);
+    const b=s.buildings.at(-1);
+    assert.deepEqual([b.builders,b.left],[1,types.farm.build-9]);
+    const before=b.left;
+    g.advance([crew.slice(1).map(w=>['assist',w.id,b.id])]);
+    assert.deepEqual([b.builders,b.left],[count,before-Math.min(20,5+5*count)]);
+    g.advance([crew.map(w=>['hold',w.id])]);
+    const left=b.left;
+    advance(g,2);
+    assert.deepEqual([b.builders,b.left,s.teams[0].cap],[0,left,10]);
+    g.advance([crew.map(w=>['assist',w.id,b.id])]);
+    advance(g,5);
+    assert.deepEqual([b.hp,b.left,b.builders,s.teams[0].cap],[types.farm.hp,0,0,18]);
+  }
+});
+
+test('repair spends gold only on completed work and rejects enemy buildings',()=>{
+  const g=clearing(),s=g.state,[base,other]=s.buildings;
+  const w=unit(s,0,'worker',base.x+2,base.y);
+  base.hp-=12;other.hp-=12;
+  const t=s.teams[0];t.gold=1;
+  const command=['repair',w.id,base.id];
+  g.advance([[['repair',w.id,other.id],command]]);
+  assert.deepEqual(g.log.orders[0][1],[command]);
+  assert.deepEqual([base.hp,t.gold],[316,0]);
+  advance(g,2);
+  assert.equal(base.hp,316);
+  t.gold=2;
+  advance(g,3);
+  assert.deepEqual([base.hp,t.gold,w.order],[320,1,['hold']]);
+});
+
+test('v5 retains solid borders, older build times and heroes without mana',()=>{
+  const g=new Match(52,['a','b'],'medium',5),s=g.state;
+  assert.equal(g.nav.blocked[0],1);
+  assert.equal(g.rules.types.barracks.build,40);
+  assert.equal(g.rules.spells.storm.mana,undefined);
+  s.teams[0].gold=200;
+  g.advance([[['train',s.buildings[0].id,'vanguard']]]);
+  advance(g,5);
+  const h=s.units[0];
+  assert.equal(h.mana,undefined);
+  g.advance([[['cast',h.id,'cleave',h.x,h.y]]]);
+  assert.equal(s.effects[0].skill,'cleave');
 });
 
 test('standalone export inlines the viewer and quotes untrusted names', () => {

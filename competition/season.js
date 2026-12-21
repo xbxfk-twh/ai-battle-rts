@@ -36,7 +36,7 @@ function fixtures(players) {
   function pair(size,first,second,flags) {
     for (const seed of seeds) for (const [blue,red] of [[first,second],[second,first]]) {
       games.push({size,seed,blue:blue.id,red:red.id,...flags,
-        specs:[blue.file,red.file],href:'matches3/'+[size,seed,blue.id,red.id].join('-')+'.html'});
+        specs:[blue.file,red.file],href:'matches4/'+[size,seed,blue.id,red.id].join('-')+'.html'});
     }
   }
   for (const player of players) for (const size of maps) {
@@ -89,15 +89,15 @@ const logFile=g=>path.basename(g.href,'.html')+'.json';
 // a parallel season is byte-for-byte comparable with a local season.
 function loadLog(folder,g) {
   const log=JSON.parse(fs.readFileSync(path.join(folder,g.size,logFile(g)),'utf8'));
-  if (log.version!==5||log.size!==g.size||log.seed!==g.seed||
+  if (log.version!==6||log.size!==g.size||log.seed!==g.seed||
       log.players[0]!==g.blue||log.players[1]!==g.red||!log.result)
     throw Error('Wrong fixture for '+g.href);
   return log;
 }
 
 // Curated opening shots. Retain just the three order logs while scoring.
-const features=new Set(['matches3/small-53-ember-tide.html',
-  'matches3/medium-52-ember-tide.html','matches3/large-51-ember-tide.html']);
+const features=new Set(['matches4/small-53-ember-tide.html',
+  'matches4/medium-52-ember-tide.html','matches4/large-51-ember-tide.html']);
 
 function selectFeatures(schedule) {
   return new Set(maps.map(size=>{
@@ -110,7 +110,7 @@ function publish(folder,data,clips) {
   const board=require('../js/ui/board.js');
   for (const name of ['assets/pine.woff','assets/font-licenses.txt','js/core/rng.js','js/core/game.js','js/core/bots.js',
     'bots/ember.bot.js','bots/tide.bot.js','js/ui/preview.js','js/ui/valley.js','js/ui/atlas.js',
-    'js/ui/viewer.js','js/ui/viewer.css','js/ui/field.js','js/ui/draw.js']) {
+    'js/ui/viewer.js','js/ui/viewer.css','js/ui/field.js','js/ui/draw.js','js/ui/codex.js','js/ui/codex.css']) {
     const dest=path.join(folder,name);
     fs.mkdirSync(path.dirname(dest),{recursive:true});
     fs.copyFileSync(path.join(root,name),dest);
@@ -121,12 +121,12 @@ function publish(folder,data,clips) {
 
 async function main(args) {
   const str={type:'string'};
-  const {values:v}=parseArgs({args,options:{entry:str,check:str,out:str,jobs:str,archive:str,second:str,
+  const {values:v}=parseArgs({args,options:{entry:str,check:str,out:str,jobs:str,archive:str,second:str,third:str,
     part:str,merge:str,help:{type:'boolean',short:'h'}}});
   if (v.help) return console.log([
     'node competition/season.js --check entries/login.bot.js   (one match)',
     'node competition/season.js --entry entries/login.bot.js   (practice season)',
-    'node competition/season.js [--out NEW_FOLDER] [--jobs 2] [--archive SEASON_ONE_FOLDER --second SEASON_TWO_FOLDER]',
+    'node competition/season.js [--out NEW_FOLDER] [--jobs 2] [--archive S1 --second S2 --third S3]',
     'CI: --part small --out parts/small (repeat per map), then --merge parts --out site'
   ].join('\n'));
   if (v.entry!==undefined && v.check!==undefined) throw Error('Choose either --entry or --check');
@@ -142,7 +142,7 @@ async function main(args) {
   const folder=path.resolve(v.out??path.join(root,'runs','season-'+Date.now()));
   fs.mkdirSync(path.dirname(folder),{recursive:true});
   fs.mkdirSync(folder);
-  if (!v.part) fs.mkdirSync(path.join(folder,'matches3'));
+  if (!v.part) fs.mkdirSync(path.join(folder,'matches4'));
   const all=fixtures(players),schedule=all.filter(g=>!v.part||g.size===v.part);
   const games=new Array(schedule.length),clips={},selected=selectFeatures(all);
   let next=0,done=0,failed=false;
@@ -170,7 +170,8 @@ async function main(args) {
   const boards=standings(players,games);
   if (v.archive) addArchive(folder,path.resolve(v.archive));
   if (v.second) addArchive(folder,path.resolve(v.second),2);
-  publish(folder,{repo,season:3,seeds,players:players.map(({file,...p})=>p),boards,games,archive:!!(v.archive&&v.second)},clips);
+  if (v.third) addArchive(folder,path.resolve(v.third),3);
+  publish(folder,{repo,season:4,seeds,players:players.map(({file,...p})=>p),boards,games,archive:!!(v.archive&&v.second&&v.third)},clips);
   console.log('Report:',path.join(folder,'index.html'));
   for (const size of maps) console.log(size,boards[size].map(r=>r.id+' '+r.points+'/18').join(', '));
 }
@@ -178,10 +179,21 @@ if (require.main===module) main(process.argv.slice(2)).catch(err=>{console.error
 // Keep old links stable with the rules and renderer shipped in that season.
 function addArchive(folder,archive,season=1) {
   const old=JSON.parse(fs.readFileSync(path.join(archive,'scores.json'),'utf8'));
-  const dir=season===1?'games':'matches',pattern=new RegExp('^'+dir+'/[a-z0-9-]+\\.html$');
-  if (![1,2].includes(season)||old.season!==season||!old.games.every(g=>pattern.test(g.href)))
+  const dir=[null,'games','matches','matches3'][season],pattern=new RegExp('^'+dir+'/[a-z0-9-]+\\.html$');
+  if (![1,2,3].includes(season)||old.season!==season||!old.games.every(g=>pattern.test(g.href)))
     throw Error('Expected the season '+season+' site');
-  fs.cpSync(archive,path.join(folder,'season-'+season),{recursive:true});
+  const dest=path.join(folder,'season-'+season);
+  // A locally assembled archive may already include the older sites. Avoid
+  // recursively nesting those pages every season.
+  fs.cpSync(archive,dest,{recursive:true,filter:src=>{
+    const top=path.relative(archive,src).split(path.sep)[0];
+    return !top||[dir,'index.html','scores.json','assets','js','bots'].includes(top);
+  }});
+  const index=path.join(dest,'index.html');
+  if (old.archive&&fs.existsSync(index)) {
+    const page=fs.readFileSync(index,'utf8').replace(/href="season-(\d+)\//g,'href="../season-$1/');
+    fs.writeFileSync(index,page);
+  }
   fs.mkdirSync(path.join(folder,dir));
   for (const {href} of old.games) {
     const url='../season-'+season+'/'+href;

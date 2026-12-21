@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>松谷前线 · AI 对战回放</title>
 <link rel="stylesheet" href="js/ui/viewer.css">
+<link rel="stylesheet" href="js/ui/codex.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -71,6 +72,7 @@
       <button id="save" title="保存 JSON 录像" aria-label="保存录像"><svg><use href="#s-save"/></svg></button>
       <button id="new" title="随机选择两名内置 AI 对战"><svg><use href="#s-dice"/></svg>换一局</button>
     </nav>
+    <button id="side-guide" aria-controls="codex">图鉴 ↓</button>
   </header>
   <section id="stage" aria-label="AI 对战回放">
     <div class="score">
@@ -79,7 +81,10 @@
       <div class="team red"></div>
     </div>
     <div class="map">
-      <canvas width="1792" height="896" aria-label="战场。滚轮或双指缩放，放大后拖动地图，点选查看单位。"></canvas>
+      <canvas width="1792" height="896" aria-label="战场。滚轮或双指缩放，放大后拖动地图，点选查看属性，双击跟随或放大。"></canvas>
+      <svg id="orders" aria-hidden="true">
+        <path class="reach"/><path class="destination"/><path class="flags"/>
+      </svg>
       <svg id="radar" role="img" aria-label="小地图，点按或拖动重新定位" style="display:none">
         <path stroke="#183f31"/><path stroke="#398895"/>
         <g stroke-linecap="round" stroke-width="1.5"><path stroke="#7dcfff"/><path stroke="#ff8177"/><path stroke="#ebd7b6"/><path stroke="#ffcc49"/></g>
@@ -89,7 +94,7 @@
       <div id="cast" hidden></div>
       <button id="follow" hidden aria-pressed="false">跟随单位</button>
       <div id="marker" hidden></div>
-      <div id="inspect" hidden><strong></strong><b></b><span></span></div>
+      <div id="inspect" hidden><strong></strong><b></b><span></span><small></small></div>
       <div id="result" hidden><strong></strong><span></span></div>
       <div id="events" hidden></div>
     </div>
@@ -108,7 +113,7 @@
     <footer>
       <button id="journal" aria-expanded="false" aria-controls="events">战报</button>
       <span id="news"></span>
-      <span class="help">滚轮或双指缩放 · 点选查看</span>
+      <span class="help">点选查看 · 双击跟随</span>
       <div class="shots">
         <button id="spells" title="跳到下次英雄施法（X）" hidden>英雄技</button>
         <button id="clash" title="放大下一场交战，以 1× 或更慢速度播放。最后一场后回到第一场"><span>交战</span>特写</button>
@@ -121,16 +126,19 @@
         <button id="minus" title="缩小（−）" aria-label="缩小">−</button>
         <output id="magnification" aria-label="地图倍率">1×</output>
         <button id="plus" title="放大（+）" aria-label="放大">+</button>
+        <button id="guide" aria-controls="codex" title="查看兵种、建筑和技能图鉴">图鉴 ↓</button>
       </div>
     </footer>
   </section>
   <p role="alert" hidden></p>
+  <section id="codex" tabindex="-1" aria-label="单位与技能图鉴"></section>
 </main>
 <template id="hero">
   <button class="hero" aria-pressed="false">
     <svg aria-hidden="true"><use/></svg>
     <span class="hero-title"></span><span class="hero-hp"></span>
     <span class="life"><i></i></span>
+    <span class="hero-mp"></span><span class="mana"><i></i></span>
   </button>
 </template>
 <template id="stats">
@@ -156,6 +164,7 @@
 <script src="js/core/bots.js"></script>
 <script src="js/ui/field.js"></script>
 <script src="js/ui/draw.js"></script>
+<script src="js/ui/codex.js"></script>
 <script src="js/ui/viewer.js"></script>
 </body>
 </html>

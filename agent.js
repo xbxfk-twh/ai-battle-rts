@@ -11,7 +11,8 @@ function nearby(s,x,y) {
   for (let r=0;r<=6;r++) for (let dx=-r;dx<=r;dx++) for (let dy=-r;dy<=r;dy++) {
     if (Math.max(Math.abs(dx),Math.abs(dy))!==r) continue;
     const q={x:x+dir*dx,y:y+dir*dy};
-    if (s.terrain[q.y]?.[q.x]==='.' && !s.mines.some(m=>!dist(m,q)) &&
+    const tile=s.terrain[q.y]?.[q.x];
+    if ((tile==='.' || s.openField&&tile) && !s.mines.some(m=>!dist(m,q)) &&
         !s.buildings.some(b=>dist(b,q)<=types[b.kind].r)) return q;
   }
   return null;

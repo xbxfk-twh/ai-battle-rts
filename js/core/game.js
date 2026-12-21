@@ -41,13 +41,13 @@ const Pine = (() => {
   };
   const levels=[0,24,62,112,180];
   const upgrade={cost:128,time:120};
-  const spells={
+  const legacySpells={
     cleave:    {hero:'vanguard',level:1,cd:60,range:2,radius:2,power:14,growth:3},
     storm:     {hero:'vanguard',level:3,cd:180,range:6,radius:3,power:27,growth:4},
     mend:      {hero:'sage',level:1,cd:65,range:5,radius:3,power:16,growth:3},
     sanctuary: {hero:'sage',level:3,cd:180,range:5,radius:4,power:26,growth:5,duration:70}
   };
-  const types={
+  const v5Types={
     ...v4Types,
     worker:{...v4Types.worker,cost:16,pop:2},
     guard: {...v4Types.guard,cost:28,pop:3,hp:56,dmg:8,cd:10,bonus:{rider:9},armor:2},
@@ -59,13 +59,26 @@ const Pine = (() => {
     sage:{hero:true,hp:105,cost:108,pop:6,train:55,step:4,dmg:9,cd:13,range:5,
       aura:5,skill:'mend',ultimate:'sanctuary',growth:17}
   };
-  function rulesFor(size=DEFAULT_SIZE,version=5) {
+  const spells={
+    cleave:{...legacySpells.cleave,mana:24}, storm:{...legacySpells.storm,mana:55},
+    mend:{...legacySpells.mend,mana:30}, sanctuary:{...legacySpells.sanctuary,mana:65}
+  };
+  const types={
+    ...v5Types,
+    farm:{...v5Types.farm,build:60}, camp:{...v5Types.camp,build:80},
+    barracks:{...v5Types.barracks,build:110}, tower:{...v5Types.tower,build:95},
+    vanguard:{...v5Types.vanguard,mana:90,manaGrowth:10,regen:3},
+    sage:{...v5Types.sage,mana:110,manaGrowth:12,regen:4}
+  };
+  const construction={maxBuilders:3,assistRate:.5,repairHp:8,repairGold:1,repairTime:HZ};
+  function rulesFor(size=DEFAULT_SIZE,version=6) {
     if (typeof size!=='string'||!Object.hasOwn(sizes,size)) throw Error('Invalid size: use small, medium or large');
     if (version===true||version===2||version===3)
       return {types:classicTypes,size,...classicSizes[size],hz:HZ,harvest:14,load:5};
     const economy={size,...sizes[size],hz:HZ,harvest:22,load:5,initialGold:72};
     if (version===4) return {...economy,types:v4Types};
-    return {...economy,types,levels,spells,upgrade};
+    if (version===5) return {...economy,types:v5Types,levels,spells:legacySpells,upgrade};
+    return {...economy,types,levels,spells,upgrade,openField:true,construction,maxWaypoints:12};
   }
   const rules=rulesFor();
   const inside=(s,x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&
@@ -77,7 +90,7 @@ const Pine = (() => {
   const idle=()=>['hold'];
 
   function recruit(s,side,kind,x,y,order=idle()) {
-    const spec=(s.effects?types:v4Types)[kind];
+    const spec=(s.openField?types:s.effects?v5Types:v4Types)[kind];
     const u={id:s.nextId++,side,kind,x,y,hp:spec.hp,order,cd:0,work:0,cargo:0,
       fromX:x,fromY:y,walk:0,span:1};
     if (spec.hero) {
@@ -85,15 +98,20 @@ const Pine = (() => {
       team.heroes={...team.heroes,[kind]:record};
       const maxHp=spec.hp+(record.level-1)*spec.growth;
       Object.assign(u,record,{maxHp,hp:maxHp,skillCd:0,ultCd:0,levelTick:-100});
+      if (s.openField) {
+        const maxMana=spec.mana+(record.level-1)*spec.manaGrowth;
+        Object.assign(u,{mana:maxMana,maxMana,manaClock:0});
+      }
     }
     s.units.push(u);
   }
 
   function structure(s,side,kind,x,y) {
-    const spec=types[kind];
+    const spec=(s.openField?types:v5Types)[kind];
     const b={id:s.nextId++,kind,side,x,y,hp:kind==='base'?HP:Math.ceil(spec.hp/4),
       left:spec.build||0,cd:0,training:null,rally:null,produced:0};
     if (s.effects && kind==='base') Object.assign(b,{tier:1,upgrade:0});
+    if (s.openField) b.builders=0;
     s.buildings.push(b);
     return b;
   }
@@ -108,6 +126,7 @@ const Pine = (() => {
     const teams=sides.map(()=>({hp:HP,gold:classic?68:rules.initialGold,kills:0,mined:0}));
     const s={seed,size,tick:0,nextId:1,teams,terrain:[],mines:[],buildings:[],units:[],result:null};
     if (!classic) s.creeps=[];
+    if (rules.openField) s.openField=true;
     if (rules.spells) {
       s.effects=[];
       for(const t of teams) Object.assign(t,{tier:1,heroes:{}});
@@ -124,7 +143,26 @@ const Pine = (() => {
     }
     // Preserve the original terrain and random draw order for version 2 replays.
     const nodes=classic?[[bx-3,by-4,185],[bx-2,by+5,165]]:[[bx-3,by-4,small?625:large?875:750]];
-    if (!classic) {
+    if (rules.openField) {
+      // Sample ore fields independently of the decorative terrain. Keep one
+      // expansion safe and place the rest in mirrored, well-spaced pairs.
+      for (let n=0;n<attempt;n++) rng.next();
+      const count=small?5:large?12:8;
+      for(let i=1;i<count;i++) {
+        let chosen,best=-1;
+        for(let j=0;j<36;j++) {
+          const x=rng.range(3,Math.floor(W*(i===1 ? .29 : .5))-3),y=rng.range(3,H-4);
+          const home=dist({x,y},{x:bx,y:by});
+          if (home<9 || (i===1 && home>Math.ceil(H*.5))) continue;
+          const spacing=Math.min(home,...nodes.map(([a,b])=>dist({x,y},{x:a,y:b})));
+          const score=Math.min(spacing,Math.round(H*.27))+rng.next()/4294967296;
+          if (spacing>=6&&score>best) { chosen=[x,y]; best=score; }
+        }
+        if (!chosen) return null;
+        const rich=i%3===0 || (i>2&&chosen[0]>=W*.39);
+        nodes.push([...chosen,i===1?420:rich?760:530]);
+      }
+    } else if (!classic) {
       // First expansion on the safe wing. Richer seams are guarded in pairs
       // across the rotation axis. Keep a clear approach on either bank.
       const fields=small?
@@ -167,14 +205,28 @@ const Pine = (() => {
           (s.mines.some(m=>dist(m,{x,y})<3) || s.buildings.some(b=>dist(b,{x,y})<6))) return;
       map[y][x]=map[H-1-y][W-1-x]=c;
     }
-    for (let x=0;x<W;x++) put(x,0,'T');
-    for (let y=0;y<H;y++) put(0,y,'T');
+    if (!rules.openField) {
+      for (let x=0;x<W;x++) put(x,0,'T');
+      for (let y=0;y<H;y++) put(0,y,'T');
+    }
     for (let n=0;n<attempt;n++) rng.next();
     function patch(cx,cy,r,c) {
       for (let y=-r;y<=r;y++) for (let x=-r;x<=r;x++)
         if (x*x+y*y*1.55<=r*r+rng.range(-1,1)) put(cx+x,cy+y,c);
     }
-    if (!classic) {
+    if (rules.openField) {
+      // Every terrain cell, including the map perimeter, is walkable. Shallows,
+      // brush and scree are landmarks, never walls or prescribed crossings.
+      for(let i=0;i<(large?12:small?4:7);i++) {
+        const x=rng.int(W/2), y=rng.int(H), r=rng.range(2,large?6:small?3:5);
+        patch(x,y,r,'~');
+        patch(x+r,y+rng.range(-2,2),Math.max(2,r-1),'~');
+      }
+      for (let i=0;i<(large?95:small?22:52);i++) {
+        const x=rng.int(W/2),y=rng.int(H);
+        if (map[y][x]!=='~') patch(x,y,rng.range(1,small?2:3),i%4?'T':'#');
+      }
+    } else if (!classic) {
       if (large) {
         const phase=rng.int(16);
         for(let y=1;y<H/2-4;y++) {
@@ -253,7 +305,8 @@ const Pine = (() => {
     refresh() {
       const {blocked,s,W,H,cell}=this;
       this.fields.clear();
-      for (let y=0;y<H;y++) for (let x=0;x<W;x++) blocked[x+y*W]=+(s.terrain[y][x]!=='.');
+      if (s.openField) blocked.fill(0);
+      else for (let y=0;y<H;y++) for (let x=0;x<W;x++) blocked[x+y*W]=+(s.terrain[y][x]!=='.');
       for (const m of s.mines) blocked[cell(m)]=1;
       for (const b of s.buildings) {
         const r=radius(b);
@@ -262,7 +315,7 @@ const Pine = (() => {
       this.links=Array.from({length:W*H},(_,i)=>{
         const adj=[];
         if (!blocked[i]) for (const j of [1,-W,W,-1,W+1,1-W,W-1,-W-1]) {
-          if (blocked[i+j]!==0) continue;
+          if (blocked[i+j]!==0 || Math.abs((i+j)%W-i%W)>1) continue;
           if (Math.abs(j)!==1 && Math.abs(j)!==W) {
             const dy=j>0?W:-W;
             if (blocked[i+dy] || blocked[i+j-dy]) continue;
@@ -310,12 +363,18 @@ const Pine = (() => {
 
   function world(seed,rules) {
     for (let attempt=0;attempt<16;attempt++) {
-      const state=start(seed,attempt,rules), nav=new Navigation(state,rules);
+      const state=start(seed,attempt,rules);
+      if (!state) continue;
+      const nav=new Navigation(state,rules);
       const {W,cell}=nav;
       const base=state.buildings[0], d=nav.field(base.x,base.y,2);
       if (state.units.some(u=>d[cell(u)]===30000) ||
           state.creeps?.some(u=>d[cell(u)]===30000) ||
           state.mines.some(m=>[1,-1,W,-W].every(j=>d[cell(m)+j]===30000))) continue;
+      if (state.openField) {
+        if (d.some((n,i)=>n===30000&&!nav.blocked[i])) continue;
+        return {state,nav};
+      }
       // Close isolated grass pockets so every visible clearing is usable.
       state.terrain=state.terrain.map((row,y)=>Array.from(row,(c,x)=>{
         const i=y*W+x;
@@ -330,7 +389,7 @@ const Pine = (() => {
   function vacant(s,kind,x,y) {
     const r=types[kind].r, p={x,y};
     if (!inside(s,x-r,y-r)||!inside(s,x+r,y+r)) return false;
-    for (let j=y-r;j<=y+r;j++) for (let i=x-r;i<=x+r;i++)
+    if (!s.openField) for (let j=y-r;j<=y+r;j++) for (let i=x-r;i<=x+r;i++)
       if (s.terrain[j][i]!=='.') return false;
     return !s.creeps?.some(c=>dist(c,p)<=r) && !s.mines.some(m=>dist(m,p)<=r) && !s.units.some(u=>dist(u,p)<=r)
       && !s.buildings.some(b=>dist(b,p)<=r+radius(b));
@@ -398,7 +457,8 @@ const Pine = (() => {
         if (!skill || skill.hero!==u.kind || u.level<skill.level || !inside(s,x,y) ||
             dist(u,{x,y})>skill.range) continue;
         const cd=skill.level===1?'skillCd':'ultCd';
-        if (u[cd]) continue;
+        if (u[cd] || (s.openField && u.mana<skill.mana)) continue;
+        if (s.openField) u.mana-=skill.mana;
         u[cd]=skill.cd;
         s.effects=s.effects.concat({skill:a,id,side,x,y,fromX:u.x,fromY:u.y,tick:s.tick+1});
         casters.add(id);
@@ -408,11 +468,20 @@ const Pine = (() => {
       if (!u || changed.has(id)) continue;
       let order;
       if (op==='hold') order=idle();
+      if (s.openField && (op==='route'||op==='patrol') && cmd.length>=4 &&
+          cmd.length%2===0 && cmd.length<=2+2*nav.rules.maxWaypoints) {
+        let valid=true;
+        for(let i=2;i<cmd.length;i+=2)
+          if (!inside(s,cmd[i],cmd[i+1])||nav.blocked[cmd[i]+cmd[i+1]*W]) valid=false;
+        if (valid) order=[op,...cmd.slice(2)];
+      }
       if ((op==='move'||op==='march') && inside(s,a,x) && (!nav.blocked[a+x*W]||
           (op==='march'&&s.buildings.some(b=>b.x===a&&b.y===x)))) order=[op,a,x];
       if (op==='attack' && (s.creeps?.some(c=>c.id===a) || s.units.some(o=>o.id===a&&o.side!==side) ||
           s.buildings.some(o=>o.id===a&&o.side!==side))) order=[op,a];
       if (u.kind==='worker') {
+        if (s.openField && op==='repair' &&
+            own.some(b=>b.id===a&&!b.left&&b.hp<types[b.kind].hp)) order=['repair',a];
         if (op==='mine' && s.mines.some(m=>m.id===a&&(m.gold||u.cargo))) order=[op,a];
         if (op==='assist' && own.some(b=>b.id===a&&b.left)) order=['build',a];
         if (op==='build' && typeof a==='string' && types[a]?.build && inside(s,x,y) &&
@@ -423,6 +492,13 @@ const Pine = (() => {
       if (u.order[0]==='place') { team.gold+=types[u.order[1]].cost; sites--; }
       if (order[0]==='place') { team.gold-=types[a].cost; sites++; }
       changed.add(id);
+      if (s.openField) {
+        if (op==='route'||op==='patrol') {
+          u.pathIndex=0; u.pathStep=1; u.origin={x:u.x,y:u.y};
+        } else if (u.pathIndex!==undefined) {
+          delete u.pathIndex; delete u.pathStep; delete u.origin;
+        }
+      }
       u.order=order;
       u.work=0;
       accepted.push([op,id,...order.slice(1)]);
@@ -452,6 +528,13 @@ const Pine = (() => {
     }
     if (s.effects) {
       for (const u of s.units) {
+        if (u.mana<u.maxMana) {
+          // Accumulate tenths as integers so regen is frame-rate independent.
+          u.manaClock+=types[u.kind].regen;
+          if (u.manaClock>=HZ) {
+            u.mana++; u.manaClock=u.mana===u.maxMana?0:u.manaClock-HZ;
+          }
+        }
         if (u.skillCd) u.skillCd--;
         if (u.ultCd) u.ultCd--;
         if (u.shield && u.shieldUntil<=s.tick) u.shield=0;
@@ -561,6 +644,7 @@ const Pine = (() => {
     }
 
     for (const b of s.buildings) {
+      if (s.openField) b.builders=0;
       if (b.left) continue;
       if (b.cd) b.cd--;
       if (types[b.kind].dmg) fight(b,'hold');
@@ -576,9 +660,22 @@ const Pine = (() => {
         else sites.push({u,x,y,kind:a});
         continue;
       }
+      if (op==='repair') {
+        const team=s.teams[u.side], c=rules.construction;
+        if (!t||t.hp>=types[t.kind].hp) {u.order=idle();u.work=0;continue;}
+        if (dist(u,t)>radius(t)+1) {go(u,t,radius(t)+1);continue;}
+        if (team.gold>=c.repairGold && ++u.work>=c.repairTime) {
+          team.gold-=c.repairGold;
+          t.hp=Math.min(types[t.kind].hp,t.hp+c.repairHp);
+          u.work=0;
+          if (t.hp===types[t.kind].hp) u.order=idle();
+        }
+        continue;
+      }
       if (op==='build') {
         if (!t?.left) { u.order=idle(); continue; }
         if (dist(u,t)>radius(t)+1) { go(u,t,radius(t)+1); continue; }
+        if (s.openField) { t.builders++; continue; }
         const spec=types[t.kind];
         const progress=n=>Math.ceil(spec.hp*(1-.75*n/spec.build));
         t.hp+=progress(t.left-1)-progress(t.left);
@@ -586,11 +683,43 @@ const Pine = (() => {
         continue;
       }
       if (op==='attack'&&!t) { u.order=idle(); continue; }
+      if (op==='route'||op==='patrol') {
+        if (op==='patrol'&&fight(u,'march')) continue;
+        const i=1+2*u.pathIndex;
+        const goal=i<0?u.origin:{x:u.order[i],y:u.order[i+1]};
+        // A new foundation can cover a waypoint after the order was accepted.
+        if (dist(u,goal)===0||nav.blocked[cell(goal)]) {
+          const last=i===u.order.length-2;
+          if (last&&op==='route') {
+            u.order=idle(); delete u.origin; delete u.pathIndex; delete u.pathStep;
+            continue;
+          }
+          if (last) u.pathStep=-1;
+          if (i<0) u.pathStep=1;
+          u.pathIndex+=u.pathStep;
+        } else go(u,goal,0);
+        continue;
+      }
       if (op!=='move' && fight(u,op,op==='attack'?t:null)) continue;
       if (op==='move'||op==='march') {
         const r=nav.blocked[a+x*W]?2:0;
         if (dist(u,{x:a,y:x})<=r) u.order=idle();
         else go(u,{x:a,y:x},r);
+      }
+    }
+
+    // Accumulate all on-site labour before updating a foundation. Sending an
+    // entire workforce should never produce an instant tower.
+    if (s.openField) for (const b of s.buildings) if (b.left&&b.builders) {
+      const spec=types[b.kind], c=rules.construction;
+      const rate=1+(Math.min(c.maxBuilders,b.builders)-1)*c.assistRate;
+      const left=Math.max(0,b.left-rate);
+      const health=n=>Math.ceil(spec.hp*(1-.75*n/spec.build));
+      b.hp+=health(left)-health(b.left);
+      b.left=left;
+      if (!left) {
+        b.builders=0;
+        for (const u of s.units) if (u.order[0]==='build' && u.order[1]===b.id) u.order=idle();
       }
     }
 
@@ -672,6 +801,10 @@ const Pine = (() => {
         h.levelTick=s.tick+1;
         h.maxHp+=types[h.kind].growth;
         h.hp+=types[h.kind].growth;
+        if (s.openField) {
+          h.maxMana+=types[h.kind].manaGrowth;
+          h.mana+=types[h.kind].manaGrowth;
+        }
       }
       const t=s.teams[h.side];
       t.heroes={...t.heroes,[h.kind]:{level:h.level,xp:h.xp}};
@@ -744,7 +877,7 @@ const Pine = (() => {
   }
 
   class Match {
-    constructor(seed,players,size=DEFAULT_SIZE,version=5) {
+    constructor(seed,players,size=DEFAULT_SIZE,version=6) {
       this.rules=rulesFor(size,version);
       const {state,nav}=world(seed,this.rules);
       this.state=state;
@@ -768,7 +901,7 @@ const Pine = (() => {
 
   function replay(log,frame) {
     const size=log?.version===2?'small':log?.size;
-    if (![2,3,4,5].includes(log?.version) || typeof size!=='string' || !Object.hasOwn(sizes,size) ||
+    if (![2,3,4,5,6].includes(log?.version) || typeof size!=='string' || !Object.hasOwn(sizes,size) ||
         !Array.isArray(log.players) || log.players.length!==2 ||
         !log.players.every(p=>typeof p==='string' && p.length<=64) ||
         !Array.isArray(log.orders) || log.orders.length>(log.version<4?classicSizes:sizes)[size].limit/HZ) throw Error('Invalid replay');

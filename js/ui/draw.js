@@ -71,19 +71,22 @@ function renderer(canvas, frames) {
   const W=frames[0].terrain[0].length, area=W*frames[0].terrain.length;
   // Older maps use the original training and construction times.
   const size=frames[0].size||Object.keys(Pine.sizes).find(k=>Pine.sizes[k].width===W);
-  const types=frames[0].effects!==undefined?Pine.types:
-    Pine.rulesFor(size,size&&Pine.sizes[size].width===W?4:3).types;
-  const trails=[], visits=new Map(), last=new Map();
+  const open=frames[0].openField===true;
+  const version=open?6:frames[0].effects!==undefined?5:size&&Pine.sizes[size].width===W?4:3;
+  const types=Pine.rulesFor(size,version).types;
+  const trails=[], visits=new Map(), last=new Map(), upgrades=new Map();
   // Store distance at each frame boundary, so stopping, turning and seeking
   // keep the same foot plant. Gaits advance in pixels, not wall-clock time.
   const gait=frames.map(frame=>{
+    if(open) for(const b of frame.buildings)
+      if(b.tier===2&&!upgrades.has(b.id)) upgrades.set(b.id,frame.tick);
     const phases=new Float32Array((frame.units.length+(frame.creeps?.length||0))*2);
     for(let i=0;i<phases.length/2;i++) {
       const u=i<frame.units.length?frame.units[i]:frame.creeps[i-frame.units.length];
       const key=u.y*W+u.x;
       const leg=last.get(u.id) || {distance:Math.abs(u.id%32)*5+1,
         face:u.side===2?(u.x<W/2?1:-1):u.side?-1:1,key};
-      if(leg.key!==key) {
+      if(!open&&leg.key!==key) {
         const prev=leg.key;
         const edge=Math.min(prev,key)*area+Math.max(prev,key), count=(visits.get(edge)||0)+1;
         visits.set(edge,count);
@@ -100,9 +103,10 @@ function renderer(canvas, frames) {
   });
 
   // Append wear once per traffic threshold. Only rewind rebuilds the cache.
-  const paths=field.cloneNode(), trail=paths.getContext('2d');
+  const paths=open?field:field.cloneNode(), trail=open?null:paths.getContext('2d');
   let drawn=-1;
   function groundAt(n) {
+    if(open) { ctx.drawImage(field,0,0); return; }
     if(drawn<0 || trails[drawn-1]?.[0]>n) {
       trail.drawImage(field,0,0);
       drawn=0;
@@ -345,6 +349,88 @@ function renderer(canvas, frames) {
     return table;
   });
   ctx=screen;
+  function scaffold(b,x,y,w,h,p,t) {
+    const narrow=w<12, c=colors[b.side];
+    const paused=b.builders===0&&(p>0||frames[Math.floor(t)-1]?.buildings.some(v=>v.id===b.id));
+    const phase=p<.2?0:p<.5?1:p<.8?2:3;
+    const height=[7,Math.round(h*.51),Math.round(h*.8),h][phase];
+    const left=x-w+2, right=x+w-2, top=y-height;
+    function beam(a,b,X,Y) {
+      line(a,b,X,Y,'#542e26',3);
+      line(a-1,b-1,X-1,Y-1,'#d29653');
+    }
+    if(!phase) {
+      // Mark the whole footprint before the first wall goes up.
+      if(!narrow) {
+        for(const X of [left,right-4]) for(const Y of [y-29,y-22,y-15]) {
+          box(X-1,Y,5,6,'#605356');
+          box(X,Y,3,4,'#bcae90');
+          box(X,Y,3,1,'#efe0b4');
+        }
+        for(let j=0;j<3;j++) {
+          box(x-10+j,y-29+j*3,17,3,wood);
+          box(x-10+j,y-29+j*3,15,1,'#e49c58');
+        }
+        box(x+4,y-29,2,9,'#935634');
+      }
+      for(let i=left;i<right-2;i+=5) {
+        box(i,y-3,5,4,ink);
+        box(i,y-3,4,3,'#979296');
+        box(i,y-3,4,1,'#eadcb3');
+      }
+      for(let j=0;j<2;j++) {
+        box(x-4+j,y-8+j*3,10,3,wood);
+        box(x-3+j,y-8+j*3,9,1,'#ffcd80');
+      }
+    }
+    for(const a of [left,right]) {
+      box(a-1,top,3,height+2,'#552e22');
+      box(a-1,top,1,height,'#eab569');
+      for(let z=top+4;z<y;z+=9) box(a-2,z,5,2,'#4c3c3b');
+    }
+    if(phase) {
+      const brace=narrow?5:10;
+      beam(left,top+4,left+brace,top+4+brace);
+      beam(right,top+4,right-brace,top+4+brace);
+      if(phase===2&&!narrow) {
+        beam(left,y-1,left+10,y-11);
+        beam(right,y-1,right-10,y-11);
+      }
+      box(left-2,top+1,2*w+1,4,'#582e24');
+      box(left-2,top+1,2*w+1,2,'#eeae60');
+      box(left,top+2,2,2,'#96512d');
+      box(right-1,top+2,2,2,'#96512d');
+    }
+    box(left,top+1,5,6,c[0]);
+    box(left+1,top+1,3,4,c[2]);
+    if(!paused) {
+      const drift=(t+b.id)%6;
+      if(drift<3) spark(right-1,top+4-drift,1,light);
+    }
+    const bw=narrow?14:30, a=Math.max(10,Math.min(field.width-bw-1,x-bw/2)), Y=Math.max(5,top-6);
+    box(a-1,Y-1,bw+2,6,ink);
+    box(a,Y,bw,4,'#594a40');
+    const done=Math.min(bw,Math.floor(p*bw));
+    if(done) {
+      box(a,Y,done,3,paused?'#ae9071':gold);
+      box(a,Y,done,1,paused?'#ecd2a5':light);
+    }
+    for(let i=1;i<4;i++) box(a+bw*i/4,Y,1,4,'#392d2899');
+    const X=a-5;
+    box(X-5,Y-3,10,10,ink);
+    if(paused) {
+      box(X-3,Y-1,2,6,'#ffad51');
+      box(X+1,Y-1,2,6,'#ffad51');
+    } else {
+      line(X-3,Y+5,X+1,Y+1,'#f0ab54',2);
+      line(X-1,Y-1,X+3,Y+3,'#cdddea',2);
+      box(X-2,Y-2,2,2,'#fffce2');
+      for(let j=1;j<Math.min(3,b.builders);j++) {
+        box(a+4*j-3,Y-5,5,4,ink);
+        box(a+4*j-2,Y-4,3,2,c[3]);
+      }
+    }
+  }
   function building(b,t) {
     const c=colors[b.side], spec=types[b.kind], outpost=spec.r===0;
     const x=px(b.x), y=px(b.y)+(outpost?6:16), w=outpost?9:23;
@@ -363,7 +449,8 @@ function renderer(canvas, frames) {
     if(b.left) {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(x-w-3,y-h*progress,w*2+6,h+3);
+      const part=open?clamp((progress-.16)/.84):progress;
+      ctx.rect(x-w-3,y-h*part,w*2+6,h+3);
       ctx.clip();
     }
     const tier2=b.kind==='base'&&b.tier===2;
@@ -371,14 +458,25 @@ function renderer(canvas, frames) {
     if(tier2) {
       for(const d of [-1,1]) flag(x+d*18,y-46,c,t+d);
       spark(x,y-60,3,gold);
+      const age=t-upgrades.get(b.id);
+      if(age>=0&&age<12) for(const d of [-1,1]) for(let i=0;i<4;i++) {
+        const X=x+d*(7+5*i),Y=y-8-age*3-5*i;
+        line(X,Y+4,X,Y,amber,2);
+        spark(X,Y,2,light);
+      }
     } else if(b.kind==='base') flag(x,y-52,c,t);
     if(b.upgrade>0) {
       const p=1-b.upgrade/Pine.upgrade.time;
       bar(x,y+3,32,p,gold);
+      if(open) {
+        const Y=y-12-t%6;
+        for(const d of [-1,1]) line(x,Y,x+4*d,Y+4,light,2);
+      }
       for(const d of [-1,1]) spark(x+d*23,y-4-38*p,3,light);
     }
     if(b.left) {
       ctx.restore();
+      if(open) return scaffold(b,x,y,w,h,progress,t);
       const top=y-8-Math.floor(h*progress);
       for(const a of [x-w+2,x+w-3]) {
         box(a-1,top,4,y-top,wood);
@@ -452,6 +550,18 @@ function renderer(canvas, frames) {
     const action={spell:e,from:e.id,tx:px(e.x),ty:px(e.y),wind:4,release:i,hit:i};
     for(let j=Math.max(0,i-4);j<Math.min(frames.length,i+4);j++) actions[j].push(action);
   }
+  const repairs=[];
+  if(open) for(let n=1;n<frames.length;n++) {
+    const prev=frames[n-1];
+    if(!prev.units.some(u=>u.order[0]==='repair')) continue;
+    for(const b of frames[n].buildings) {
+      if(b.left) continue;
+      const old=prev.buildings.find(a=>a.id===b.id);
+      if(!old||old.left||b.hp<=old.hp) continue;
+      const mark={tick:n,x:px(b.x)+6,y:px(b.y)-11};
+      for(let i=n;i<Math.min(n+7,frames.length);i++) (repairs[i]??=[]).push(mark);
+    }
+  }
   function spell(e,t,above) {
     const age=t-e.tick;
     if(age< -4||age>=12) return;
@@ -462,6 +572,12 @@ function renderer(canvas, frames) {
     ctx.save();
     ctx.globalAlpha=age<0?.32+.09*(4+age):1-smooth((age-5)/7);
     if(!above) {
+      if(open&&age<2) {
+        const q=smooth((age+4)/4),X=px(e.fromX),Y=px(e.fromY)-13;
+        const xx=mix(X,x,q),yy=mix(Y,y,q)-18*sin(q*PI);
+        line(mix(X,xx,.82),mix(Y,yy,.82),xx,yy,magic,2);
+        spark(xx,yy,3,light);
+      }
       arc(x,y,r,r,storm||cleave?'#63302190':'#153f5ba6',3);
       arc(x,y,r,r,magic);
       for(let i=0;i<8;i++) {
@@ -546,6 +662,26 @@ function renderer(canvas, frames) {
   // Original pixel masks, baked once per palette. The feet, shields,
   // weapons, heads of animals and tails move independently of these layers.
   const masks={
+    // The field labourer is intentionally tiny. Use a larger pose in the guide.
+    artisan:`
+      .....#####.........
+      ....#ayyyt#........
+      ...#ayyytto#...##..
+      ...#2332221#..#mw#.
+      ..#ttttyyytt##mmd#.
+      .#ooorrrrrro#msd#..
+      ..#ropp#pp#p#sd#...
+      ..#rtpp#pp#t##o#...
+      ..##rtowwto#.##t#..
+      .#to#rtoot#.#pp#o#.
+      .#o#321rr10#pt#.##.
+      .#o#23t22t1#r#.....
+      .#t#11towto##......
+      ..##pp#orro#.......
+      ...#tt#r#ro#.......
+      ...###ro#rr##......
+      .....#######.......
+    `,
     worker:`
       ..####..
       .#ttto#.
@@ -791,12 +927,12 @@ function renderer(canvas, frames) {
     box(1,3,3,1,gold);
   }
 
-  function worker(u,step,lift,bob,active,aim,wind,drive,back,hit) {
+  function worker(u,step,lift,bob,active,aim,wind,drive,back,hit,building) {
     for(const d of [-1,1]) {
       const x=d*(1+step*2);
       box(x-1,-3,2,3+Math.min(0,d*lift),'#5b4634');
     }
-    ctx.translate(0,Math.round(bob/2));
+    ctx.translate(0,building?Math.round(2*drive*(1-back)-wind*(1-drive)):Math.round(bob/2));
     ctx.drawImage(sprites[u.side].worker,-4,-10);
     if(u.cargo) {
       box(-5,-6,4,5,'#68513b');
@@ -809,9 +945,14 @@ function renderer(canvas, frames) {
       const a=mix(mix(-.7,-2.1,wind),aim,drive);
       const force=drive*(1-back);
       x=2+cos(a)*(2+force*2); y=-4+sin(a)*(2+force*2);
-      const tx=x+cos(a)*3, ty=y+sin(a)*3;
-      line(x,y,tx,ty,wood);
-      box(tx-1,ty-1,2,2,'#6c6760');
+      const r=building?5:3,tx=x+cos(a)*r, ty=y+sin(a)*r;
+      line(x,y,tx,ty,wood,building?2:1);
+      if(building) {
+        const dx=sin(a)*2,dy=cos(a)*2;
+        line(tx-dx,ty+dy,tx+dx,ty-dy,ink,3);
+        line(tx-dx,ty+dy-1,tx+dx,ty-dy-1,'#c7c4ad');
+        if(force>.94) spark(tx+cos(a)*2,ty+sin(a)*2,1,light);
+      } else box(tx-1,ty-1,2,2,'#6c6760');
     }
     line(1,-5,x,y,'#806348',2);
     box(x-1,y-1,2,2,'#cea173');
@@ -910,7 +1051,7 @@ function renderer(canvas, frames) {
     }
     if(hit) box(-5,-10,11,6,'#f7d59052');
     ctx.restore();
-    const hp=u.hp/types[u.kind].hp;
+    const hp=u.hp/(types[u.kind]||Pine.types[u.kind]).hp;
     if(hp<1&&(action||hit||hp<.5)) health(x,y-(bear?14:11),bear?12:8,hp,'#ecc279');
   }
 
@@ -1027,24 +1168,53 @@ function renderer(canvas, frames) {
   function badge(u,x,y,t,heroes,labels) {
     const mage=u.kind==='sage', c=mage?mint:amber;
     const level=Math.max(1,Math.min(5,u.level||1)), fill=colors[u.side];
+    const mana=u.maxMana>0&&Number.isFinite(u.mana);
     // A front rank's tag must never cover the face of the hero behind it.
     let top=Math.max(5,y-(mage?33:30));
-    const clear=(X,Y)=>X>13&&X<field.width-12&&Y<field.height-5&&
+    const clear=(X,Y)=>X>13&&X<field.width-(mana?19:12)&&Y<field.height-5&&
       !heroes.some(([v,a,b])=>u!==v&&Math.abs(a-X)<22&&Y>=b-27&&Y<=b+5)&&
-      !labels.some(([a,b])=>Math.abs(a-X)<25&&Math.abs(b-Y)<11);
+      !labels.some(([a,b])=>Math.abs(a-X)<(mana?32:25)&&Math.abs(b-Y)<11);
     if(!clear(x,top)) {
       for(const [X,Y] of [[x,y+19],[x+24,top],[x-24,top],[x+24,y+19],[x-24,y+19]]) {
         if(clear(X,Y)) { x=X; top=Y; break; }
       }
     }
+    x=Math.max(13,Math.min(field.width-(mana?19:12),x));
+    top=Math.min(field.height-6,top);
     labels.push([x,top]);
     const age=t-u.levelTick;
-    box(x-11,top-3,23,6,ink);
-    box(x-6,top-2,17,4,fill[0]);
-    box(x-6,top-1,Math.ceil(17*u.hp/(u.maxHp||types[u.kind].hp)),2,fill[2]);
+    const hp=clamp(u.hp/(u.maxHp||types[u.kind].hp));
+    const life=hp>.5?'#40d85c':hp>.25?'#ffca34':'#ff503b';
+    if(mana) {
+      const end=Math.ceil(21*clamp(u.mana/u.maxMana));
+      box(x-11,top-5,27,10,ink);
+      box(x-6,top-4,21,4,'#362836');
+      box(x-6,top-4,Math.ceil(21*hp),4,life);
+      box(x-6,top-4,Math.ceil(21*hp),1,'#ffffc285');
+      box(x-6,top+1,21,3,'#122452');
+      const cast=frames[Math.floor(t)].effects?.find(e=>e.id===u.id&&t-e.tick<6);
+      if(cast) {
+        const fade=1-(t-cast.tick)/6;
+        const cost=Pine.spells[cast.skill].mana;
+        const flash=Math.min(21-end,Math.ceil(21*cost/u.maxMana*fade));
+        box(x-6+end,top+1,flash,3,'#96e5ff');
+      }
+      box(x-6,top+1,end,3,'#0653ff');
+      box(x-6,top+1,end,1,'#68eaff');
+      box(x+14,top+1,5,5,ink);
+      box(x+15,top,3,2,ink);
+      box(x+15,top+2,3,3,'#248bff');
+      box(x+16,top+1,1,3,'#a1f8ff');
+    } else {
+      box(x-11,top-3,23,6,ink);
+      box(x-6,top-2,17,4,'#362836');
+      box(x-6,top-1,Math.ceil(17*hp),2,life);
+    }
     box(x-13,top-5,9,10,ink);
-    box(x-12,top-4,7,8,age>=0&&age<8?light:c);
-    for(let i=0;i<15;i++) if(digits[level][i]==='1') box(x-10+i%3,top-3+Math.floor(i/3),1,1,ink);
+    box(x-12,top-4,7,8,fill[1]);
+    box(x-12,top-4,7,1,age>=0&&age<8?light:fill[3]);
+    box(x-12,top+3,7,1,fill[2]);
+    for(let i=0;i<15;i++) if(digits[level][i]==='1') box(x-10+i%3,top-3+Math.floor(i/3),1,1,'#fff');
     if(age>=0&&age<10) {
       const Y=top-6-age;
       for(const d of [-1,1]) line(x,Y,x+d*3,Y+3,light,2);
@@ -1121,16 +1291,18 @@ function renderer(canvas, frames) {
   }
 
   function unit(u,x,y,i,t,byId,action,hit) {
-    const c=colors[u.side], spec=types[u.kind], n=Math.floor(t);
+    const c=colors[u.side], spec=types[u.kind]||Pine.types[u.kind], n=Math.floor(t);
     const workerUnit=u.kind==='worker', mounted=u.kind==='rider', heavy=u.kind==='giant';
-    const start=gait[n][i*2], speed=gait[n][i*2+1];
+    const start=i<0?(u.side===1?-1:1):gait[n][i*2], speed=i<0?0:gait[n][i*2+1];
     const phase=(Math.abs(start)+speed*(t-n))*2*PI/(mounted?32:workerUnit?16:22);
     if(u.side===2) return beast(u,x,y,phase,start,t,action,hit);
     const step=u.walk?cos(phase):0, lift=u.walk?sin(phase):0;
     const target=workerUnit && byId.get(u.order[1]);
-    const working=!u.walk && target &&
-      (u.order[0]==='mine' && u.work || u.order[0]==='build' &&
-       Math.max(Math.abs(u.x-target.x),Math.abs(u.y-target.y))<=types[target.kind].r+1);
+    const repair=target&&u.order[0]==='repair';
+    const building=!u.walk&&target&&(repair?(frames[n].teams?.[u.side]?.gold??1)>0:
+      u.order[0]==='build'&&target.builders!==0)&&
+      Math.max(Math.abs(u.x-target.x),Math.abs(u.y-target.y))<=types[target.kind].r+1;
+    const working=building||(!u.walk&&target&&u.order[0]==='mine'&&u.work);
     let tx,ty,dt=-100,span=3;
     if(action) {
       tx=action.tx;
@@ -1159,7 +1331,7 @@ function renderer(canvas, frames) {
     ctx.scale(face,1);
     if(workerUnit) {
       const aim=tx===undefined?0:Math.atan2(ty-oy+4,Math.abs(tx-ox));
-      worker(u,step,lift,bob,working||action,aim,wind,drive,back,hit);
+      worker(u,step,lift,bob,working||action,aim,wind,drive,back,hit,open&&building);
       ctx.restore();
       if(working&&dt>=0&&dt<.7) box(tx,ty,1,1,'#deb96c');
       if(u.hp<spec.hp&&(hit||u.hp<spec.hp*.5)) health(x,oy-13,6,u.hp/spec.hp,c[3]);
@@ -1228,7 +1400,7 @@ function renderer(canvas, frames) {
       }
     }
   }
-  return function draw(time) {
+  function draw(time) {
     const n=Math.floor(time), s=frames[n];
     groundAt(n);
     for(const [x,y,w] of water) {
@@ -1263,8 +1435,58 @@ function renderer(canvas, frames) {
       if(u.shield) shield(u,x,y,time);
     }
     effects(events,time);
+    for(const repair of repairs[n]||[]) {
+      const age=time-repair.tick;
+      const X=repair.x,Y=repair.y-age*1.6;
+      box(X-3,Y-1,7,3,'#174832');
+      box(X-1,Y-3,3,7,'#174832');
+      spark(X,Y,3,'#80ffab');
+    }
     for(const e of s.effects||[]) spell(e,time,true);
     const labels=[];
     for(const [u,x,y] of heroes) badge(u,x,y,time,heroes,labels);
-  };
+  }
+  // Site navigation reuses the exact sprites and weapons from this match.
+  // Cache the native pixels once; callers may choose any backing resolution.
+  const icons=new Map();
+  function icon(dest,kind,side=0,tier=1) {
+    const neutral=kind==='wolf'||kind==='bear';
+    side=neutral?2:side===1?1:0;
+    const key=kind+'-'+side+'-'+tier;
+    if(!icons.has(key)) {
+      const image=document.createElement('canvas');
+      image.width=image.height=80;
+      const tmp=image.getContext('2d',{willReadFrequently:true});
+      ctx=tmp;
+      try {
+        if(kind==='mine') mine({id:0,gold:1,x:2,y:2},5);
+        else if(kind==='worker') tmp.drawImage(sprites[side].artisan,31,31);
+        else if(structures[side]?.[kind]) {
+          const keep=kind==='base'&&tier===2;
+          ctx.drawImage(structures[side][keep?'citadel':kind],8,6);
+          if(keep) for(const d of [-1,1]) flag(40+d*18,25,colors[side],3);
+          else if(kind==='base') flag(40,19,colors[side],3);
+        } else {
+          const u={id:1,kind,side,order:['hold'],hp:Pine.types[kind].hp};
+          if(Pine.types[kind].hero) aura(u,40,48,3);
+          unit(u,40,48,-1,0,new Map());
+        }
+      } finally { ctx=screen; }
+      const data=tmp.getImageData(0,0,80,80).data;
+      let l=79,r=0,a=79,b=0;
+      for(let i=0;i<6400;i++) if(data[i*4+3]) {
+        const x=i%80,y=i/80|0;
+        l=Math.min(l,x); r=Math.max(r,x);
+        a=Math.min(a,y); b=Math.max(b,y);
+      }
+      icons.set(key,{image,l,a,w:r-l+1,h:b-a+1});
+    }
+    const {image,l,a,w,h}=icons.get(key),g=dest.getContext('2d');
+    const W=dest.width,H=dest.height,k=Math.min(W/(w+1),H/(h+1));
+    g.clearRect(0,0,W,H);
+    g.imageSmoothingEnabled=false;
+    g.drawImage(image,l,a,w,h,Math.round((W-w*k)/2),Math.round((H-h*k)/2),Math.round(w*k),Math.round(h*k));
+  }
+  draw.icon=icon;
+  return draw;
 }

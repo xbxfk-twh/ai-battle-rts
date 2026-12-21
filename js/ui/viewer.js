@@ -17,10 +17,19 @@
   const canvas=$('canvas'), info=$('#inspect'), marker=$('#marker'), events=$('#events');
   const radar=$('#radar'), windowRect=$('#radar rect'), scales=[1,1.5,2,3,4,5,6,8,10,12];
   let log, rules, frames, draw, time, end, playing, last, shown, hover, pinned, reports, shots, casts, lastShot;
-  let W,H,z=1,ox=0,oy=0,drag,following;
+  let W,H,z=1,ox=0,oy=0,drag,following,lastTap,codex;
+  const findEntity=(s,id)=>id==null?null:
+    s.units.find(u=>u.id===id) || s.buildings.find(u=>u.id===id) ||
+    s.creeps.find(u=>u.id===id) || s.mines.find(u=>u.id===id) || null;
+  const returnToMap=()=>$('main').scrollIntoView({block:'start'});
+  $('#guide').onclick=$('#side-guide').onclick=()=>{
+    const guide=$('#codex');
+    guide.focus({preventScroll:true});
+    guide.scrollIntoView({block:'start'});
+  };
 
   // Record transitions once. Seeking never reruns either AI or re-emits events.
-  function report(s,prev,titles,list,recent,hits,impacts) {
+  function report(s,prev,titles,list,recent,hits,impacts,rules) {
     const old=new Map([...prev.units,...prev.creeps,...prev.buildings].map(u=>[u.id,u]));
     for (const [from,to] of hits) {
       const a=old.get(from), b=old.get(to);
@@ -38,6 +47,8 @@
       else if (was.left && !b.left) add(b,'建成');
       else if (b.upgrade && !was.upgrade) add(b,'开始升级');
       else if (b.tier>was.tier) add(b,'升至 '+b.tier+' 级');
+      else if (b.left && was.builders && !b.builders) add(b,'停工',40);
+      else if (b.left && b.builders && was.builders===0 && was.left!==rules.types[b.kind].build) add(b,'复工',40);
       else if (was.hp>b.hp) add(b,'遭到攻击',100);
       old.delete(b.id);
     }
@@ -58,7 +69,7 @@
       old.delete(u.id);
     }
     for (const u of old.values()) {
-      if (u.side===2) add(u,'被击败，赏金 '+Pine.types[u.kind].bounty);
+      if (u.side===2) add(u,'被击败，赏金 '+rules.types[u.kind].bounty);
       else if (u.kind==='base' && s.teams[u.side].buildings)
         add(u,'被摧毁，剩余建筑 '+s.teams[u.side].buildings);
       else if (heroes[u.kind]) add(u,'阵亡');
@@ -160,7 +171,7 @@
 
   // All input paths use tile coordinates relative to the untransformed viewport.
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-  const viewport=$('.map'), follow=$('#follow');
+  const viewport=$('.map'), follow=$('#follow'), overlay=$('#orders');
   const pointers=new Map();
   function fraction(x,y) {
     const r=viewport.getBoundingClientRect();
@@ -172,6 +183,7 @@
     ox=clamp(x,0,W-W/z);
     oy=clamp(y,0,H-H/z);
     canvas.style.transform='translate('+(-100*ox*z/W)+'%,'+(-100*oy*z/H)+'%) scale('+z+')';
+    overlay.setAttribute('viewBox',[ox,oy,W/z,H/z].join(' '));
     windowRect.setAttribute('x',ox);
     windowRect.setAttribute('y',oy);
   }
@@ -208,14 +220,18 @@
     if (wasFull && shown) overview(shown);
   }
   function select(id) {
+    const changed=(id??null)!==(pinned??null);
     pinned=id;
     hover=null;
     if (following) markHero(null);
     following=false;
     follow.hidden=info.hidden=marker.hidden=true;
+    overlay.style.display='none';
     $('#pan').setAttribute('aria-pressed',z>1);
+    if (changed && shown) codex?.update(shown,findEntity(shown,id));
   }
   function zoom(dir) {
+    lastTap=null;
     select(null);
     const next=dir>0 ? (scales.find(n=>n>z+.001)??W/12) : (scales.findLast(n=>n<z-.001)??1);
     scale(dir?next:1);
@@ -240,6 +256,10 @@
   };
   viewport.addEventListener('wheel',e=>{
     if (e.target.closest('#events') || !e.deltaY) return;
+    // At full extent, scrolling down reaches the guide instead of trapping
+    // the pointer in a map which cannot zoom out any further.
+    if (!e.ctrlKey && z===1 && !stage.matches(':fullscreen,.expanded') &&
+        (e.deltaY>0 || window.scrollY>0)) return;
     e.preventDefault();
     select(null);
     const delta=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?120:1);
@@ -247,53 +267,123 @@
     scale(z*Math.exp(-clamp(delta*(e.ctrlKey ? .012 : .004),-.55,.55)),world(focus),focus);
   },{passive:false});
 
-  function at(s,p) {
-    return [...s.units,...s.creeps,...s.mines,...s.buildings].find(u=>{
-      const [x,y]=position(u), r=(Pine.types[u.kind]?.r || 0)+.58;
-      return Math.abs(x-p[0])<=r && Math.abs(y-p[1])<=r;
-    });
+  function at(s,p,padding=0) {
+    // Prefer the closest footprint, then offer a small touch target around
+    // tiny units when viewing an entire large map on a phone.
+    let best=.58+padding, target;
+    for (const u of [...s.units,...s.creeps,...s.mines,...s.buildings]) {
+      const [x,y]=position(u);
+      const distance=Math.max(Math.abs(x-p[0]),Math.abs(y-p[1]))-(rules.types[u.kind]?.r||0);
+      if (distance<best) { target=u; best=distance; }
+    }
+    return target;
+  }
+  const pct=(left,total)=>Math.floor(100*(1-left/total))+'%';
+  function construction(b,s) {
+    const progress=pct(b.left,rules.types[b.kind].build);
+    if (b.builders==null) return '施工 '+progress;
+    if (!b.builders) {
+      const assigned=s.units.some(w=>w.order[0]==='build' && w.order[1]===b.id);
+      return assigned?'等待施工 · '+progress:'停工 '+progress+' · 等待工人';
+    }
+    const {maxBuilders,assistRate}=rules.construction;
+    const speed=1+(Math.min(maxBuilders,b.builders)-1)*assistRate;
+    return b.builders+' 人施工 '+progress+' · '+Math.ceil(b.left/speed/Pine.HZ)+' 秒';
+  }
+  function skillStatus(u) {
+    const {basic,ult}=heroes[u.kind];
+    const status=(name,cd)=>{
+      const spec=rules.spells[name];
+      if (u.level<spec.level) return spells[name]+' '+spec.level+'级解锁';
+      const state=cd?(cd/Pine.HZ)+'s':u.mana<spec.mana?'缺蓝':'就绪';
+      return spells[name]+(spec.mana?' '+spec.mana+'蓝':'')+' '+state;
+    };
+    return status(basic,u.skillCd)+' · '+status(ult,u.ultCd);
   }
   function describe(u,s) {
-    const pct=(left,total)=>Math.floor(100*(1-left/total))+'%';
     if (!u.kind) return u.gold?'可派工人采集':'矿脉已枯竭';
     if (u.side===2 && u.order[0]!=='attack')
       return u.order[0]==='return'?'返回矿区':'击败奖励 '+rules.types[u.kind].bounty+' 金';
     if (heroes[u.kind]) {
-      const {aura}=heroes[u.kind], next=Pine.levels[u.level];
+      const {aura}=heroes[u.kind], next=rules.levels[u.level];
       return aura+' · '+(next?'经验 '+u.xp+'/'+next:'满级');
     }
     if (u.upgrade) return '升级中 · 剩余 '+Math.ceil(u.upgrade/Pine.HZ)+' 秒';
-    if (u.left) return '建造中 '+pct(u.left,Pine.types[u.kind].build);
+    if (u.left) return construction(u,s);
     if (u.training) {
       const {kind,left}=u.training;
       return '训练'+kinds[kind]+' '+pct(left,rules.types[kind].train);
     }
-    if (!u.order) return {base:'主城守备',barracks:'等待训练',tower:'自动警戒',camp:'接收黄金',farm:'人口上限 +'+Pine.types.farm.supply}[u.kind];
+    if (!u.order && s.openField) {
+      const n=s.units.filter(w=>w.order[0]==='repair' && w.order[1]===u.id &&
+        Pine.dist(w,u)<=rules.types[u.kind].r+1).length;
+      if (n) return s.teams[u.side].gold<rules.construction.repairGold?'缺金 · 暂停修复':n+' 人修复中';
+    }
+    if (!u.order) return {base:'主城守备',barracks:'等待训练',tower:'自动警戒',camp:'接收黄金',
+      farm:'人口上限 +'+rules.types.farm?.supply}[u.kind];
     const [op,a,b]=u.order;
     if (op==='mine') return u.cargo?'运送 '+u.cargo+' 金':u.work?'采矿 '+Math.floor(100*u.work/rules.harvest)+'%':'前往金矿 #'+a;
     if (op==='place') return '前往建造'+kinds[a];
+    if (op==='route' || op==='patrol') {
+      const i=1+2*u.pathIndex;
+      const dest=i<0?u.origin:{x:u.order[i],y:u.order[i+1]};
+      return (op==='route'?'行进':'巡逻')+' · '+dest.x+', '+dest.y;
+    }
     if (op==='move' || op==='march') return (op==='move'?'移动':'进军')+' · '+a+', '+b;
     if (op==='hold') return '原地待命';
-    const target=s.buildings.find(b=>b.id===a) || s.units.find(v=>v.id===a) || s.creeps.find(v=>v.id===a);
+    const target=findEntity(s,a);
     if (!target) return '任务结束';
-    if (op==='build') return '建造'+kinds[target.kind]+' '+pct(target.left,Pine.types[target.kind].build);
+    if (op==='repair') {
+      if (Pine.dist(u,target)>rules.types[target.kind].r+1) return '前往修复'+kinds[target.kind];
+      if (s.teams[u.side].gold<rules.construction.repairGold) return '缺金 · 暂停修复'+kinds[target.kind];
+      return '修复'+kinds[target.kind]+' · '+target.hp+'/'+rules.types[target.kind].hp;
+    }
+    if (op==='build') {
+      if (!target.left) return kinds[target.kind]+'已建成';
+      if (Pine.dist(u,target)>rules.types[target.kind].r+1) return '前往'+kinds[target.kind]+'工地';
+      return kinds[target.kind]+' · '+construction(target,s);
+    }
     return '攻击'+kinds[target.kind]+' #'+a;
   }
+  // Show only a selected unit's issued destinations, never a guessed future
+  // path. Square ranges reflect the simulation's Chebyshev distance.
+  function showOrders(s,u,x,y) {
+    const [op,a,b,c]=u.order||[], spec=rules.types[u.kind], points=[];
+    if (op==='move'||op==='march') points.push([a+.5,b+.5]);
+    if (op==='place') points.push([b+.5,c+.5]);
+    if (op==='route'||op==='patrol') {
+      for(let i=u.pathIndex;i>=0&&1+2*i<u.order.length;i+=u.pathStep)
+        points.push([u.order[1+2*i]+.5,u.order[2+2*i]+.5]);
+      if (u.pathStep===-1) points.push([u.origin.x+.5,u.origin.y+.5]);
+    }
+    if (op==='attack'||op==='mine'||op==='repair'||op==='build') {
+      const target=findEntity(s,a);
+      if (target&&Pine.dist(u,target)>2) points.push(position(target));
+    }
+    if (u.rally) points.push([u.rally.x+.5,u.rally.y+.5]);
+    const r=u.left?0:spec?.range||0;
+    overlay.style.display=r>1||points.length?'block':'none';
+    const [reach,line,flags]=overlay.children;
+    reach.setAttribute('d',r>1?'M'+(u.x-r)+' '+(u.y-r)+'h'+(r*2+1)+'v'+(r*2+1)+'h-'+(r*2+1)+'Z':'');
+    line.setAttribute('d',points.length?'M'+x+' '+y+'L'+points.join(' '):'');
+    const d=clamp(.08*W/z,.16,.44);
+    flags.setAttribute('d',points.map(([a,b])=>'M'+a+' '+(b-d)+'l'+d+' '+d+' -'+d+' '+d+' -'+d+' -'+d+'Z').join(''));
+  }
   function inspect(s,center=false) {
-    const u=pinned ? [...s.units,...s.creeps,...s.mines,...s.buildings].find(u=>u.id===pinned) : hover && at(s,hover);
+    const u=pinned ? findEntity(s,pinned) : hover && at(s,hover);
     info.hidden=marker.hidden=!u || time===end;
     if (info.hidden) {
       if (pinned) select(null);
       return;
     }
-    follow.hidden=!(pinned && Pine.types[u.kind]?.step);
+    follow.hidden=!(pinned && rules.types[u.kind]?.step);
     if (!follow.hidden) {
       if (follow.getAttribute('aria-pressed')!==String(following)) {
         follow.textContent=following?'停止跟随':'跟随单位';
         follow.setAttribute('aria-pressed',following);
       }
     }
-    const [x,y]=position(u), r=(Pine.types[u.kind]?.r || 0)+.6;
+    const [x,y]=position(u), r=(rules.types[u.kind]?.r || 0)+.6;
     if (following && z>1) {
       const a=center ? .5 : .4, b=1-a;
       const nx=clamp(ox,x-b*W/z,x-a*W/z), ny=clamp(oy,y-b*H/z,y-a*H/z);
@@ -301,8 +391,10 @@
     }
     const sx=(x-ox)*z/W, sy=(y-oy)*z/H;
     if (sx<0 || sx>1 || sy<0 || sy>1) return select(null);
+    if (pinned) showOrders(s,u,x,y);
     Object.assign(marker.style,{left:sx*100+'%',top:sy*100+'%',width:2*r*z/W*100+'%'});
     info.className=teamClass[u.side] || '';
+    if (pinned && !following && u.kind) info.classList.add('selected');
     const offset=Math.min(.11,(r+.4)*z/W);
     const tracking=following && heroes[u.kind];
     if (tracking) {
@@ -318,6 +410,7 @@
     info.querySelector('b').textContent=u.kind?'生命 '+u.hp+' / '+(u.maxHp??rules.types[u.kind].hp)+
       (u.shield?'　盾 '+u.shield:''):'剩余 '+u.gold+' 金';
     info.querySelector('span').textContent=describe(u,s)+(tracking && u.shield?' · 盾 '+u.shield:'');
+    info.querySelector('small').textContent=tracking?skillStatus(u):'';
   }
   follow.onclick=()=>{
     following=!following;
@@ -337,7 +430,7 @@
   function beginDrag(moved) {
     const {focus,span}=gesture(), first=pointers.values().next().value;
     drag={x:first.clientX,y:first.clientY,anchor:world(focus),span,z,moved};
-    if (moved) select(null);
+    if (moved) { lastTap=null; select(null); }
   }
   canvas.onpointerdown=e=>{
     if (e.button!==0 || pointers.size>=2) return;
@@ -352,7 +445,7 @@
     }
     pointers.set(e.pointerId,e);
     if (!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5) return;
-    if (!drag.moved) { select(null); drag.moved=true; }
+    if (!drag.moved) { select(null); drag.moved=true; lastTap=null; }
     const {focus,span}=gesture();
     if (pointers.size===2) scale(drag.z*span/drag.span,drag.anchor,focus);
     else pan(drag.anchor[0]-focus[0]*W/z,drag.anchor[1]-focus[1]*H/z);
@@ -362,10 +455,15 @@
     if (!pointers.delete(e.pointerId)) return;
     if (pointers.size) return beginDrag(true);
     if (!drag.moved && e.type==='pointerup') {
-      const u=at(shown,point(e));
-      if (u && heroes[u.kind] && time<end) track(u);
+      const p=point(e), pad=e.pointerType==='touch'?Math.min(2,7*W/z/viewport.clientWidth):0;
+      const twice=lastTap && e.timeStamp-lastTap.time<350 &&
+        Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<(pad?24:8);
+      const u=(twice && findEntity(shown,lastTap.id)) || at(shown,p,pad);
+      lastTap=twice?null:{x:e.clientX,y:e.clientY,id:u?.id,time:e.timeStamp};
+      if (twice && u && rules.types[u.kind]?.step && time<end) track(u);
       else {
-        select(pinned===u?.id?null:u?.id);
+        if (twice) scale(!u && z>1?1:Math.max(z,W/24),u?position(u):p);
+        select(!twice && pinned===u?.id?null:u?.id);
         inspect(shown);
       }
     }
@@ -383,6 +481,14 @@
     following=true;
     markHero(pinned);
     scale(Math.max(z,W/24),position(u));
+    inspect(shown,true);
+  }
+  function locate(id) {
+    const u=findEntity(shown,id);
+    if (!u) return select(null);
+    returnToMap();
+    select(u.id);
+    scale(Math.max(z,W/32),position(u));
     inspect(shown,true);
   }
   function createRoster(team,side) {
@@ -410,16 +516,23 @@
       const status=recruit?'招募中':level?'已阵亡':'未招募';
       const label=kinds[kind]+(level?' '+level+'级':'');
       const hp=u?u.hp+'/'+u.maxHp:status;
+      const mp=u?.maxMana?u.mana+'/'+u.maxMana:'';
+      const ratio=u?u.hp/u.maxHp:0;
+      button.classList.toggle('wounded',ratio>0 && ratio<=.5);
+      button.classList.toggle('critical',ratio>0 && ratio<=.25);
+      button.classList.toggle('leveled',!!u && u.level>1 && s.tick-u.levelTick<14);
+      button.querySelector('.hero-mp').textContent=mp;
+      button.querySelector('.mana i').style.width=(mp?100*u.mana/u.maxMana:0)+'%';
       button.disabled=!u || s.tick===end;
+      button.setAttribute('aria-label',(side?'红方':'蓝方')+label+(u?' 生命 '+hp+(mp?' 法力 '+mp:''):status));
       button.dataset.id=u?.id??'';
       button.querySelector('.hero-title').textContent=label;
       button.querySelector('.hero-hp').textContent=hp;
-      button.querySelector('.life i').style.width=(u?100*u.hp/u.maxHp:0)+'%';
+      button.querySelector('.life i').style.width=100*ratio+'%';
       if (!u) {button.title=label+' · '+status; continue;}
-      const {aura,basic,ult}=heroes[kind];
-      const cooldown=(name,cd)=>spells[name]+(cd?' '+Math.ceil(cd/Pine.HZ)+'s':' 就绪');
-      button.title='点按跟随 '+label+'　生命 '+hp+(u.shield?'　护盾 '+u.shield:'')+'\n'+aura+
-        '　'+cooldown(basic,u.skillCd)+'　'+(level>=3?cooldown(ult,u.ultCd):spells[ult]+' 3级解锁');
+      const xp=rules.levels[level]?'经验 '+u.xp+'/'+rules.levels[level]:'满级';
+      button.title='点按跟随 '+label+'　生命 '+hp+(u.shield?'　护盾 '+u.shield:'')+(mp?'　法力 '+mp:'')+
+        '\n'+heroes[kind].aura+'　'+xp+'\n'+skillStatus(u);
     }
   }
 
@@ -452,6 +565,7 @@
     seek.style.setProperty('--played',time/end*100+'%');
     seek.setAttribute('aria-valuetext',clock(time));
     $('#time').textContent=clock(time);
+    codex?.update(s,findEntity(s,pinned));
     const event=cast && casts.find(e=>e.id===cast.id && e.tick===cast.tick) || reports[s.news];
     $('#news').textContent=clock(event.tick)+'　'+event.text;
     teams.forEach((team,i) => {
@@ -476,12 +590,13 @@
       title[0]='蓝方 · '+title[0];
       title[1]='红方 · '+title[1];
     }
+    const nextRules=Pine.rulesFor(record.version===2?'small':record.size,record.version);
     const copy=u=>({...u});
     const result=Pine.replay(record,(s,hits) => {
       const prev=list.at(-1);
-      if (prev) report(s,prev,title,feed,recent,hits,impacts);
+      if (prev) report(s,prev,title,feed,recent,hits,impacts,nextRules);
       list.push({tick:s.tick,seed:s.seed,size:s.size,terrain:s.terrain,hits,news:feed.length-1,
-        effects:s.effects,teams:s.teams.map(copy),units:s.units.map(copy),creeps:(s.creeps||[]).map(copy),
+        openField:s.openField,effects:s.effects,teams:s.teams.map(copy),units:s.units.map(copy),creeps:(s.creeps||[]).map(copy),
         mines:s.mines.map((m,i)=>prev?.mines[i].gold===m.gold ? prev.mines[i] : copy(m)),
         buildings:s.buildings.map(b=>({...b,training:b.training && copy(b.training)}))});
     }).result;
@@ -494,16 +609,21 @@
     $('#clash').hidden=!shots.length;
     reports=feed;
     pointers.clear();
-    shown=drag=null;
+    shown=drag=lastTap=null;
     select(null);
     log=record;
-    rules=Pine.rulesFor(frames[0].size,log.version);
+    rules=nextRules;
     const terrain=frames[0].terrain;
     W=terrain[0].length;
     H=terrain.length;
     canvas.width=W*16;
     canvas.height=H*16;
     draw=renderer(canvas,frames);
+    codex=window.PineCodex?.mount($('#codex'),{
+      rules,version:record.version,select:locate,icon:draw.icon,returnToMap
+    });
+    $('#guide').hidden=$('#side-guide').hidden=!codex;
+    $('main').classList.toggle('has-mana',log.version>=6);
     radar.setAttribute('viewBox','0 0 '+W+' '+H);
     [/[T#]+/g,/~+/g].forEach((pattern,i)=>{
       let d='';
@@ -590,7 +710,8 @@
     demo(seed,[Bots.names[a],Bots.names[b]],frames[0].size);
   };
   document.addEventListener('keydown',e=>{
-    if (e.altKey || e.ctrlKey || e.metaKey || e.target.tagName==='SELECT') return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
+        e.target.closest('#codex,select,textarea,input:not([type=range])')) return;
     if (e.code==='Space' && e.target.matches('button:focus-visible')) return;
     if (e.key==='Escape') { journal(false); select(null); stage.classList.remove('expanded'); return; }
     if (e.code==='Space') toggle();
