@@ -727,11 +727,48 @@ test('v5 retains solid borders, older build times and heroes without mana',()=>{
   assert.equal(s.effects[0].skill,'cleave');
 });
 
+test('replay sound follows the camera across tiles, including offscreen falloff',()=>{
+  const {spatial}=require('./js/ui/audio');
+  const camera={x:30.5,y:20.5,w:20,h:10};
+  const center=spatial({x:40,y:25},camera);
+  const left=spatial({x:30,y:25},camera);
+  const right=spatial({x:50,y:25},camera);
+  assert.deepEqual(center,{gain:1,pan:0});
+  assert.ok(left.pan<0 && left.pan===-right.pan);
+  assert.ok(left.gain===right.gain && right.gain<center.gain);
+  assert.ok(spatial({x:51,y:25},camera).gain>0);
+  assert.equal(spatial({x:65,y:25},camera).gain,0);
+  assert.equal(spatial({x:40,y:10},camera).gain,0);
+  assert.ok(spatial({x:40,y:25},{x:.5,y:5.5,w:80,h:40}).gain<center.gain);
+});
+
+test('replay sound uses actual hits, new casts, work and construction transitions',()=>{
+  const {events}=require('./js/ui/audio');
+  const worker={id:1,kind:'worker',cargo:0}, bow={id:2,kind:'bow'}, giant={id:3,kind:'giant'};
+  const farm={id:4,kind:'farm',left:5}, tower={id:5,kind:'tower'};
+  const hero={id:6,kind:'sage',level:1}, rider={id:7,kind:'rider',x:9};
+  const prev={units:[worker,bow,giant,hero,rider],buildings:[farm,tower],creeps:[]};
+  const frame={tick:52,units:[{...worker,cargo:5},bow,{...hero,level:2},{...rider,x:8}],
+    hits:[[2,3],[3,2]],buildings:[{...farm,left:4}],creeps:[],
+    effects:[{skill:'storm',tick:51},{skill:'mend',tick:52}]};
+  const heard=[];
+  events(prev,frame,(name,point)=>heard.push([name,point.id]));
+  assert.deepEqual(heard,[['mend',undefined],['bow',2],['heavy',2],['mine',1],['level',6],
+    ['hoof',7],['hammer',4],['collapse',5]]);
+  const next={...frame,tick:53,hits:[],buildings:[{...farm,left:0}],units:[worker,...frame.units.slice(1)]};
+  const second=[];
+  events(frame,next,name=>second.push(name));
+  assert.deepEqual(second,['gold','ready']);
+});
+
 test('standalone export inlines the viewer and quotes untrusted names', () => {
   const log=Bots.demo(0);
   log.players[0]='</script><script>alert(1)</script>';
   const html=render(log);
   assert.ok(html.includes('id="recording"'));
+  assert.match(html,/function createPineScore\(/);
+  assert.match(html,/function createPineFoley\(/);
+  assert.match(html,/PineAudio\.mount\(/);
   assert.doesNotMatch(html,/<script src=|<link rel="stylesheet"|<script>alert/);
 });
 

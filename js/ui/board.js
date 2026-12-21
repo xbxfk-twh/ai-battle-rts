@@ -32,6 +32,7 @@ function start(data) {
   let clip=null,book,tick=0,running=!matchMedia('(prefers-reduced-motion: reduce)').matches;
   let previous=0,raf=0,loading=0,visible=true,heroTick=-1;
   const stage=$('#screen'),field=$('#focus'),seek=$('#scrub');
+  const audio=typeof PineAudio==='undefined'?null:PineAudio.mount($('.pine-audio'),seek);
   const sides=[...document.querySelectorAll('.fixture>div')].map((el,i)=>({
     bar:el.querySelector('meter'),pop:el.querySelector('.population'),count:el.querySelector('.build-count'),
     roster:$('#heroes').children[i*2],cast:$('#focus .'+el.className)
@@ -84,8 +85,9 @@ function start(data) {
       if (active.length) cast.textContent=active.map(e=>t(...spells[e.skill])).join(' + ');
     });
   }
-  function paint(force=false) {
+  function paint(force=false,continuous=false) {
     const frame=clip.draw(tick);
+    audio?.frame(clip.frames,tick,clip.camera,continuous);
     book?.update(frame,clip.target?.id,english,force);
     if (!$('#heroes').hidden && frame.tick!==heroTick) {
       showHeroes(frame);
@@ -118,8 +120,8 @@ function start(data) {
     if (previous && time-previous<1000/30) { raf=requestAnimationFrame(nextFrame); return; }
     if (previous) tick=Math.min(clip.end,tick+Math.min(time-previous,200)*Pine.HZ/1000);
     previous=time;
-    paint();
-    if (tick===clip.end) { running=false; updatePlayback(); }
+    paint(false,true);
+    if (tick===clip.end) { running=false; audio?.play(false,true); updatePlayback(); }
     else raf=requestAnimationFrame(nextFrame);
   }
   function updatePlayback() {
@@ -130,7 +132,9 @@ function start(data) {
     button.setAttribute('aria-label',label);
     button.classList.toggle('paused',!running);
     previous=0;
-    if (clip && running && visible && !document.hidden) raf=requestAnimationFrame(nextFrame);
+    const active=!!clip && running && visible && !document.hidden;
+    audio?.play(active);
+    if (active) raf=requestAnimationFrame(nextFrame);
   }
   function showGame() {
     const {href,log}=data.clips[size];
@@ -390,7 +394,7 @@ function start(data) {
     showMatches();
   }
 
-  $('#language').onclick=()=>{ english=!english; render(); if (clip) paint(); };
+  $('#language').onclick=()=>{ english=!english; audio?.language(english); render(); if (clip) paint(); };
   $('#maps').onclick=e=>{
     const key=e.target.closest('[data-map]')?.dataset.map;
     if (key && key!==size) {
@@ -501,7 +505,7 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>松谷前线 · AI 公开赛</title>
 <meta name="description" content="Pinefront AI Open · 提交一个 .bot.js，向红隼发起挑战。查看分图排名和每局完整回放。">
-<style>${css}</style><link rel="stylesheet" href="js/ui/codex.css"></head>
+<style>${css}</style><link rel="stylesheet" href="js/ui/codex.css"><link rel="stylesheet" href="js/ui/audio.css"></head>
 <body>${art}
 <canvas id="sky" aria-hidden="true"></canvas>
 <main id="top">
@@ -540,6 +544,7 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
     </div>
     <div class="controls">
       <button id="toggle" disabled><i></i></button>
+      <div class="pine-audio"></div>
       <time id="now"></time>
       <input id="scrub" type="range" min="0" step="1" value="0" aria-label="进度 · Time">
       <time id="duration"></time>
@@ -618,6 +623,7 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
 <script src="js/core/rng.js"></script><script src="js/core/game.js"></script>
 <script src="js/ui/field.js"></script><script src="js/ui/draw.js"></script>
 <script src="js/ui/codex.js"></script>
+<script src="js/ui/foley.js"></script><script src="js/ui/score.js"></script><script src="js/ui/audio.js"></script>
 <script src="js/ui/valley.js"></script><script src="js/ui/atlas.js"></script><script src="js/ui/preview.js"></script>
 <script>(${start.toString()})(${payload})</script></body></html>`;
 };

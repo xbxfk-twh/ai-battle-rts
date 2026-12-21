@@ -3,6 +3,7 @@
 (() => {
   window.setPineIcon?.();
   const $ = selector => document.querySelector(selector);
+  const audio=typeof PineAudio==='undefined'?null:PineAudio.mount($('.pine-audio'),$('#seek'));
   const teams = [...document.querySelectorAll('.team')];
   const names = new Map([['rush','疾风'],['forge','铁砧'],['flank','游隼'],
     ['kestrel','红隼'],['bastion','堡垒'],['starter','新兵'],['ember','赤矛'],['tide','潮汐']]);
@@ -536,8 +537,9 @@
     }
   }
 
-  function setPlaying(value) {
+  function setPlaying(value,finish=false) {
     playing=value;
+    audio?.play(value,finish);
     if (value) journal(false);
     last=performance.now();
     const action=playing?'暂停':time===end?'重播':'播放';
@@ -545,10 +547,11 @@
     play.title=action+'（空格）';
     play.querySelector('use').setAttribute('href',playing?'#s-pause':'#s-play');
   }
-  function show(t) {
+  function show(t,continuous=false) {
     time=Math.max(0,Math.min(t,end));
     const s=frames[Math.floor(time)];
     draw(time);
+    audio?.frame(frames,time,{x:ox,y:oy,w:W/z,h:H/z},continuous,Number($('#speed').value));
     if (hover || pinned || !info.hidden) inspect(s);
     if (shown===s) return;
     shown=s;
@@ -580,7 +583,7 @@
       team.querySelectorAll('.stats b').forEach((el,j)=>el.textContent=data[j]);
     });
     $('#result').hidden=time<end;
-    if (time===end || !playing) setPlaying(false);
+    if (time===end || !playing) setPlaying(false,continuous && time===end);
   }
   function load(record) {
     const list=[], impacts=[];
@@ -600,6 +603,7 @@
         mines:s.mines.map((m,i)=>prev?.mines[i].gold===m.gold ? prev.mines[i] : copy(m)),
         buildings:s.buildings.map(b=>({...b,training:b.training && copy(b.training)}))});
     }).result;
+    audio?.play(false);
     frames=list;
     casts=feed.filter(e=>e.skill);
     lastShot=null;
@@ -664,7 +668,7 @@
 
   function advance(now) {
     if (playing) {
-      show(time+Math.min(250,Math.max(0,now-last))*Pine.HZ*Number($('#speed').value)/1000);
+      show(time+Math.min(250,Math.max(0,now-last))*Pine.HZ*Number($('#speed').value)/1000,true);
       last=now;
     }
     requestAnimationFrame(advance);
@@ -711,7 +715,7 @@
   };
   document.addEventListener('keydown',e=>{
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
-        e.target.closest('#codex,select,textarea,input:not([type=range])')) return;
+        e.target.closest('#codex,.sound-panel,select,textarea,input:not([type=range])')) return;
     if (e.code==='Space' && e.target.matches('button:focus-visible')) return;
     if (e.key==='Escape') { journal(false); select(null); stage.classList.remove('expanded'); return; }
     if (e.code==='Space') toggle();

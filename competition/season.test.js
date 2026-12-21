@@ -97,6 +97,8 @@ test('published replays reference shared scripts and escape embedded data',()=>{
   assert.match(html,/src="\.\.\/bots\/ember.bot.js"/);
   assert.match(html,/src="\.\.\/bots\/tide.bot.js"/);
   assert.match(html,/href="\.\.\/js\/ui\/viewer.css"/);
+  assert.match(html,/href="\.\.\/js\/ui\/audio\.css"/);
+  assert.match(html,/src="\.\.\/js\/ui\/audio\.js"/);
   assert.doesNotMatch(html,/<script>bad/);
 });
 
@@ -115,6 +117,8 @@ test('each battlefield has a local featured replay and all required viewer files
   assert.match(html,/<canvas id="screen"/);
   assert.doesNotMatch(html,/id="archive"/);
   assert.match(html,/src="js\/ui\/preview\.js"/);
+  assert.match(html,/src="js\/ui\/audio\.js"/);
+  assert.ok(fs.statSync(path.join(folder,'js/ui/audio.css')).isFile());
   for(const [,src] of html.matchAll(/<script src="([^"]+)"/g))
     assert.ok(fs.statSync(path.join(folder,src)).isFile());
   for(const asset of ['pine.woff','font-licenses.txt'])

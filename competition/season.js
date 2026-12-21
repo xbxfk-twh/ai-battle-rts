@@ -110,6 +110,7 @@ function publish(folder,data,clips) {
   const board=require('../js/ui/board.js');
   for (const name of ['assets/pine.woff','assets/font-licenses.txt','js/core/rng.js','js/core/game.js','js/core/bots.js',
     'bots/ember.bot.js','bots/tide.bot.js','js/ui/preview.js','js/ui/valley.js','js/ui/atlas.js',
+    'js/ui/audio.js','js/ui/foley.js','js/ui/score.js','js/ui/audio.css',
     'js/ui/viewer.js','js/ui/viewer.css','js/ui/field.js','js/ui/draw.js','js/ui/codex.js','js/ui/codex.css']) {
     const dest=path.join(folder,name);
     fs.mkdirSync(path.dirname(dest),{recursive:true});

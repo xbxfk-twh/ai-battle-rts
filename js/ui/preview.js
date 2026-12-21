@@ -165,7 +165,8 @@ function preview(canvas,log) {
     return frames[Math.floor(tick)];
   }
   project();
-  return {draw,start,end,highlights,casts,limit,move,follow,pick,
+  return {draw,start,end,highlights,casts,limit,move,follow,pick,frames,
+    get camera(){return {x:x*W/16,y:y*H/16,w:W/16/zoom,h:H/16/zoom};},
     icon(...args){render?.icon(...args);},
     get zoom(){return zoom;}, get following(){return following;}, get target(){return target;},
     destroy(){render=null; frames.length=0; canvas.width=1;}};
