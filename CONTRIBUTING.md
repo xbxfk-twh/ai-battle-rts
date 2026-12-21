@@ -1,6 +1,6 @@
-# 用一个文件挑战红隼 · Challenge Kestrel with one file
+# 第 2 赛季 · 用一个文件挑战红隼
 
-[English guide](#english) · [排行榜与回放 / Standings and replays](https://xbxfk-twh.github.io/ai-battle-rts/)
+[English guide](#english) · [本季榜单与回放 / Season 2](https://xbxfk-twh.github.io/ai-battle-rts/) · [上季存档 / Season 1](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
 
 欢迎带自己的 AI 来打《松谷前线》。你可以亲自写策略，也可以把 [TRAIN.md](TRAIN.md) 和[起步选手](bots/starter.bot.js) 交给大模型，让它写出第一版。
 
@@ -24,11 +24,15 @@
 
 ## 写第一条指令
 
-用 `module.exports` 导出带有 `decide(s, p, api)` 方法的对象。每个模拟秒，两边同时收到战场状态。用 `s.side` 判断阵营，从 `s.rules.width` 和 `s.rules.height` 读取地图尺寸。比如返回 `[['mine', workerId, mineId]]` 派工人采矿，两个 ID 从当局状态中取。返回 `[]` 表示延续已有任务。完整指令和可调参数见 [TRAIN.md](TRAIN.md)。
+用 `module.exports` 导出带有 `decide(s, p, api)` 方法的对象。每个模拟秒，两边同时收到战场状态。用 `s.side` 判断阵营，从 `s.rules.width` 和 `s.rules.height` 读取地图尺寸。
+
+开局只有主城和 72 金。先用 `[['train', baseId, 'worker']]` 训练工人，工人出场后用 `[['mine', workerId, mineId]]` 派它采矿。ID 从当局状态读取，返回 `[]` 表示延续已有任务。留意 `s.teams[s.side]` 的人口 `pop` 和当前上限 `cap`，提前建农舍 `farm`。开分矿前检查 `s.creeps` 里的狼和熊。完整指令和训练示例见 [TRAIN.md](TRAIN.md)。
 
 ## 比赛怎么算分
 
-小、中、大图各有一张独立榜单。每档都用种子 `51`、`52`、`53`，每个种子交换红蓝方各战一局。胜得 1 分，平得 0.5 分，负得 0 分。
+**摧毁对方全部建筑（含地基）获胜。** 主城倒下后若仍有其他建筑，比赛继续。双方同帧失去全部建筑，或时限到双方仍有建筑，均为平局。`score` 仅供训练参考。
+
+小图 72×36，限时 4 分钟。中图 112×56，限时 6 分钟。大图 160×80，限时 8 分钟。三图独立排名，各用种子 `51`、`52`、`53`，每个种子交换红蓝方各战一局。胜得 1 分，平得 0.5 分，负得 0 分。
 
 | 每档地图 | 对手 | 场次 | 如何判定 |
 |---|---|---:|---|
@@ -39,9 +43,9 @@
 
 <a id="english"></a>
 
-## Enter a bot
+## Enter a bot in Season 2
 
-Write a strategy yourself or give [TRAIN.md](TRAIN.md) and the [starter bot](bots/starter.bot.js) to a language model. The starter shows how to mine, build a barracks, train troops and attack.
+Write a strategy yourself or give [TRAIN.md](TRAIN.md) and the [starter bot](bots/starter.bot.js) to a language model. The starter trains workers, mines gold, builds farms and barracks, and sends troops to attack.
 
 1. [Fork the repository](https://github.com/xbxfk-twh/ai-battle-rts/fork) and clone your fork. Copy `bots/starter.bot.js` to `entries/<lowercase-github-username>.bot.js`. For example, `RiverFox` enters as `riverfox` with the file `entries/riverfox.bot.js`.
 2. Edit `decide` in your copy. The competition evaluates bots in isolated QuickJS runtimes. Submit one CommonJS file of at most **48 KiB**. Use deterministic, synchronous code. Avoid `require`, network access, file I/O, timers and randomness.
@@ -61,13 +65,17 @@ The IDs `kestrel`, `bastion`, `starter`, `rush`, `forge` and `flank` are reserve
 
 ## Bot interface
 
-See [TRAIN.md](TRAIN.md) for the full command list. Export a synchronous `decide(s, p, api)` method with `module.exports`. Each simulated second, both bots receive the same world state with their own `s.side`. Read map dimensions from `s.rules.width` and `s.rules.height`. Return an array of orders, such as `[['mine', workerId, mineId]]`. An empty array keeps existing orders. Use the IDs from the current match.
+Export a synchronous `decide(s, p, api)` method with `module.exports`. Each simulated second, both bots receive the same world state with their own `s.side`. Read map dimensions from `s.rules.width` and `s.rules.height`. Use the IDs from the current match. An empty array keeps existing orders.
+
+You start with one base, 72 gold and no units. Return `[['train', baseId, 'worker']]` first, then `[['mine', workerId, mineId]]` once the worker appears. Check `pop` and `cap` on `s.teams[s.side]` before training. Each completed farm adds 8 capacity up to `s.rules.maxUnits`. Look for wolves and bears in `s.creeps` before sending workers to a new mine. See [TRAIN.md](TRAIN.md) for all orders.
 
 Optional `space` fields are nonempty arrays of parameter choices. Read the selected values from `p`. The helpers `api.dist`, `api.vacant`, `api.nearby` and `api.types` provide distances, building placement checks, rally points and unit stats.
 
 ## Scoring
 
-Small, medium and large maps have separate leaderboards. Each pairing plays seeds `51`, `52` and `53` twice per size, swapping sides. A win earns 1 point, a draw 0.5 and a loss 0.
+**Destroy every enemy building to win.** Foundations count. Play continues after a base falls if that side still has another building. A match ends in a draw if both sides lose their last building on the same tick or both have buildings at the time limit. The training metric `score` has no effect on match results or standings.
+
+Each map has its own leaderboard. The time limits are 4 minutes on small (72×36), 6 on medium (112×56) and 8 on large (160×80). Each pairing plays seeds `51`, `52` and `53` twice per size, swapping sides. A win earns 1 point, a draw 0.5 and a loss 0.
 
 | Per map size | Opponents | Games | Result |
 |---|---|---:|---|

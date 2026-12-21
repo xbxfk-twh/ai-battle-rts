@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {entry,entrants,fixtures,standings,features,publish}=require('./season');
+const {entry,entrants,fixtures,standings,features,publish,selectFeatures,addArchive}=require('./season');
 const {render}=require('../arena');
 const {collect}=require('./submission');
 
@@ -79,13 +79,36 @@ test('each battlefield has a local featured replay and all required viewer files
   const clips={};
   for(const {href,size} of games)
     clips[size]={href,log:{players:['</script><script>bad()</script>','b']}};
-  publish(folder,{repo:'https://github.com/test/rts',season:1,players,games,boards:{},seeds:[51,52,53]},clips);
+  publish(folder,{repo:'https://github.com/test/rts',season:2,players,games,boards:{},seeds:[51,52,53]},clips);
   const html=fs.readFileSync(path.join(folder,'index.html'),'utf8');
   assert.doesNotMatch(html,/<script>bad|battle\.gif/);
   assert.match(html,/<canvas id="screen"/);
+  assert.doesNotMatch(html,/id="archive"/);
   assert.match(html,/src="js\/ui\/preview\.js"/);
   for(const [,src] of html.matchAll(/<script src="([^"]+)"/g))
     assert.ok(fs.statSync(path.join(folder,src)).isFile());
   for(const asset of ['pine.woff','font-licenses.txt'])
     assert.ok(fs.statSync(path.join(folder,'assets',asset)).isFile());
+});
+
+test('a single entrant can preview a real game on each map without house fixtures',()=>{
+  const schedule=fixtures([{id:'guest',file:'guest.bot.js'}]);
+  const clips=selectFeatures(schedule);
+  assert.equal(clips.size,3);
+  for (const size of ['small','medium','large']) {
+    assert.ok(schedule.some(g=>g.size===size && g.challenge && clips.has(g.href)));
+  }
+});
+
+test('first-season links keep pointing to the old rules after a season change',t=>{
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'pine-archive-'));
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const folder=path.join(tmp,'new'), old=path.join(tmp,'old'), href='games/small-51-a-b.html';
+  fs.mkdirSync(path.join(old,'games'),{recursive:true});
+  fs.writeFileSync(path.join(old,'scores.json'),JSON.stringify({season:1,games:[{href}]}));
+  fs.writeFileSync(path.join(old,href),'original');
+  addArchive(folder,old);
+  assert.equal(fs.readFileSync(path.join(folder,'season-1',href),'utf8'),'original');
+  assert.ok(fs.readFileSync(path.join(folder,href),'utf8').includes('../season-1/'+href));
+  assert.ok(fixtures(entrants()).every(g=>g.href.startsWith('matches/')));
 });

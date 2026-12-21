@@ -30,8 +30,10 @@ function start(data) {
   }
   let clip=null,tick=0,running=!matchMedia('(prefers-reduced-motion: reduce)').matches;
   let previous=0,raf=0,loading=0,visible=true;
-  const stage=$('#screen'),seek=$('#scrub');
-  const bars=[...document.querySelectorAll('.fixture meter')];
+  const stage=$('#screen'),field=$('#focus'),seek=$('#scrub');
+  const sides=[...document.querySelectorAll('.fixture>div')].map(el=>({
+    bar:el.querySelector('meter'),pop:el.querySelector('.population'),count:el.querySelector('.build-count')
+  }));
   const mapName=()=>t(['林地','双湖','河谷'][maps.indexOf(size)],['Woodlands','Twin Lakes','River Valley'][maps.indexOf(size)]);
   function ranking() {
     const rows=data.boards[size]||[];
@@ -54,17 +56,29 @@ function start(data) {
   }
 
   function paint() {
-    const hp=clip.draw(tick);
-    bars.forEach((bar,side)=>{
-      if (bar.value===hp[side]) return;
-      bar.value=hp[side];
-      bar.title=bar.value+' / '+bar.max;
+    const teams=clip.draw(tick);
+    sides.forEach(({bar,pop,count},side)=>{
+      const team=teams[side];
+      if (!bar.hidden) {
+        bar.value=team.hp;
+        bar.title=bar.value+' / '+bar.max;
+      } else {
+        const supply=team.pop+'/'+team.cap;
+        if (pop.textContent!==supply) pop.textContent=supply;
+        if (count.textContent!==String(team.buildings)) count.textContent=team.buildings;
+      }
     });
     seek.value=Math.floor(tick);
     seek.style.setProperty('--progress',100*tick/clip.end+'%');
     $('#now').textContent=clock(tick);
     seek.setAttribute('aria-valuetext',clock(tick));
     $('#finished').hidden=tick<clip.end;
+  }
+  function result(game) {
+    if (game.reason==='timeout') return t('超时平局','Time limit draw');
+    if (game.reason==='elimination') return game.winner===-1?t('同时全灭','Mutual defeat'):t('摧毁全部建筑','Elimination');
+    if (game.winner===-1) return t('平局','Draw');
+    return game.reason==='base'?t('主城被摧毁','Base destroyed'):t('战力决胜','Points');
   }
   function nextFrame(time) {
     if (previous && time-previous<1000/30) { raf=requestAnimationFrame(nextFrame); return; }
@@ -92,11 +106,22 @@ function start(data) {
     $('#event').textContent=(game.challenge?t('挑战赛','Duel'):t('排位赛','Ranked'))+'  #'+game.seed;
     $('#full').href=href;
     $('#duration').textContent=clock(game.tick);
-    $('#finished').innerHTML=game.winner===-1?t('平局','Draw'):name(log.players[game.winner])+t(' 获胜',' wins');
+    const winner=game.winner===-1?t('平局','Draw'):name(log.players[game.winner])+t(' 获胜',' wins');
+    const reason=result(game);
+    $('#finished').innerHTML=game.reason==='timeout'||winner===reason?reason:winner+' · '+reason;
+    for (const {bar,pop,count} of sides) {
+      bar.hidden=log.version>=4;
+      pop.parentElement.hidden=!bar.hidden;
+      pop.title=t('人口（含训练中） / 上限','Population including trainees / capacity');
+      count.title=t('建筑（含地基）','Buildings including foundations');
+    }
   }
   function loadGame() {
+    pointers.clear();
+    field.classList.remove('dragging');
     clip?.destroy();
     clip=null;
+    camera();
     updatePlayback();
     clearTimeout(loading);
     $('#now').textContent='--:--';
@@ -104,6 +129,7 @@ function start(data) {
     seek.value=0;
     seek.disabled=$('#toggle').disabled=$('#highlight').disabled=true;
     $('#finished').hidden=true;
+    $('#loading').textContent=t('正在绘制战场…','Drawing the battlefield…');
     $('#loading').hidden=false;
     // Let the new map and its heading paint before simulating a full game.
     loading=setTimeout(()=>{
@@ -112,7 +138,8 @@ function start(data) {
         tick=clip.start;
         seek.max=clip.end;
         seek.disabled=$('#toggle').disabled=false;
-        $('#highlight').disabled=clip.highlights.length<2;
+        $('#highlight').disabled=!clip.highlights.length;
+        camera();
         paint();
         $('#loading').hidden=true;
         updatePlayback();
@@ -122,7 +149,7 @@ function start(data) {
       }
     },40);
   }
-  $('#toggle').onclick=stage.onclick=()=>{
+  $('#toggle').onclick=()=>{
     if (!clip) return;
     if (tick===clip.end) tick=0;
     running=!running;
@@ -136,8 +163,77 @@ function start(data) {
   $('#highlight').onclick=()=>{
     const points=clip.highlights;
     tick=Math.max(0,(points.find(h=>h.tick>tick+24)||points[0]).tick-20);
+    clip.follow(tick);
+    camera();
     paint();
     updatePlayback();
+  };
+
+  const pointers=new Map();
+  let anchor,dragged=false;
+  function camera() {
+    const zoom=clip?.zoom??1;
+    $('#fit').setAttribute('aria-pressed',zoom===1);
+    $('#follow').setAttribute('aria-pressed',!!clip?.following);
+    $('#follow').disabled=$('#fit').disabled=!clip;
+    $('#minus').disabled=zoom<=1;
+    $('#plus').disabled=!clip||zoom>=clip.limit;
+    $('#zoom').textContent=Number(zoom.toFixed(1))+'×';
+    field.classList.toggle('zoomed',zoom>1);
+    stage.style.imageRendering=field.clientWidth*zoom<stage.width?'auto':'pixelated';
+  }
+  function move(factor,from,to) {
+    if (!clip) return;
+    const before=clip.zoom, auto=clip.following;
+    clip.move(factor,from,to);
+    if (before!==clip.zoom || auto) camera();
+  }
+  $('#fit').onclick=()=>move(0);
+  $('#follow').onclick=()=>{clip.follow(tick);camera();};
+  $('#minus').onclick=()=>move(1/1.5);
+  $('#plus').onclick=()=>move(1.5);
+  function point(clientX,clientY) {
+    const r=field.getBoundingClientRect();
+    return {x:(clientX-r.left)/r.width,y:(clientY-r.top)/r.height};
+  }
+  field.addEventListener('wheel',e=>{
+    if (!clip || !e.deltaY || (!e.ctrlKey && clip.zoom===1 && e.deltaY>0)) return;
+    e.preventDefault();
+    const dy=e.deltaY*(e.deltaMode?18:1);
+    move(Math.exp(Math.max(-.5,Math.min(.5,-dy*(e.ctrlKey ? .012 : .003)))),point(e.clientX,e.clientY));
+  },{passive:false});
+  // The viewer handles its own taps. Keep the browser from interpreting
+  // the end of a pinch as a tap or a fling into the controls below it.
+  field.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+  function gesture() {
+    const [a,b=a]=pointers.values();
+    const x=(a.clientX+b.clientX)/2,y=(a.clientY+b.clientY)/2;
+    return {x,y,d:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+  }
+  field.onpointerdown=e=>{
+    if (!clip || e.button!==0 || pointers.size===2) return;
+    field.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId,e);
+    dragged=pointers.size>1;
+    anchor=gesture();
+  };
+  field.onpointermove=e=>{
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId,e);
+    const g=gesture();
+    if (!dragged && Math.hypot(g.x-anchor.x,g.y-anchor.y)<4) return;
+    dragged=true;
+    field.classList.add('dragging');
+    move(g.d/anchor.d,point(anchor.x,anchor.y),point(g.x,g.y));
+    anchor=g;
+  };
+  field.onpointerup=field.onpointercancel=field.onlostpointercapture=e=>{
+    if (!pointers.delete(e.pointerId)) return;
+    if (pointers.size) anchor=gesture();
+    else {
+      field.classList.remove('dragging');
+      if (!dragged && e.type==='pointerup') $('#toggle').click();
+    }
   };
   document.addEventListener('visibilitychange',updatePlayback);
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;updatePlayback()}).observe(stage);
@@ -150,7 +246,7 @@ function start(data) {
     $('#no-games').hidden=filtered.length>0;
     $('#list').innerHTML=filtered.slice(page*pageSize,(page+1)*pageSize).map(g=>{
       const team=(id,side)=>'<span class="'+(side?'red':'blue')+'">'+name(id)+(g.winner===side?'<b>'+t('胜','W')+'</b>':'')+'</span>';
-      const reason=g.winner===-1?t('平局','Draw'):g.reason==='base'?t('主城被摧毁','Base destroyed'):t('战力决胜','Points');
+      const reason=result(g);
       return `<a class="match" href="${esc(g.href)}">
         <span class="${g.challenge?'duel':''}">${g.challenge?t('挑战赛','Duel'):t('排位赛','Ranked')}</span>
         <small>#${esc(g.seed)}</small>${team(g.blue,0)}<i class="vs">${g.winner===-1?t('平','='):'VS'}</i>${team(g.red,1)}
@@ -226,12 +322,12 @@ function start(data) {
   }
   $('#prev').onclick=()=>turn(-1);
   $('#next').onclick=()=>turn(1);
-  for (const bar of bars) bar.max=Pine.HP;
+  for (const {bar} of sides) bar.max=Pine.HP;
   drawValley($('#sky'));
   let resizing;
   addEventListener('resize',()=>{
     cancelAnimationFrame(resizing);
-    resizing=requestAnimationFrame(()=>drawValley($('#sky')));
+    resizing=requestAnimationFrame(()=>{drawValley($('#sky'));camera();});
   });
   document.querySelectorAll('#maps canvas').forEach(drawAtlas);
   render();
@@ -259,9 +355,11 @@ const art=`<svg width="0" height="0" style="position:absolute" aria-hidden="true
 <symbol id="book" viewBox="0 0 20 20" fill="currentColor">
 <path fill-rule="evenodd" d="M1 3h7v1h4V3h7v13h-7v1H8v-1H1Zm2 2v9h5v1h1V6H8V5Zm14 0h-5v1h-1v9h1v-1h5Z"/></symbol>
 <symbol id="flagpole" viewBox="0 0 20 20"><path fill="#edcc87" d="M3 1h2v18H3Z"/><path fill="currentColor" d="M5 3h8v1h5l-2 4 2 4h-5v-1H5Z"/><path fill="#fff7" d="M5 3h7v1H5Z"/></symbol>
+<symbol id="people" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2h5v6H3zM1 10h2V9h5v1h2v5H1zM10 4h4v5h-4zM11 10h3v1h2v4h-4v-4h-1z"/></symbol>
+<symbol id="fort" viewBox="0 0 16 16" fill="currentColor"><path d="M1 2h3v3h2V2h4v3h2V2h3v6h-1v7h-4v-5H6v5H2V8H1z"/></symbol>
 </svg>`;
 
-module.exports=function renderBoard({repo,season,seeds,players,games,boards},clips) {
+module.exports=function renderBoard({repo,season,seeds,players,games,boards,archive},clips) {
   const url=String(repo).replace(/\/$/,'');
   if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(url)) throw Error('Expected a GitHub project URL');
   if (games.some(g=>! /^(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.html(?:#.*)?$/i.test(g.href)))
@@ -270,6 +368,8 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards},cli
   const payload=JSON.stringify({players,games,boards,seeds,clips}).replaceAll('<','\\u003c');
   const enter=url+'/blob/main/CONTRIBUTING.md';
   const no=String(Number(season)).padStart(2,'0');
+  const stats=`<span class="stats" hidden><svg aria-label="人口 · Population"><use href="#people"/></svg><span class="population"></span>
+    <svg aria-label="建筑 · Buildings"><use href="#fort"/></svg><span class="build-count"></span></span>`;
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>松谷前线 · AI 公开赛</title>
@@ -282,21 +382,28 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards},cli
   <div class="brand"><h1 data-en="Pinefront">松谷前线</h1>
     <div data-en="AI OPEN · SEASON ${no}">AI 公开赛 · 第 ${no} 赛季</div>
   </div>
-  <nav><a id="enter" href="${enter}"><svg><use href="#book"/></svg><span data-en="Enter">参赛指南</span></a>
+  <nav>${archive&&Number(season)===2?'<a id="archive" href="season-1/index.html" title="第一赛季 · Season 1"><span data-en="Season 1">第一赛季</span><small>S1</small></a>':''}
+    <a id="enter" href="${enter}"><svg><use href="#book"/></svg><span data-en="Enter">参赛指南</span></a>
     <button id="language" data-en="中文">EN</button></nav>
 </header>
 <div class="desk">
   <section class="theater">
     <div class="fixture">
-      <div class="blue"><meter aria-label="蓝方主城 · Blue base"></meter><svg><use href="#flagpole"/></svg><b id="blue"></b></div>
+      <div class="blue">${stats}<meter aria-label="蓝方主城 · Blue base"></meter><svg><use href="#flagpole"/></svg><b id="blue"></b></div>
       <svg class="cross"><use href="#swords"/></svg>
-      <div class="red"><b id="red"></b><svg><use href="#flagpole"/></svg><meter aria-label="红方主城 · Red base"></meter></div>
+      <div class="red"><b id="red"></b><svg><use href="#flagpole"/></svg><meter aria-label="红方主城 · Red base"></meter>${stats}</div>
     </div>
     <div id="focus">
-      <canvas id="screen" aria-label="交战特写 · Match highlights"></canvas>
-      <span id="event"></span>
+      <canvas id="screen" aria-label="对局预览 · Match preview"></canvas>
       <b id="finished" hidden></b>
       <div id="loading" data-en="Drawing the battlefield…">正在绘制战场…</div>
+    </div>
+    <div id="camera">
+      <span id="event"></span><small data-en="Wheel to zoom · Drag to pan">滚轮缩放 · 拖动平移</small>
+      <button id="fit" data-en="Full map" aria-pressed="true">全图</button>
+      <button id="follow" data-en="Follow" aria-pressed="false">交战特写</button>
+      <button id="minus" aria-label="缩小 · Zoom out">−</button><output id="zoom">1×</output>
+      <button id="plus" aria-label="放大 · Zoom in">+</button>
     </div>
     <div class="controls">
       <button id="toggle" disabled><i></i></button>
@@ -309,9 +416,9 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards},cli
   </section>
   <aside>
     <div id="maps" role="group" aria-label="地图 · Maps">
-      <button data-map="small" title="48 × 24"><canvas aria-hidden="true"></canvas><b data-en="Woods">林地</b><small data-en="S">小</small></button>
-      <button data-map="medium" title="80 × 40"><canvas aria-hidden="true"></canvas><b data-en="Lakes">双湖</b><small data-en="M">中</small></button>
-      <button data-map="large" title="128 × 64"><canvas aria-hidden="true"></canvas><b data-en="Valley">河谷</b><small data-en="L">大</small></button>
+      <button data-map="small" title="${season>1?'72 × 36':'48 × 24'}"><canvas aria-hidden="true"></canvas><b data-en="Woods">林地</b><small data-en="S">小</small></button>
+      <button data-map="medium" title="${season>1?'112 × 56':'80 × 40'}"><canvas aria-hidden="true"></canvas><b data-en="Lakes">双湖</b><small data-en="M">中</small></button>
+      <button data-map="large" title="${season>1?'160 × 80':'128 × 64'}"><canvas aria-hidden="true"></canvas><b data-en="Valley">河谷</b><small data-en="L">大</small></button>
     </div>
     <div class="ranking">
       <div class="heading">
@@ -358,6 +465,7 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards},cli
 <dialog id="scoring">
   <form method="dialog"><button aria-label="关闭 · Close">×</button></form>
   <h2 data-en="Scoring">计分规则</h2>
+  ${season>1?'<p data-en="Destroy every enemy building, including construction sites. A time limit or simultaneous elimination ends in a draw.">摧毁敌方全部建筑（含地基）获胜。时限到或双方同时失去全部建筑，判为平局。</p>':''}
   <h3 data-en="Ranked · 18 games per map">排位赛 · 每图 18 局</h3>
   <p data-en="Face Rush, Forge and Flank twice per seed, swapping sides. A win earns 1 point and a draw earns ½. Tied players share a rank.">与疾风、铁砧、游隼对战，三个种子各交换红蓝方打一轮。胜得 1 分，平得 0.5 分，同分并列。</p>
   <h3 data-en="Challenge Kestrel · 6 games per map">挑战红隼 · 每图 6 局</h3>

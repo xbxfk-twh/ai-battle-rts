@@ -7,8 +7,9 @@ const Bots=(()=>{
   function decide(name,s,side) {
     const {width:W,height:H,maxUnits,maxBuildings,limit}=sizes[s.size];
     const small=s.size==='small', large=s.size==='large';
-    const orders=[], home=s.buildings.find(b=>b.kind==='base'&&b.side===side);
-    const foe=s.buildings.find(b=>b.kind==='base'&&b.side!==side);
+    const orders=[], targets=s.buildings.filter(b=>b.side!==side);
+    const home=s.buildings.find(b=>b.side===side);
+    const foe=targets.find(b=>b.kind==='base')||targets.find(b=>b.kind==='barracks')||targets[0];
     const dir=side?-1:1, rush=name==='rush', forge=name==='forge';
     const point=(x,y)=>mirror(x,y,side,W,H);
     const relative=p=>point(p.x,p.y);
@@ -24,6 +25,12 @@ const Bots=(()=>{
     const soldiers=enemy.filter(e=>e.kind!=='worker');
     const raids=soldiers.filter(e=>buildings.some(b=>dist(b,e)<=(small?6:8)));
     const danger=near(raids,home)[0], time=s.tick/HZ;
+    if (foe.kind!=='base') {
+      for(const u of army) {
+        const target=near(targets,u)[0];
+        orders.push(['march',u.id,target.x,target.y]);
+      }
+    }
     let gold=s.teams[side].gold;
 
     // Allocate builders first, so a miner never receives two jobs in one batch.
@@ -50,12 +57,12 @@ const Bots=(()=>{
       }
       return false;
     }
-    let population=units.length+buildings.filter(b=>b.training).length;
+    let population=s.teams[side].pop;
     function train(b,kind) {
-      if (!b.left&&!b.training&&gold>=types[kind].cost&&population<maxUnits) {
+      if (!b.left&&!b.training&&gold>=types[kind].cost&&population+types[kind].pop<=s.teams[side].cap) {
         orders.push(['train',b.id,kind]);
         gold-=types[kind].cost;
-        population++;
+        population+=types[kind].pop;
       }
     }
     for (const b of buildings) if (b.left && free.length &&
@@ -67,12 +74,16 @@ const Bots=(()=>{
     const away=near(mines.filter(m=>dist(m,home)>6&&relative(m).x<=W/2 &&
       !camps.some(c=>dist(m,c)<7)),home);
     const local=mines.filter(m=>dist(m,home)<=6).reduce((n,m)=>n+m.gold,0);
-    if (!small) {
+    const needHousing=population>=s.teams[side].cap-2 && s.teams[side].cap<maxUnits &&
+      !buildings.some(b=>b.kind==='farm'&&b.left) && !pending.some(b=>b.kind==='farm');
+    if (needHousing) build('farm',point(bx+1,by+5));
+    else if (!small) {
       // Send miners out in stages. Place the second hall close to the middle,
       // and use a second approach from the far bank for later reinforcements.
       const towers=buildings.filter(b=>b.kind==='tower');
       const exposed=p=>!towers.some(t=>dist(t,p)<7);
-      const safeMines=away.filter(m=>m.gold>45&&!soldiers.some(e=>dist(m,e)<7));
+      const safeMines=away.filter(m=>m.gold>45&&!soldiers.some(e=>dist(m,e)<7))
+        .sort((a,b)=>+s.creeps.some(c=>dist(c,a)<5)-(+s.creeps.some(c=>dist(c,b)<5)));
       const goal=sector(.43,.5);
       const outpost=camps.length===1?near(safeMines,goal)[0]:safeMines[0];
       const expand=outpost && camps.length<(large?6:4) &&
@@ -93,10 +104,10 @@ const Bots=(()=>{
     } else {
       const expand=away.length && (camps.length===0 || (camps.length===1&&local<80)) &&
         (forge&&time>17 || time>29 || local<160);
-      if (!halls.length) build('barracks',point(rush?11:10,by+2));
+      if (!halls.length) build('barracks',point(bx+(rush?6:5),by+2));
       else if (danger && buildings.filter(b=>b.kind==='tower').length<3 &&
           !buildings.some(b=>b.kind==='tower'&&dist(b,danger)<=7)) {
-        const shelter=near(depots,danger)[0];
+        const shelter=near(depots,danger)[0]||home;
         build('tower',{x:shelter.x+3*dir,y:shelter.y-dir});
       }
       else if (expand) build('camp',{x:away[0].x-4*dir,y:away[0].y});
@@ -110,13 +121,13 @@ const Bots=(()=>{
     // Rank mines by round-trip distance, local congestion and hostile units.
     const assigned=new Map(), risk=new Map(), trip=new Map();
     for (const m of mines) {
-      trip.set(m,Math.min(...depots.map(d=>dist(m,d))));
-      risk.set(m,soldiers.some(e=>dist(e,m)<5)?18:0);
+      trip.set(m,Math.min(W,...depots.map(d=>dist(m,d))));
+      risk.set(m,soldiers.some(e=>dist(e,m)<5)||s.creeps.some(c=>dist(c,m)<5)?18:0);
     }
     for (const u of free) {
       const old=mines.find(m=>u.order[0]==='mine'&&u.order[1]===m.id);
       if (dist(u,home)>5 && raids.some(v=>dist(u,v)<=2) && u.hp<types.worker.hp) {
-        const refuge=small?home:near(depots,u)[0];
+        const refuge=small?home:near(depots,u)[0]||home;
         orders.push(['move',u.id,refuge.x+2*dir,refuge.y]);
         continue;
       }
@@ -136,13 +147,20 @@ const Bots=(()=>{
       }
     }
     const workforce=small?7:large?11:9;
-    if (mines.length&&workers.length<workforce && (halls.length||workers.length<2)) train(home,'worker');
+    if (home.kind==='base'&&mines.length&&workers.length<workforce && (halls.length||workers.length<3)) train(home,'worker');
     for (const b of halls) {
       const mix=forge?['giant','bow','guard','bow']:rush?['guard','bow','guard','rider']:['rider','bow','guard','bow','rider'];
       const kind=mix[(b.produced+halls.indexOf(b))%mix.length];
       train(b,danger&&gold<types[kind].cost?'guard':kind);
     }
 
+    if (foe.kind!=='base') return orders;
+    const expedition=away.find(m=>s.creeps.some(c=>dist(c,m)<6));
+    if (forge && !danger && army.length>=5 && time<85 && expedition) {
+      const camp=near(s.creeps,expedition)[0];
+      for(const u of near(army,camp).slice(0,4))
+        orders.push(['attack',u.id,camp.id]);
+    }
     if (!small) {
       // Route each wing through its own rally area and crossing. A blocked
       // waypoint is shifted in the same direction relative to each spawn.
@@ -209,9 +227,9 @@ const Bots=(()=>{
       } else if (raid.includes(u) && miners.length) {
         // Approach around the flank and dive into the worker line.
         const top=(s.seed%2===0);
-        const flank=point(38,top?2:H-3);
+        const flank=point(W-12,top?2:H-3);
         while (flank.x!==foe.x && s.terrain[flank.y][flank.x]!=='.') flank.x+=dir;
-        if (p.x<31 && time<100) orders.push(['move',u.id,flank.x,flank.y]);
+        if (p.x<W*.72 && time<100) orders.push(['move',u.id,flank.x,flank.y]);
         else orders.push(['attack',u.id,near(miners,u)[0].id]);
       } else if (p.x>=18 || wave || (u.order[0]==='march'&&u.order[1]===foe.x)) {
         orders.push(['march',u.id,foe.x,foe.y]);

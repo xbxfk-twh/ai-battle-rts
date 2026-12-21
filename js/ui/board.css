@@ -18,7 +18,7 @@
 body,h1,h2,h3,p{margin:0}
 button,a,select,input{cursor:pointer;color:inherit;font:inherit}
 a{text-decoration:none}
-button{padding:0;background:none;border:none}
+button{padding:0;background:none;border:none;touch-action:manipulation}
 button:disabled{opacity:.45;cursor:default}
 select,button{border-radius:0}
 button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #ffe2a0;outline-offset:-2px}
@@ -37,6 +37,8 @@ nav{background:#17232cef;color:#ffefd1;font-weight:600;border:2px solid #141a20;
 nav a,nav button{display:flex;align-items:center;gap:8px;padding:0 13px;height:38px}
 nav svg{color:var(--gold);width:20px}
 nav button{font:600 14px var(--number);border-left:1px solid #736451}
+#archive{border-right:1px solid #736451}
+#archive small{display:none;font:600 13px var(--number)}
 
 .desk{display:grid;grid-template-columns:minmax(0,718px) minmax(360px,1fr);gap:16px;align-items:stretch}
 .theater,.ranking,.challenge,dialog{
@@ -54,7 +56,13 @@ nav button{font:600 14px var(--number);border-left:1px solid #736451}
 .fixture div{gap:10px;justify-content:flex-end;min-width:0;flex:1}
 .fixture b{font:24px/1.25 var(--pixel);text-shadow:0 2px #130f19;color:#f7f6e6}
 .fixture .red{justify-content:flex-start}
-.fixture .red svg{transform:scaleX(-1)}
+.fixture .red>svg{transform:scaleX(-1)}
+.stats{display:flex;align-items:center;gap:6px;font:600 16px var(--number);text-shadow:0 1px #101826;color:#fff5dc}
+.blue .stats{margin-right:auto}.red .stats{margin-left:auto;flex-direction:row-reverse}
+.stats svg{width:17px;height:17px}
+.blue .stats svg{color:#9ed7ff}.red .stats svg{color:#ffb198}
+.blue .build-count{margin-right:5px}.red .build-count{margin-left:5px}
+.blue .population{margin-right:10px}.red .population{margin-left:10px}
 .fixture meter{appearance:none;min-width:0;width:55%;height:10px;color:inherit;border:0;background:#101826;mask:repeating-linear-gradient(90deg,#000 0 10px,transparent 10px 12px)}
 .fixture .blue meter{transform:scaleX(-1)}
 meter::-webkit-meter-bar{border:0;background:#101826;border-radius:0}
@@ -63,11 +71,21 @@ meter::-moz-meter-bar{background:currentColor}
 .blue{color:#7bc6ff}
 .red{color:#ff8e79}
 .cross{color:#f4ce84;width:22px;height:22px}
-#focus{position:relative;background:#111c20}
-#screen{aspect-ratio:16/9;cursor:pointer}
-#event{position:absolute;top:10px;left:10px;background:#101921dd;color:#fff3cf;padding:3px 9px;font-size:13px;pointer-events:none}
-#finished,#loading{position:absolute;inset:0;display:grid;place-items:center;font:24px var(--pixel);text-shadow:0 2px #000;background:#0d1721ab;pointer-events:none}
-#loading{background:var(--ink);color:var(--gold)}
+#focus{position:relative;background:#111c20;aspect-ratio:2;overflow:hidden;touch-action:none;user-select:none;cursor:pointer}
+#focus.zoomed{cursor:grab}#focus.dragging{cursor:grabbing}
+#screen{position:absolute;inset:0;transform-origin:0 0;height:100%}
+#finished,#loading{position:absolute;display:grid;place-items:center;font:24px var(--pixel);text-shadow:0 2px #000;pointer-events:none;color:var(--gold)}
+#loading{inset:0;background:var(--ink)}
+#finished{left:50%;transform:translateX(-50%);bottom:10px;text-align:center;background:#0d1721eb;padding:6px 12px;width:max-content;max-width:95%;overflow-wrap:anywhere}
+#camera{display:flex;align-items:center;height:44px;background:#202e36;color:#cad6db;border-top:2px solid #101820;padding:0 8px;font-size:14px}
+#event{padding-left:6px;color:#f2e2bd;white-space:nowrap}
+#camera small{padding-left:18px;color:var(--muted)}
+#fit{margin-left:auto}
+#camera button{height:36px;padding:0 14px}
+#camera [aria-pressed=true]{color:var(--gold);background:#101c24;box-shadow:inset 0 -2px var(--gold)}
+#minus{margin-left:14px;border-left:1px solid #46515a}
+#camera #minus,#camera #plus{width:38px;padding:0;font:22px var(--number);color:var(--gold)}
+#zoom{font:14px var(--number);text-align:center;width:42px}
 .controls{height:52px;gap:12px;padding:0 14px;background:#19252d;border-top:2px solid #101820;box-shadow:inset 0 1px #3b4d57}
 .controls button{display:flex;align-items:center;justify-content:center;height:36px;min-width:28px}
 .controls time,.match time{font:15px var(--number)}
@@ -100,8 +118,8 @@ h2 svg{width:25px;height:25px}
 #ladder{overflow:auto;height:0;flex:1;scrollbar-color:#75838b var(--slate);scrollbar-width:thin}
 table{border-collapse:collapse;width:100%;text-align:center;table-layout:fixed;height:100%}
 th{color:var(--muted);background:#121d25;font-size:13px;height:32px;font-weight:400;position:sticky;top:0}
-th:first-child{width:12%}
-th:nth-child(2){text-align:left;width:29%;padding-left:6px}
+th:first-child{width:11%}
+th:nth-child(2){text-align:left;width:30%;padding-left:6px}
 th:nth-last-child(2){width:14%}
 th:last-child{width:17%}
 td{padding:0;font:16px var(--number);color:#d0d9d9;height:50px}
@@ -158,6 +176,12 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   td,.bot{height:44px}
   .controls{gap:8px;padding:0 8px}
 }
+@media(min-width:935px) and (max-width:1120px) {
+  .fixture{gap:8px}.fixture div{gap:5px}.fixture b{font-size:20px}
+  .fixture>div>svg{display:none}.stats{font-size:14px;gap:4px}
+  #camera small{display:none}
+}
+@media(max-width:650px),(pointer:coarse){#camera small{display:none}}
 @media(max-width:934px) {
   main{width:min(718px,96vw)}
   .desk{display:block}
@@ -179,12 +203,22 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   nav{font-size:13px}
   nav button,nav a{padding:0 8px;height:34px}
   nav svg{display:none}
+  #archive small{display:inline}#archive span{display:none}
   .fixture{height:40px;gap:11px}
   .fixture div{gap:4px}
   .fixture meter{width:30%;height:6px}
   .fixture svg{width:18px}
   .fixture b{font-size:20px}
-  #event{top:6px;left:6px;font-size:11px}
+  .stats{font-size:12px;gap:3px}
+  .stats svg{width:14px;height:14px}
+  .blue .population{margin-right:3px}.red .population{margin-left:3px}
+  .blue .build-count,.red .build-count{margin:0}
+  #camera{height:38px;font-size:12px;padding:0 2px 0 4px}
+  #camera button{height:34px;padding:0 9px}
+  #camera #minus,#camera #plus{width:34px}
+  #minus{margin-left:6px}
+  #zoom{width:35px;font-size:12px}
+  #finished{font:600 15px system-ui}
   #full{font-size:13px;padding-left:9px;gap:4px}
   #full svg{display:none}
   .controls{height:44px;gap:5px}
@@ -210,11 +244,23 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   footer{gap:15px}
   footer span{display:none}
 }
+@media(max-width:500px) {
+  .fixture>div>svg{display:none}
+  .fixture{padding-inline:6px;gap:6px}
+  .fixture b{font-size:17px}
+}
 @media(max-width:380px) {
   .brand div{letter-spacing:0;padding:0 4px}
   h1{font-size:30px}
   nav a,nav button{padding-inline:6px}
   .fixture meter{display:none}
+  .fixture{padding-inline:3px;gap:3px}
+  .fixture b{font-size:15px}
+  .stats{font-size:11px;gap:1px}
+  #camera button{padding-inline:6px}
+  #camera #minus,#camera #plus{width:29px}
+  #minus{margin-left:2px}
+  #event{padding-left:2px}
   .controls time:last-of-type{display:none}
   .avatar{width:24px;height:24px}
   .challenge{padding:8px 5px;gap:4px}

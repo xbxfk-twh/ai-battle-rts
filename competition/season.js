@@ -39,7 +39,7 @@ function fixtures(players) {
       const other=opponent==='kestrel'?house[0]:{id:opponent,file:opponent};
       const [blue,red]=seat?[other,player]:[player,other];
       games.push({size,seed,blue:blue.id,red:red.id,challenge:opponent==='kestrel',
-        specs:[blue.file,red.file],href:'games/'+[size,seed,blue.id,red.id].join('-')+'.html'});
+        specs:[blue.file,red.file],href:'matches/'+[size,seed,blue.id,red.id].join('-')+'.html'});
     }
   }
   return games;
@@ -78,8 +78,15 @@ async function judge(fixture) {
 }
 
 // Curated opening shots. Retain just the three order logs while scoring.
-const features=new Set(['games/small-52-bastion-kestrel.html',
-  'games/medium-53-kestrel-flank.html','games/large-51-forge-kestrel.html']);
+const features=new Set(['matches/small-52-bastion-kestrel.html',
+  'matches/medium-53-kestrel-flank.html','matches/large-51-forge-kestrel.html']);
+
+function selectFeatures(schedule) {
+  return new Set(maps.map(size=>{
+    const pool=schedule.filter(g=>g.size===size);
+    return (pool.find(g=>features.has(g.href))||pool.find(g=>g.challenge)||pool[0]).href;
+  }));
+}
 
 function publish(folder,data,clips) {
   const board=require('../js/ui/board.js');
@@ -96,11 +103,11 @@ function publish(folder,data,clips) {
 
 async function main(args) {
   const str={type:'string'};
-  const {values:v}=parseArgs({args,options:{entry:str,check:str,out:str,jobs:str,help:{type:'boolean',short:'h'}}});
+  const {values:v}=parseArgs({args,options:{entry:str,check:str,out:str,jobs:str,archive:str,help:{type:'boolean',short:'h'}}});
   if (v.help) return console.log([
     'node competition/season.js --check entries/login.bot.js   (one match)',
     'node competition/season.js --entry entries/login.bot.js   (practice season)',
-    'node competition/season.js [--out NEW_FOLDER] [--jobs 2]  (all entries)'
+    'node competition/season.js [--out NEW_FOLDER] [--jobs 2] [--archive SEASON_ONE_FOLDER]  (all entries)'
   ].join('\n'));
   if (v.entry!==undefined && v.check!==undefined) throw Error('Choose either --entry or --check');
   const jobs=Number(v.jobs??Math.min(2,availableParallelism()));
@@ -114,8 +121,9 @@ async function main(args) {
   const folder=path.resolve(v.out??path.join(root,'runs','season-'+Date.now()));
   fs.mkdirSync(path.dirname(folder),{recursive:true});
   fs.mkdirSync(folder);
-  fs.mkdirSync(path.join(folder,'games'));
+  fs.mkdirSync(path.join(folder,'matches'));
   const schedule=fixtures(players),games=new Array(schedule.length),clips={};
+  const selected=selectFeatures(schedule);
   let next=0,done=0,failed=false;
   async function run() {
     while (!failed && next<schedule.length) {
@@ -123,7 +131,7 @@ async function main(args) {
       try {
         const {log,row}=await judge(fixture);
         games[i]=row;
-        if (features.has(row.href)) clips[row.size]={href:row.href,log};
+        if (selected.has(row.href)) clips[row.size]={href:row.href,log};
         fs.writeFileSync(path.join(folder,row.href),render(log,true));
         if (++done%6===0) console.log(done+'/'+schedule.length,row.href);
       } catch (err) {
@@ -134,9 +142,23 @@ async function main(args) {
   }
   await Promise.all(Array.from({length:jobs},run));
   const boards=standings(players,games);
-  publish(folder,{repo,season:1,seeds,players:players.map(({file,...p})=>p),boards,games},clips);
+  if (v.archive) addArchive(folder,path.resolve(v.archive));
+  publish(folder,{repo,season:2,seeds,players:players.map(({file,...p})=>p),boards,games,archive:!!v.archive},clips);
   console.log('Report:',path.join(folder,'index.html'));
   for (const size of maps) console.log(size,boards[size].map(r=>r.id+' '+r.points+'/18').join(', '));
 }
 if (require.main===module) main(process.argv.slice(2)).catch(err=>{console.error(err.message);process.exitCode=1;});
-module.exports={entry,entrants,fixtures,standings,judge,features,publish};
+// Keep season-one deep links stable. Its replays use the original renderer
+// and rules shipped at the end of the first season.
+function addArchive(folder,archive) {
+  const first=JSON.parse(fs.readFileSync(path.join(archive,'scores.json'),'utf8'));
+  if (first.season!==1||!first.games.every(g=>/^games\/[a-z0-9-]+\.html$/.test(g.href)))
+    throw Error('Expected the season 1 site');
+  fs.cpSync(archive,path.join(folder,'season-1'),{recursive:true});
+  fs.mkdirSync(path.join(folder,'games'));
+  for (const {href} of first.games) {
+    const url='../season-1/'+href;
+    fs.writeFileSync(path.join(folder,href),`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${url}"><a href="${url}">第 1 赛季回放</a>`);
+  }
+}
+module.exports={entry,entrants,fixtures,standings,judge,features,publish,selectFeatures,addArchive};

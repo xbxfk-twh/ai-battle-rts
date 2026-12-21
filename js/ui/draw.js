@@ -13,11 +13,14 @@ function setPineIcon() {
 }
 
 function renderer(canvas, frames) {
-  const ctx=canvas.getContext('2d'), {field,water,canopy}=makeField(frames[0]);
+  const screen=canvas.getContext('2d');
+  let ctx=screen;
+  const {field,water,canopy}=makeField(frames[0]);
   const ink='#252336', gold='#ffca3d', light='#fff5bc';
   const colors=[
     ['#142762','#154dcb','#2e89ff','#79d9ff'],
-    ['#6c1e37','#b5203e','#f74635','#ff9364']
+    ['#6c1e37','#b5203e','#f74635','#ff9364'],
+    ['#563732','#965f3d','#cb945e','#f4c486']
   ];
   const ground='#b99b50', wood='#75452b';
   const px=n=>n*16+8;
@@ -32,6 +35,10 @@ function renderer(canvas, frames) {
   function bar(x,y,w,f,c) {
     box(x-w/2-1,y-1,w+2,4,ink);
     box(x-w/2,y,Math.ceil(w*Math.max(0,Math.min(f,1))),2,c);
+  }
+  function health(x,y,w,hp,c) {
+    box(x-w/2-1,y-1,w+2,3,'#1d1a29bb');
+    box(x-w/2,y,Math.ceil(w*hp),1,c);
   }
   function ore(x,y) {
     box(x-3,y-2,7,5,'#8f4e22');
@@ -62,14 +69,19 @@ function renderer(canvas, frames) {
   }
 
   const W=frames[0].terrain[0].length, area=W*frames[0].terrain.length;
+  // Older maps use the original training and construction times.
+  const size=frames[0].size;
+  const types=size&&Pine.sizes[size].width!==W?Pine.rulesFor(size,true).types:Pine.types;
   const trails=[], visits=new Map(), last=new Map();
   // Store distance at each frame boundary, so stopping, turning and seeking
   // keep the same foot plant. Gaits advance in pixels, not wall-clock time.
   const gait=frames.map(frame=>{
-    const phases=new Float32Array(frame.units.length*2);
-    frame.units.forEach((u,i)=>{
+    const phases=new Float32Array((frame.units.length+(frame.creeps?.length||0))*2);
+    for(let i=0;i<phases.length/2;i++) {
+      const u=i<frame.units.length?frame.units[i]:frame.creeps[i-frame.units.length];
       const key=u.y*W+u.x;
-      const leg=last.get(u.id) || {distance:u.id*5,face:u.side?-1:1,key};
+      const leg=last.get(u.id) || {distance:Math.abs(u.id%32)*5+1,
+        face:u.side===2?(u.x<W/2?1:-1):u.side?-1:1,key};
       if(leg.key!==key) {
         const prev=leg.key;
         const edge=Math.min(prev,key)*area+Math.max(prev,key), count=(visits.get(edge)||0)+1;
@@ -82,7 +94,7 @@ function renderer(canvas, frames) {
       phases[i*2+1]=u.walk?16*Math.hypot(u.x-u.fromX,u.y-u.fromY)/u.span:0;
       leg.distance+=phases[i*2+1];
       last.set(u.id,leg);
-    });
+    }
     return phases;
   });
 
@@ -130,9 +142,12 @@ function renderer(canvas, frames) {
       box(x-j,y+j,j+1,1,c[2]);
       box(x-j,y+j,2,1,c[3]);
       if(j%4===0) box(x-j+1,y+j,w+2*j,1,c[0]);
+      if(j%4===1) for(let d=3;d<w+2*j-3;d+=5) box(x-j+d,y+j,3,1,c[2]);
     }
     box(x-r,y+r,w+2*r+1,3,ink);
     box(x-r+1,y+r,w+2*r-1,1,gold);
+    box(x-1,y-1,w+3,2,c[0]);
+    box(x,y-1,w+1,1,c[3]);
   }
   function stone(x,y,w,h) {
     box(x-1,y-1,w+2,h+3,ink);
@@ -148,14 +163,24 @@ function renderer(canvas, frames) {
   function gate(x,y) {
     box(x-7,y-11,14,12,ink);
     box(x-5,y-14,10,3,ink);
-    for(let i=-5;i<6;i+=3) box(x+i,y-10,2,11,wood);
+    box(x-6,y-13,12,13,'#713b27');
+    for(let i=-5;i<6;i+=3) {
+      box(x+i,y-11,2,12,wood);
+      box(x+i,y-11,1,10,'#ad6733');
+    }
+    box(x,y-12,1,13,ink);
+    box(x-2,y-14,4,2,'#e7d5a6');
+    for(let i=-5;i<6;i+=3) box(x+i,y-13,2,4,ink);
     box(x-5,y-9,10,1,'#dfa64f');
     box(x-5,y-4,10,1,'#dfa64f');
   }
-  function castle(x,y,c,t) {
+  function castle(x,y,c) {
     stone(x-11,y-39,22,32);
     roof(x,y-52,13,c);
-    flag(x,y-52,c,t);
+    for(const i of [-9,8]) {
+      box(x+i-2,y-38,4,18,'#807984');
+      box(x+i-1,y-38,2,17,'#fff1c5');
+    }
     for(const i of [-6,4]) box(x+i,y-35,3,8,ink);
     box(x-2,y-34,4,10,c[1]);
     box(x-1,y-32,2,3,light);
@@ -172,13 +197,19 @@ function renderer(canvas, frames) {
       box(x+i-1,y-11,2,3,light);
     }
     gate(x,y);
+    for(const i of [-9,8]) {
+      box(x+i,y-11,2,6,ink);
+      box(x+i-1,y-12,4,4,'#cd5522');
+      box(x+i,y-13,2,4,'#ffe884');
+    }
   }
   function tower(x,y,c) {
     stone(x-6,y-21,12,21);
     stone(x-8,y-24,16,8);
     roof(x,y-33,9,c);
     box(x-5,y-22,10,4,ink);
-    box(x-1,y-22,2,4,gold);
+    for(const i of [-3,2]) box(x+i,y-22,1,4,gold);
+    for(const i of [-8,6]) box(x+i,y-17,3,3,wood);
     box(x-4,y-14,8,9,c[1]);
     box(x-4,y-14,5,7,c[2]);
     box(x-1,y-12,2,4,light);
@@ -186,13 +217,21 @@ function renderer(canvas, frames) {
   function hall(x,y,c,camp) {
     const w=camp?16:20;
     stone(x-w,y-22,2*w,22);
+    box(x+10,y-39,6,12,ink);
+    box(x+11,y-38,4,9,'#756172');
+    box(x+10,y-38,7,2,'#c0ad8f');
     roof(x-9,y-36,14,c,18);
+    for(const i of [-w,w-3]) {
+      box(x+i,y-22,3,22,wood);
+      box(x+i,y-22,1,18,'#ffc970');
+    }
     for(let i=-w;i<w;i+=8) {
       box(x+i,y-19,3,18,wood);
       box(x+i,y-19,1,17,'#dda15d');
     }
     if(camp) {
       box(x-11,y-19,22,20,ink);
+      for(let i=-9;i<10;i+=5) box(x+i,y-18,2,14,'#4b3732');
       for(let j=-9;j<8;j+=9) {
         box(x+j,y-9,8,10,wood);
         box(x+j+1,y-8,6,6,'#ce8a41');
@@ -221,10 +260,54 @@ function renderer(canvas, frames) {
       for(let j=-5;j<=5;j++) for(const d of [-1,1]) box(x+j*d,y-24+j,2,2,j>2?gold:'#fff9d8');
     }
   }
+  function farm(x,y,c) {
+    // A thatched croft, with the team colour on its eaves and shutters.
+    box(x-7,y-10,14,11,ink);
+    box(x-6,y-9,12,8,'#e6bd73');
+    box(x-5,y-8,1,8,wood);
+    box(x+4,y-8,1,8,wood);
+    box(x-3,y-6,4,7,ink);
+    box(x-2,y-5,2,5,'#975832');
+    box(x+2,y-6,3,4,c[1]);
+    box(x+3,y-5,1,2,light);
+    box(x+3,y-16,3,6,wood);
+    box(x+3,y-16,3,2,'#9c8580');
+    for(let j=0;j<7;j++) {
+      box(x-2-j,y-17+j,5+2*j,2,ink);
+      box(x-1-j,y-17+j,3+2*j,1,j%3?'#d99037':'#f6c465');
+      box(x-1-j,y-17+j,2,1,light);
+      box(x+1,y-17+j,j+1,1,j%3?'#a25f2c':'#c78940');
+    }
+    box(x-8,y-10,17,3,c[0]);
+    box(x-7,y-10,15,2,c[2]);
+    box(x-1,y-12,3,4,c[2]);
+    for(const i of [-7,-5,5,7]) {
+      box(x+i,y-4,1,6,wood);
+      box(x+i,y-5,2,3,'#d4a334');
+      box(x+i,y-5,1,2,light);
+    }
+  }
+  // Keep stonework and roofs in small shared stamps. Only the moving flag,
+  // construction stencil and damage effects need painting per frame.
+  const structures=colors.slice(0,2).map(c=>{
+    const table={};
+    for(const kind of ['base','tower','farm','barracks','camp']) {
+      const img=document.createElement('canvas');
+      img.width=64; img.height=64;
+      ctx=img.getContext('2d');
+      if(kind==='base') castle(32,58,c);
+      else if(kind==='tower') tower(32,58,c);
+      else if(kind==='farm') farm(32,58,c);
+      else hall(32,58,c,kind==='camp');
+      table[kind]=img;
+    }
+    return table;
+  });
+  ctx=screen;
   function building(b,t) {
-    const c=colors[b.side], spec=Pine.types[b.kind], outpost=b.kind==='tower';
+    const c=colors[b.side], spec=types[b.kind], outpost=spec.r===0;
     const x=px(b.x), y=px(b.y)+(outpost?6:16), w=outpost?9:23;
-    const h=outpost?33:b.kind==='base'?52:36;
+    const h=b.kind==='farm'?17:outpost?33:b.kind==='base'?52:36;
     const progress=b.left?1-b.left/spec.build:1;
     for(let i=-w;i<=w;i+=2) {
       const r=Math.round(Math.sqrt(w*w-i*i)), edge=(i*i)%5;
@@ -242,9 +325,8 @@ function renderer(canvas, frames) {
       ctx.rect(x-w-3,y-h*progress,w*2+6,h+3);
       ctx.clip();
     }
-    if(outpost) tower(x,y,c);
-    else if(b.kind==='base') castle(x,y,c,t);
-    else hall(x,y,c,b.kind==='camp');
+    ctx.drawImage(structures[b.side][b.kind],x-32,y-58);
+    if(b.kind==='base') flag(x,y-52,c,t);
     if(b.left) {
       ctx.restore();
       const top=y-8-Math.floor(h*progress);
@@ -258,7 +340,7 @@ function renderer(canvas, frames) {
       box(x-w+3,top+1,6,4,c[2]);
       bar(x,y+3,w*1.5|0,progress,gold);
     } else {
-      if(b.training) bar(x,y+3,28,1-b.training.left/Pine.types[b.training.kind].train,c[3]);
+      if(b.training) bar(x,y+3,28,1-b.training.left/types[b.training.kind].train,c[3]);
       if(b.hp<spec.hp) bar(x,y-h-(b.kind==='base'?20:5),w*1.5|0,b.hp/spec.hp,c[2]);
       if(b.hp<spec.hp*.6) for(let i=0;i<6;i++) {
         const d=(t+i*7)%31;
@@ -286,7 +368,7 @@ function renderer(canvas, frames) {
   }
   function contact(x,y,target,dt) {
     const [a,b]=position(target,dt);
-    const r=target.kind==='tower'?6:Pine.types[target.kind]?.r?20:4;
+    const r=types[target.kind]?.r===0?6:types[target.kind]?.r?20:4;
     const k=r/Math.max(1,Math.abs(x-a),Math.abs(y-b));
     return [a+(x-a)*k,b-3+(y-b)*k];
   }
@@ -295,7 +377,7 @@ function renderer(canvas, frames) {
   // from that tick and its actual target, including automatic counterattacks.
   const actions=frames.map(()=>[]);
   function entity(f,id) {
-    return f.units.find(u=>u.id===id)||f.buildings.find(b=>b.id===id);
+    return f.units.find(u=>u.id===id)||f.buildings.find(b=>b.id===id)||f.creeps?.find(u=>u.id===id);
   }
   for(let i=1;i<frames.length;i++) for(const [from,to] of frames[i].hits) {
     const prev=frames[i-1], a=entity(prev,from), b=entity(prev,to);
@@ -306,7 +388,7 @@ function renderer(canvas, frames) {
     const release=i-flight;
     const f=frames[Math.floor(release)], source=entity(f,from)||a;
     const [sx,sy]=position(source,release%1);
-    const wind=a.kind==='giant'?5:a.kind==='rider'?2.7:3;
+    const wind=a.kind==='giant'?5:a.kind==='bear'?4:a.kind==='rider'?2.7:3;
     const action={from,to,kind:a.kind,tx,ty,sx,sy:sy-(a.kind==='bow'?3:16),
       wind,release,hit:i,flight,dead:!entity(frames[i],to),side:b.side};
     for(let j=Math.max(0,Math.floor(release-wind));j<=Math.min(i+4,frames.length-1);j++) actions[j].push(action);
@@ -328,80 +410,310 @@ function renderer(canvas, frames) {
       box(x-1,y-2,2,1,d===1?c[3]:c[1]);
     }
   }
-  function horse(c,phase,moving,bob) {
+  // Original pixel masks, baked once per palette. The feet, shields,
+  // weapons, heads of animals and tails move independently of these layers.
+  const masks={
+    worker:`
+      ..####..
+      .#ttto#.
+      #oooooo#
+      .#spp#p#
+      .#rpptt#
+      .#11oo#.
+      .#ttro#.
+      ..#rrr#.
+    `,
+    bow:`
+      .....#####...
+      ...##33222#..
+      ..#33222111#.
+      .#322211000#.
+      .#2210#####0#
+      #2210#pppppp#
+      #110#rp#pp#p#
+      .#110#tttptt#
+      ..#112322221#
+      .#322211110#.
+      .#22122ro11#.
+      #210111oro0#.
+      #10#rrorrr#..
+      #0#0211y10#..
+      ##.#######...
+    `,
+    guard:`
+      ....#####......
+      ..##33221#.....
+      .#32221110#....
+      #2110#yyy#.....
+      #10##mmwww##...
+      .##smwmmmmss#..
+      ..#smsmssdsd#..
+      ..#dssddddd##..
+      ..#d#########..
+      ..#ds#w##w#s#..
+      ..#ds#####sd#..
+      ...#dsdddsd#...
+      ..##22211#ss#..
+      .#sm#1110#sd#..
+      .#ds#sssds##...
+      ..#rrryyrr#....
+      .#22111100#....
+      .##########....
+    `,
+    giant:`
+      ......######.......
+      .##..#ayyyyo#..##..
+      .#y##yyaaaayy##y#..
+      .#ay#yyayooyy#ya#..
+      ..#oyyooyooyyyo#...
+      ...#ooooyooooo#....
+      ...#r########r#....
+      ...#o#ww##ww#y#....
+      ...#yo######oy#....
+      .####yaoyyoyy####..
+      #322#0oyyyyo#232#..
+      #3112#22111#21112#.
+      #y221#s3mm3s#2211#.
+      #1221#ssyysd#1110#.
+      .#111#ddssdd#000#..
+      ..##rrooyyoorr##...
+      ...#1122yy1110#....
+      ..#221100001110#...
+      ..##############...
+    `,
+    rider:`
+      ..######......
+      .#332222###...
+      #2211111121#..
+      #110###yy##...
+      .##..#mwmsd#..
+      ....#mmssdsd#.
+      ....#dssyyyyo#
+      ....#d#######.
+      ....#ds#w##w#.
+      ..###dssddsd#.
+      .#2332#dddd#..
+      #32211#21110#.
+      #21100#11yo0#.
+      #10###sddd#...
+      ##...#####....
+    `,
+    horse:`
+      ............###......
+      ...........#rrr##....
+      ..........#roooy#....
+      .........#roottto#...
+      .........#roy#yyo#...
+      ........#roooyoyo###.
+      ..#######royoyoottt#.
+      .#t#00000#ooyoorott#.
+      #oo#12211#ooyor####..
+      #to#32221#ooyo#......
+      #oo#21111#ryy#.......
+      #or#11100#roy#.......
+      #or#yyyyo#roy#.......
+      .#r######rrr#........
+      .###########.........
+    `,
+    wolf:`
+      ....###......
+      .###mmm###...
+      #mmsssmdss##.
+      #ssdsdssddsm#
+      #dsdddsdssmw#
+      .#dssmmsmmw#.
+      .##dd###ds#..
+      ..###..###...
+    `,
+    snout:`
+      .#...#....
+      #s###s#...
+      #smmms#...
+      #dsm###...
+      #ms#y#wm##
+      .#mmwww###
+      ..#wwmm#..
+      ...####...
+    `,
+    bear:`
+      ......#####......
+      ...###ttooo##....
+      .##ttoooooto##...
+      #ottooottooooo#..
+      #oooooorrooorrro#
+      #oorooroorroooro#
+      #oroorrroooorrrr#
+      #roorroorrrrorrr#
+      #rrrorrroorrrrr#.
+      .#rrrrrrrrrrrr#..
+      ..############...
+    `,
+    muzzle:`
+      .###...###...
+      #otr###otr#..
+      #rootttoor#..
+      .#tootooto#..
+      .#o#oro#oo#..
+      .#orooottt##.
+      .#rooottt####
+      ..#rotttt###.
+      ..#rrtttt#...
+      ...######....
+    `
+  };
+  const sprites=colors.map((c,side)=>{
+    const palette={'#':ink,d:'#4a536b',s:'#8d9eb7',m:'#d0e1ed',w:'#fffae5',
+      a:'#fff5b8',y:'#fdc950',r:'#65352b',o:'#ac632f',t:'#e19b50',p:'#ffc180',...c};
+    const table={};
+    for(const [name,mask] of Object.entries(masks)) {
+      if((side===2)!==['wolf','snout','bear','muzzle'].includes(name)) continue;
+      const rows=mask.trim().split(/\s+/);
+      const img=document.createElement('canvas'), g=img.getContext('2d');
+      img.width=Math.max(...rows.map(row=>row.length));
+      img.height=rows.length;
+      const paint=name==='worker'?{...palette,'#':'#534538',1:c[1],r:'#755a40',o:'#96734c',
+        t:'#c1a279',s:'#876844',p:'#ddae79'}:palette;
+      rows.forEach((row,y)=>[...row].forEach((v,x)=>{
+        if(v!=='.') { g.fillStyle=paint[v]; g.fillRect(x,y,1,1); }
+      }));
+      table[name]=img;
+    }
+    return table;
+  });
+  function horse(u,phase,bob) {
+    const gait=u.walk?1:0;
     for(let i=0;i<4;i++) {
-      const a=phase+[0,2.8,.9,3.7][i], x=i%2?5:-5;
-      const hoof=x+(moving?5*cos(a):i<2?-2:1);
-      const y=moving?Math.min(0,sin(a))*4:0;
+      const a=phase+[0,2.8,.9,3.7][i], x=i%2?4:-5;
+      const hoof=x+(gait?5*cos(a):i<2?-2:1);
+      const y=gait?Math.min(0,sin(a))*4:0;
       const knee=(hoof+x)/2+(i%2?1:-1);
       line(x,-7+bob,knee,y-4,i<2?ink:wood,3);
       line(knee,y-4,hoof,y-1,i<2?ink:'#a6552d',2);
       box(hoof-1,y-2,3,2,ink);
     }
-    const tail=moving?Math.round(3*sin(phase)):0;
     ctx.translate(0,bob);
-    line(-7,-12,-13,-8+tail,ink,3);
-    box(-8,-12,16,8,ink);
-    box(-7,-11,14,5,'#995135');
-    box(-2,-10,8,5,c[2]);
-    box(-2,-6,8,1,gold);
-    box(4,-17,7,11,ink);
-    box(5,-15,5,8,'#c2783c');
-    box(8,-13,5,5,ink);
-    box(8,-12,4,3,'#ffc982');
-    box(7,-14,2,2,ink);
-    box(3,-9,7,2,c[2]);
-    ctx.translate(-3,-9);
+    const tail=gait?Math.round(2*sin(phase)):0;
+    line(-7,-10,-13,-7+tail,ink,3);
+    line(-7,-10,-13,-7+tail,wood);
+    ctx.drawImage(sprites[u.side].horse,-8,-18);
+    box(7,-19,2,3,ink);
+    box(7,-17,1,2,'#c67539');
+    line(2,-10,8,-12,ink);
+    ctx.translate(-3,-10);
+    box(0,-3,3,7,ink);
+    box(1,-2,1,5,'#9b5429');
+    box(0,3,5,2,ink);
+    box(1,3,3,1,gold);
   }
-  function worker(c,cargo) {
-    box(-4,-10,8,8,ink);
-    box(-3,-6,6,4,c[1]);
-    box(-3,-6,4,2,c[3]);
-    box(-5,-12,10,7,ink);
-    box(-3,-11,7,5,'#f5ad6c');
-    box(2,-9,1,2,ink);
-    box(-4,-15,8,4,ink);
-    box(-3,-14,6,3,c[2]);
-    box(-5,-11,11,1,c[0]);
-    box(1,-13,2,2,gold);
-    if(cargo) {
-      box(-8,-9,6,7,wood);
-      ore(-6,-8);
+
+  function worker(u,step,lift,bob,active,aim,wind,drive,back,hit) {
+    for(const d of [-1,1]) {
+      const x=d*(1+step*2);
+      box(x-1,-3,2,3+Math.min(0,d*lift),'#5b4634');
     }
+    ctx.translate(0,Math.round(bob/2));
+    ctx.drawImage(sprites[u.side].worker,-4,-10);
+    if(u.cargo) {
+      box(-5,-6,4,5,'#68513b');
+      box(-5,-6,3,3,'#ae8958');
+      box(-4,-7,2,2,'#c3a06b');
+      box(-5,-5,3,1,'#805c3a');
+    }
+    let x=2-step*2,y=-4;
+    if(active) {
+      const a=mix(mix(-.7,-2.1,wind),aim,drive);
+      const force=drive*(1-back);
+      x=2+cos(a)*(2+force*2); y=-4+sin(a)*(2+force*2);
+      const tx=x+cos(a)*3, ty=y+sin(a)*3;
+      line(x,y,tx,ty,wood);
+      box(tx-1,ty-1,2,2,'#6c6760');
+    }
+    line(1,-5,x,y,'#806348',2);
+    box(x-1,y-1,2,2,'#cea173');
+    if(hit) box(-3,-8,6,5,'#ffe4a955');
   }
+
   function soldier(u,c,step) {
-    const bow=u.kind==='bow', big=u.kind==='giant';
-    const w=big?7:5, h=big?13:10;
-    box(-w-3,-h+1,w+5,h-3,c[0]);
-    box(-w-3,-h+2,w+3,h-6,c[2]);
-    box(-w-3+step,-6,3,3,c[1]);
-    box(-w,-h,w*2,h-2,ink);
-    box(1-w,1-h,w*2-2,h-5,c[2]);
-    box(-w,-6,w*2,2,c[1]);
-    box(-1,-6,3,2,gold);
-    box(-w,-h-5,2*w+2,9,ink);
-    box(2-w,-h-7,2*w-2,3,ink);
-    box(1-w,-h-4,2*w,6,bow?c[1]:big?'#c1792c':'#81849a');
-    box(2-w,-h-6,2*w-3,4,bow?c[2]:big?gold:'#d4dae0');
-    box(1-w,-h-5,w,2,bow?c[3]:big?light:'#fdf8e8');
-    box(-1,-h-2,w+2,4,ink);
-    box(1,-h-1,1,2,light);
-    box(w-1,-h-1,1,2,light);
-    if(bow) {
-      box(-6,-h-4,3,6,c[2]);
-      box(-4,-h+2,9,2,c[3]);
+    const img=sprites[u.side][u.kind];
+    if(u.kind==='bow') {
+      line(-5,-4,-8,-11,ink,3);
+      for(const a of [-1,1]) {
+        line(-6,-6,-8+a,-13+a,wood);
+        box(-9+a,-14+a,2,3,'#ede9cf');
+      }
+    } else if(u.kind==='rider') {
+      const tail=Math.round(-9+step);
+      line(-4,-7,tail,-5,c[0],7);
+      line(-4,-8,tail,-6,c[2],5);
+      line(-4,-9,tail,-7,c[3]);
     } else {
-      box(-5,-h-9,7,3,ink);
-      box(-6,-h-9,7,2,c[2]);
-      box(-7,-h-8+step,3,3,c[1]);
-      box(-w,-h-3,2*w+2,1,big?gold:c[1]);
-      const x=-w-2+step*2;
-      box(x,-9,w+2,7,ink);
-      box(x+2,-3,w-2,2,ink);
-      box(x+1,-8,w,5,big?gold:'#f9eabe');
-      box(x+2,-7,w-2,5,c[2]);
-      box(x+3,-7,1,3,c[3]);
+      const tail=-8+step*2;
+      line(-4,-10,tail,-5,c[0],5);
+      line(-4,-10,tail,-5,c[2],3);
     }
+    ctx.drawImage(img,-Math.floor(img.width/2),-img.height-2);
+    if(u.kind==='guard'||u.kind==='giant') {
+      const big=u.kind==='giant', x=(big?-10:-8)+Math.round(step*1.4);
+      const edge=big?gold:'#e3f3ff', w=big?10:9;
+      box(x,-11,w,8,ink);
+      box(x+1,-4,w-2,2,ink);
+      box(x+1,-10,w-2,6,edge);
+      box(x+2,-4,w-4,1,edge);
+      box(x+2,-9,w-4,6,c[2]);
+      box(x+3,-5,w-5,2,c[1]);
+      box(x+3,-9,1,3,c[3]);
+      if(big) box(x+4,-8,2,2,light);
+    }
+  }
+
+  function beast(u,x,y,phase,start,t,action,hit) {
+    const bear=u.kind==='bear', img=sprites[2], c=bear?'#87502f':'#8092a7';
+    const face=Math.sign(action?.tx-x)||Math.sign(start);
+    const age=action?t-action.release:-100;
+    const wind=smooth(1+age/(bear?4:2.5)), snap=smooth(1+age/1.1);
+    const drive=snap*(1-smooth((age-.3)/(bear?3:2)));
+    const load=wind*(1-snap);
+    const pace=u.walk?1:0, gait=sin(phase)*pace;
+    const bob=Math.round(pace?-Math.abs(gait)*(bear?1.5:2):.6*sin(t*.35+u.id));
+    const dx=action?clamp(Math.abs(action.tx-x)/8):1;
+    const dy=action?Math.sign(action.ty-y)*clamp(Math.abs(action.ty-y)/8):0;
+    const push=Math.round(((bear?2:4)*drive-2*load)*dx)-(hit?1:0);
+    const rise=Math.round(bob+3*dy*drive-(bear?3*load:drive));
+    shade(x,y+6,bear?10:7);
+    ctx.save();
+    ctx.translate(Math.round(x)+face*push,Math.round(y)+6);
+    ctx.scale(face,1);
+    if(!bear) {
+      line(-5,-8+rise,-11,-5+2*gait,ink,4);
+      line(-5,-8+rise,-11,-5+2*gait,c,2);
+      box(-13,-6+2*gait,2,2,'#e0dfd4');
+    }
+    for(let j=0;j<4;j++) {
+      const a=phase+[0,3,.9,3.9][j];
+      const hip=j%2?4:-5, leg=hip+(pace?cos(a)*3:j<2?-1:1);
+      const bottom=pace?Math.min(0,sin(a))*3:0;
+      if(bear&&j===3&&wind>0) continue;
+      line(hip,-6+rise,leg,bottom-1,j<2?ink:c,bear?4:2);
+      box(leg-1,bottom-2,bear?4:3,2,ink);
+    }
+    ctx.translate(0,rise);
+    ctx.drawImage(img[u.kind],bear?-9:-7,bear?-14:-11);
+    const head=(bear?1:3)+Math.round(2*drive-load);
+    const chin=Math.round((bear?-16:-13)+dy*drive*2);
+    ctx.drawImage(bear?img.muzzle:img.snout,head,chin);
+    if(bear&&wind>0) {
+      const pawX=6+7*drive, pawY=-1-13*load-7*drive+dy*5*drive;
+      line(3,-8,pawX,pawY,ink,6);
+      line(3,-8,pawX,pawY,'#a75c2e',4);
+      if(drive>.3) for(const a of [-2,0,2]) line(pawX,pawY+a,pawX+3,pawY+a+1,light);
+    } else if(!bear&&drive>.4) {
+      box(head+6,chin+6,4,2,ink);
+      box(head+7,chin+5,1,2,'#fffcea');
+    }
+    if(hit) box(-5,-10,11,6,'#f7d59052');
+    ctx.restore();
+    const hp=u.hp/types[u.kind].hp;
+    if(hp<1&&(action||hit||hp<.5)) health(x,y-(bear?14:11),bear?12:8,hp,'#ecc279');
   }
 
   function bow(step,angle,dt) {
@@ -423,8 +735,8 @@ function renderer(canvas, frames) {
     box(sx-1,sy-1,3,3,'#ffd99e');
   }
   function weapon(kind,step,c,dt,aim,reach,wind,drive,back) {
-    const rider=kind==='rider', hammer=kind==='giant', pick=kind==='worker';
-    const idle=(rider?-.75:pick?-1.25:-1.05)-step*.32;
+    const rider=kind==='rider', hammer=kind==='giant';
+    const idle=(rider?-.42:-.88)-step*.32;
     const up=rider?-.24:Math.min(-1.94,aim-1.95);
     const follow=(rider?0:hammer?.24:.63)*smooth(dt/.75);
     const a=mix(mix(mix(idle,up,wind),aim+follow,drive),idle,back);
@@ -440,12 +752,12 @@ function renderer(canvas, frames) {
       line(gx-6*dx,gy-6*dy,x,y,'#ffcb73');
       line(x-dx*4,y-dy*4,x,y,light,2);
       box(x-dx*5-1,y-dy*5,3,4,c[2]);
-    } else if(hammer || pick) {
+    } else if(hammer) {
       line(0,0,x,y,wood,3);
       line(0,0,x,y,'#efbc66');
-      const d=hammer?4:3;
-      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,ink,hammer?6:4);
-      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,hammer?'#ebaa4d':'#ced2d2',hammer?4:2);
+      const d=4;
+      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,ink,6);
+      line(x-d*dy,y+d*dx,x+d*dy,y-d*dx,'#ebaa4d',4);
       line(x-d*dy+dx,y+d*dx+dy,x+d*dy+dx,y-d*dx+dy,light);
     } else {
       if(dt> -1.1 && dt<.85) {
@@ -461,15 +773,16 @@ function renderer(canvas, frames) {
     box(gx-1,gy-1,3,3,'#fbc489');
   }
   function unit(u,x,y,i,t,byId,action,hit) {
-    const c=colors[u.side], spec=Pine.types[u.kind], n=Math.floor(t);
+    const c=colors[u.side], spec=types[u.kind], n=Math.floor(t);
     const workerUnit=u.kind==='worker', mounted=u.kind==='rider', heavy=u.kind==='giant';
     const start=gait[n][i*2], speed=gait[n][i*2+1];
-    const phase=(Math.abs(start)+speed*(t-n))*2*PI/(mounted?32:workerUnit?18:22);
+    const phase=(Math.abs(start)+speed*(t-n))*2*PI/(mounted?32:workerUnit?16:22);
+    if(u.side===2) return beast(u,x,y,phase,start,t,action,hit);
     const step=u.walk?cos(phase):0, lift=u.walk?sin(phase):0;
     const target=workerUnit && byId.get(u.order[1]);
     const working=!u.walk && target &&
       (u.order[0]==='mine' && u.work || u.order[0]==='build' &&
-       Math.max(Math.abs(u.x-target.x),Math.abs(u.y-target.y))<=Pine.types[target.kind].r+1);
+       Math.max(Math.abs(u.x-target.x),Math.abs(u.y-target.y))<=types[target.kind].r+1);
     let tx,ty,dt=-100,span=3;
     if(action) {
       tx=action.tx;
@@ -491,33 +804,35 @@ function renderer(canvas, frames) {
       +Math.round((heavy?3:1)*(wind-drive)*(1-back));
     const recoil=hit?1:0;
     const ox=Math.round(x)+(push-recoil)*face, oy=Math.round(y)+6;
-    shade(x,oy,workerUnit?5:mounted?10:7);
-    if(u.walk) dust(x,oy,u,phase,mounted);
+    shade(x,oy,workerUnit?4:mounted?10:7);
+    if(u.walk&&!workerUnit) dust(x,oy,u,phase,mounted);
     ctx.save();
     ctx.translate(ox,oy);
     ctx.scale(face,1);
-    if(mounted) horse(c,phase,!!u.walk,bob);
+    if(workerUnit) {
+      const aim=tx===undefined?0:Math.atan2(ty-oy+4,Math.abs(tx-ox));
+      worker(u,step,lift,bob,working||action,aim,wind,drive,back,hit);
+      ctx.restore();
+      if(working&&dt>=0&&dt<.7) box(tx,ty,1,1,'#deb96c');
+      if(u.hp<spec.hp&&(hit||u.hp<spec.hp*.5)) health(x,oy-13,6,u.hp/spec.hp,c[3]);
+      return;
+    }
+    if(mounted) horse(u,phase,bob);
     else {
       legs(step,lift,c);
       ctx.translate(0,bob);
     }
-    if(workerUnit) worker(c,u.cargo);
-    else soldier(u,c,step);
+    soldier(u,c,step);
     if(hit) box(-4,-12,9,9,'#ffe4a958');
-    const sx=mounted?1:Math.round((3-step*1.5)*facing), sy=workerUnit?-6:-8;
+    const sx=mounted?4:Math.round((4-step*1.5)*facing), sy=-8;
     ctx.translate(sx,sy);
     const dx=tx===undefined?10:(tx-ox)*face-sx+(mounted?3:0);
-    const dy=ty===undefined?0:ty-oy-sy-bob+(mounted?9:0);
+    const dy=ty===undefined?0:ty-oy-sy-bob+(mounted?10:0);
     const aim=Math.atan2(dy,dx);
     if(bowman) bow(step,aim,dt);
-    else if(!workerUnit || !u.cargo || action)
-      weapon(u.kind,step,c,dt,aim,Math.hypot(dx,dy),wind,drive,back);
+    else weapon(u.kind,step,c,dt,aim,Math.hypot(dx,dy),wind,drive,back);
     ctx.restore();
-    if(working && dt>=0 && dt<.85) {
-      box(tx-1,ty-1,3,3,light);
-      box(tx+3,ty-5,2,2,gold);
-    }
-    if(u.hp<spec.hp) bar(x,oy-(mounted?32:workerUnit?20:26),12,u.hp/spec.hp,c[3]);
+    if(u.hp<spec.hp) health(x,oy-(mounted?31:heavy?25:23),12,u.hp/spec.hp,c[3]);
   }
 
   function effects(events,t) {
@@ -535,7 +850,7 @@ function renderer(canvas, frames) {
         box(x-1,y-1,2,2,light);
       } else if(!struck.has(e.to)) {
         struck.add(e.to);
-        const heavy=kind==='giant';
+        const heavy=kind==='giant'||kind==='bear';
         if(age<.85) {
           box(tx-3,ty-1,7,2,light);
           box(tx-1,ty-3,2,7,light);
@@ -560,7 +875,7 @@ function renderer(canvas, frames) {
     const byId=new Map();
     for(const m of s.mines) { byId.set(m.id,m); mine(m,time); }
     for(const u of s.units) if(u.order[0]==='place') {
-      const [,kind,x,y]=u.order, c=colors[u.side][2], r=kind==='tower'?7:23;
+      const [,kind,x,y]=u.order, c=colors[u.side][2], r=types[kind].r===0?7:23;
       for(const i of [-r,r]) for(const j of [-r,r]) {
         box(px(x)+i-(i>0?5:0),px(y)+j,7,2,c);
         box(px(x)+i,px(y)+j-(j>0?5:0),2,7,c);
@@ -574,6 +889,7 @@ function renderer(canvas, frames) {
       if(time>=e.hit && time<e.hit+.8) hurt.add(e.to);
     }
     const units=s.units.map((u,i)=>[u,...position(u,time-n),i]);
+    if(s.creeps) for(const u of s.creeps) units.push([u,...position(u,time-n),units.length]);
     units.sort((a,b)=>a[2]-b[2]);
     for(const [u,x,y,i] of units) unit(u,x,y,i,time,byId,attacking.get(u.id),hurt.has(u.id));
     effects(events,time);

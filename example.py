@@ -1,4 +1,4 @@
-"""采矿、建兵营，集结四名士兵后向敌方主城进军。"""
+"""训练工人、建设农舍与兵营，集结四名士兵后逐个摧毁敌方建筑。"""
 import json
 import sys
 
@@ -15,29 +15,39 @@ def barracks_site(state, base):
                 continue
             if any(max(abs(x-b["x"]), abs(y-b["y"])) <= 3 for b in occupied):
                 continue
-            if any(max(abs(x-u["x"]), abs(y-u["y"])) <= 1 for u in state["units"]):
+            if any(max(abs(x-u["x"]), abs(y-u["y"])) <= 1 for u in state["units"] + state["creeps"]):
                 continue
             sites.append((abs(x-front) + abs(y-base["y"]), x, y))
     return min(sites)[1:] if sites else None
 
 
-def decide(state, types):
+def decide(state, rules):
+    types = rules["types"]
     side = state["side"]
-    gold = state["teams"][side]["gold"]
-    bases = {b["side"]: b for b in state["buildings"] if b["kind"] == "base"}
-    base, enemy = bases[side], bases[1-side]
+    team = state["teams"][side]
+    gold, slots = team["gold"], team["cap"] - team["pop"]
+    own = [b for b in state["buildings"] if b["side"] == side]
+    base = own[0]
+    enemy = next(b for b in state["buildings"] if b["side"] != side)
     halls = [b for b in state["buildings"] if b["side"] == side and b["kind"] == "barracks"]
     units = [u for u in state["units"] if u["side"] == side]
     workers = [u for u in units if u["kind"] == "worker"]
     army = [u for u in units if u["kind"] != "worker"]
     orders = []
+    if (base["kind"] == "base" and len(workers) < 5 and not base["training"]
+            and slots > 0 and gold >= types["worker"]["cost"]):
+        orders.append(["train", base["id"], "worker"])
+        gold -= types["worker"]["cost"]
+        slots -= 1
 
     # 正在赶往工地或施工的工人不接受采矿任务。
     free = [u for u in workers if u["order"][0] not in ("place", "build")]
-    if not halls and free and len(free) == len(workers):
+    if free and len(free) == len(workers) and (not halls or (slots <= 1 and team["cap"] < rules["maxUnits"])):
+        kind = "farm" if halls else "barracks"
         site = barracks_site(state, base)
-        if site:
-            orders.append(["build", free.pop()["id"], "barracks", *site])
+        if site and gold >= types[kind]["cost"]:
+            orders.append(["build", free.pop()["id"], kind, *site])
+            gold -= types[kind]["cost"]
 
     mines = [m for m in state["mines"] if m["gold"] > 0]
     if mines:
@@ -46,19 +56,15 @@ def decide(state, types):
             if worker["order"] != ["mine", mine["id"]]:
                 orders.append(["mine", worker["id"], mine["id"]])
 
-    # 留出建兵营的钱，随后补到五名工人，步兵和弓手混编。
-    if halls and len(workers) < 5 and base["training"] is None and gold >= types["worker"]["cost"]:
-        orders.append(["train", base["id"], "worker"])
-        gold -= types["worker"]["cost"]
     for hall in halls:
         kind = "bow" if 3 * sum(u["kind"] == "bow" for u in army) < len(army) else "guard"
-        if not hall["left"] and hall["training"] is None and gold >= types[kind]["cost"]:
+        if not hall["left"] and hall["training"] is None and slots > 0 and gold >= types[kind]["cost"]:
             orders.append(["train", hall["id"], kind])
             gold -= types[kind]["cost"]
 
     ready = [u for u in army if u["order"][0] == "hold"]
-    if len(ready) >= 4:
-        for unit in ready:
+    if len(ready) >= 4 or enemy["kind"] != "base":
+        for unit in (ready if enemy["kind"] == "base" else army):
             orders.append(["march", unit["id"], enemy["x"], enemy["y"]])
     return orders
 
@@ -66,5 +72,5 @@ def decide(state, types):
 for line in sys.stdin.buffer:
     state = json.loads(line)
     if "rules" in state:
-        types = state["rules"]["types"]
-    print(json.dumps(decide(state, types)), flush=True)
+        rules = state["rules"]
+    print(json.dumps(decide(state, rules)), flush=True)

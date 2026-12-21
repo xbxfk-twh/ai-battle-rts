@@ -114,7 +114,7 @@ async function main() {
     replay:string, html:string, timeout:string, help:{type:'boolean',short:'h'}}});
   if (v.help) return console.log([
     'node arena.js [--size medium] [--seed 42] [--p1 rush] [--p2 forge] [--out match.json] [--html match.html]',
-    'Map sizes: small (48x24), medium (80x40, default), large (128x64)',
+    'Map sizes: small (72x36), medium (112x56, default), large (160x80)',
     'node arena.js --replay match.json [--html match.html]',
     'Bots: rush, forge, flank, - (stdin/stdout), trusted .bot.js (decide), .js, .py or executable path.',
     'Use --timeout 5000 (ms) or node league.js --help for training and paired matches.'

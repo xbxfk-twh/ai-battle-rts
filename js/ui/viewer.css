@@ -55,7 +55,7 @@ nav { gap:6px }
 #sizes span { padding:0 9px; color:var(--muted); font-size:12px }
 #sizes button { height:32px; padding:0 10px; gap:6px }
 #sizes small { font:12px var(--mono) }
-#sizes [aria-pressed=true],#play,#journal[aria-expanded=true] {
+#sizes [aria-pressed=true],.zoom [aria-pressed=true],#play,#journal[aria-expanded=true] {
   color:#2c1e11; text-shadow:0 1px #ffedb280; font-weight:bold;
   background:linear-gradient(#ffdd90,#efbf67 48%,#e7b35d 49%,#d79b47);
   box-shadow:inset 1px 1px #fff1bb,inset -1px -2px #8f5c2b;
@@ -73,6 +73,9 @@ nav { gap:6px }
 }
 .blue { --team:#7acbff; --deep:#195dc2; --flag:#2686ec; --fold:#16478d }
 .red { --team:#ff9380; --deep:#b22a29; --flag:#f25342; --fold:#842122 }
+.neutral { --team:#ffce84 }
+.modern .stats [title="建筑"] { order:-1; color:var(--gold) }
+.modern.full .health span { color:var(--gold) }
 .team { flex:1; min-width:0; height:100%; position:relative; padding:0 2%; gap:5% }
 .team.red,.red .health>div,.red .stats { flex-direction:row-reverse }
 .team::before {
@@ -103,7 +106,10 @@ nav { gap:6px }
 .versus small { display:block; margin-top:5px; font:12px var(--mono); color:var(--muted) }
 
 /* Keep the camera coordinate system tied to the entire visible canvas. */
-.map { position:relative; overflow:hidden; user-select:none }
+.map { position:relative; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:manipulation }
+#follow { position:absolute; left:1%; top:2%; height:34px; color:var(--gold); z-index:1 }
+#follow[aria-pressed=true] { background:#42282d }
+#stage button { touch-action:manipulation }
 main[aria-busy] .map::after {
   content:"AI 正在对战…"; position:absolute; inset:0; display:grid; place-items:center; z-index:3;
   background:#10181ecc; color:var(--gold); font-size:18px; font-weight:bold;
@@ -112,7 +118,7 @@ canvas { display:block; width:100%; image-rendering:pixelated; cursor:crosshair;
 canvas.zoomed { cursor:grab }
 canvas.zoomed:active { cursor:grabbing }
 #radar {
-  position:absolute; right:1%; bottom:2%; width:clamp(82px,17%,172px); height:auto;
+  position:absolute; right:1%; bottom:2%; width:clamp(96px,17%,172px); height:auto;
   background:#537849eb; border:2px solid #dabe85; box-shadow:0 0 0 2px var(--ink);
   cursor:crosshair; touch-action:none; z-index:1;
 }
@@ -133,7 +139,7 @@ canvas.zoomed:active { cursor:grabbing }
 #events span { overflow:hidden; text-overflow:ellipsis; color:var(--team,var(--paper)) }
 #events time { font:13px var(--mono); color:var(--gold) }
 #result {
-  position:absolute; inset:0; text-align:center; align-content:center;
+  pointer-events:none; position:absolute; inset:0; text-align:center; align-content:center;
   background:linear-gradient(transparent 25%,#0a121bea 45% 56%,transparent 75%);
 }
 #result strong { display:block; font-size:clamp(20px,3vw,40px); color:var(--gold); text-shadow:0 3px var(--ink); overflow-wrap:anywhere }
@@ -164,17 +170,21 @@ footer {
   background:#18232d; border:1px solid var(--ink); border-top:0; box-shadow:inset 0 1px #384752;
 }
 #news { margin-right:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#journal,#clash { height:30px; padding:0 9px }
+#journal,#clash { height:34px; padding:0 9px }
+#clash { gap:0 }
 #journal::after { content:""; width:5px; height:5px; border:solid; border-width:2px 2px 0 0; transform:translateY(2px) rotate(-45deg) }
 #journal[aria-expanded=true]::after { transform:translateY(-1px) rotate(135deg) }
 .help { color:#a2b1ba; font-size:12px; white-space:nowrap }
 .zoom { gap:2px; flex:none }
-.zoom button { width:32px; height:30px; padding:0; font-size:18px }
-.zoom #fit { font-size:13px; width:48px }
-.zoom #fit:not(:disabled) { color:var(--gold) }
+.zoom button { min-width:36px; height:34px; padding:0 7px; font-size:19px }
+#fit,#pan { min-width:48px; font-size:13px; gap:5px }
+#pan svg { width:14px; height:14px }
+#magnification { min-width:43px; text-align:center; font-size:13px; color:var(--gold) }
 [role=alert] { color:#ffc891 }
-#stage:fullscreen { display:flex; flex-direction:column; justify-content:center; background:#10181e; border:none; padding:0; box-shadow:none }
-:fullscreen .map { width:min(100vw,200dvh - 352px); margin:0 auto }
+body:has(#stage.expanded) { overflow:hidden }
+#stage.expanded { position:fixed; inset:0; height:100dvh; z-index:5 }
+#stage:is(:fullscreen,.expanded) { display:flex; flex-direction:column; justify-content:center; background:#10181e; border:none; padding:0; box-shadow:none }
+:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 352px); margin:0 auto }
 
 @media (max-width:1100px), (max-height:810px) {
   div.brand span,.help { display:none }
@@ -205,7 +215,7 @@ footer {
   .controls { gap:9px; padding:6px 10px }
   #play { height:36px; width:36px }
   footer { height:38px; padding:0 9px }
-  #stage:fullscreen .map { width:min(100vw,200dvh - 328px) }
+  #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 328px) }
 }
 @media (max-width:690px), (max-height:610px) {
   main { width:min(98vw,max(450px,200dvh - 570px)) }
@@ -232,8 +242,11 @@ footer {
   #sizes span { padding:0 3px; font-size:11px }
   #sizes button { gap:4px; padding:0 4px }
   #sizes small { font-size:11px }
-  .zoom button { width:28px }
-  .zoom #fit { width:39px; font-size:12px }
+  #clash span { display:none }
+  #journal,#clash { padding:0 6px }
+  #fit,#pan { min-width:42px; font-size:12px; padding:0 5px; gap:3px }
+  .zoom button { min-width:32px }
+  #magnification { min-width:36px; font-size:12px }
 }
 @media (max-width:365px), (max-height:315px), (max-width:480px) and (orientation:landscape) {
   a.brand svg { display:none }
@@ -244,7 +257,21 @@ footer {
   .stats svg { width:13px }
   #sizes span { display:none }
   nav button,#save { padding:0 5px }
-  header { margin-inline:1px }
+  header { margin-inline:1px; margin-bottom:5px }
+}
+@media (max-width:690px) and (min-height:526px), (max-width:429px) {
+  main { width:min(98vw,max(360px,200dvh - 650px)) }
+  footer { display:grid; grid-template-columns:auto 1fr auto; gap:4px 8px; height:82px; padding:4px 6px }
+  #news { width:100%; min-width:0 }
+  #clash span { display:inline }
+  .zoom { grid-column:1/-1; justify-content:center; gap:4px }
+  .zoom button { min-width:40px; height:36px }
+  #fit,#pan { min-width:60px; font-size:13px }
+  #magnification { min-width:42px }
+  #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 416px) }
+}
+@media (max-width:540px) and (max-height:525px), (max-height:345px) {
+  #pan svg,#magnification { display:none }
 }
 /* Allow the map to use the full height of a phone in landscape. */
 @media (min-width:430px) and (max-height:525px) and (orientation:landscape) {
@@ -266,5 +293,6 @@ footer {
   .health strong { font-size:13px }
   .controls { padding:0 8px }
   footer { height:32px }
-  #stage:fullscreen .map { width:min(100vw,200dvh - 248px) }
+  #journal,#clash,.zoom button { height:30px }
+  #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 248px) }
 }

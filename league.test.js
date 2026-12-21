@@ -46,7 +46,7 @@ test('paired schedule and points count by entrant, independent of seat',()=>{
 
 test('function adapter retains rules, uses an independent process, and supports timeouts',async t=>{
   const dir=temp(t), file=path.join(dir,'test case.bot.js');
-  fs.writeFileSync(file,"module.exports=(s,p,{dist,types,vacant})=>{if (!s.rules || !types.bow || !dist || !vacant || s.rules.width!==48)throw Error();return []}");
+  fs.writeFileSync(file,"module.exports=(s,p,{dist,types,vacant})=>{if (!s.rules || !types.bow || !dist || !vacant || s.rules.width!==72)throw Error();return []}");
   const log=await play(7,[file,file],5000,'small');
   assert.equal(log.result.winner,-1);
   assert.deepEqual(log.orders,[]);
@@ -56,8 +56,8 @@ test('function adapter retains rules, uses an independent process, and supports 
 
 test('training tests the exported winner on disjoint maps, saves valid HTML and never replaces source',async t=>{
   const dir=temp(t),file=path.join(dir,'candidate.bot.js'),out=path.join(dir,'out');
-  // Idle first, then mine one node. The second setting wins on score.
-  const source="module.exports={space:{mine:[false,true]},decide(s,p){if(!p.mine||s.tick)return [];const u=s.units.find(u=>u.side===s.side);return [['mine',u.id,s.mines[s.side].id]]}}";
+  // Both survive, so the training margin (not the tournament outcome) breaks the tie.
+  const source="module.exports={space:{mine:[false,true]},decide(s,p){if(!p.mine||s.tick>20)return [];const u=s.units.find(u=>u.side===s.side);return !s.tick?[['train',s.buildings[s.side].id,'worker']]:u?[['mine',u.id,s.mines[s.side].id]]:[]}}";
   fs.writeFileSync(file,source);
   const args=['train',file,file,'--seeds','1','--holdout','31','--trials','2','--out',out];
   await main(args);
@@ -65,7 +65,8 @@ test('training tests the exported winner on disjoint maps, saves valid HTML and 
   const {games,summary,training}=JSON.parse(read('report.json'));
   assert.equal(training.history.length,2);
   assert.equal(training.baselineHoldout.draws,2);
-  assert.equal(summary.wins,2);
+  assert.equal(summary.draws,2);
+  assert.ok(summary.margin>0);
   assert.deepEqual(training.best.params,{mine:true});
   assert.equal(games.length,2);
   assert.ok(games.every(g=>g.seed===31));
@@ -77,7 +78,7 @@ test('training tests the exported winner on disjoint maps, saves valid HTML and 
     assert.ok(read(g.html).includes('id="recording"'));
     const side=g.a===0?0:1;
     assert.ok(g.mined[side]>0);
-    assert.equal(g.orders[side],1);
+    assert.equal(g.orders[side],2);
     assert.equal(g.ignored[side],0);
   }
   await assert.rejects(main(args),/EEXIST/);

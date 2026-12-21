@@ -47,9 +47,9 @@
     </div>
     <div id="sizes" role="group" aria-label="按地图尺寸新开内置 AI 对战">
       <span>新开 AI 演示</span>
-      <button data-size="small" title="在小地图新开一局内置 AI 对战">小<small>48×24</small></button>
-      <button data-size="medium" title="在中地图新开一局内置 AI 对战">中<small>80×40</small></button>
-      <button data-size="large" title="在大地图新开一局内置 AI 对战">大<small>128×64</small></button>
+      <button data-size="small" title="在小地图新开一局内置 AI 对战">小<small>72×36</small></button>
+      <button data-size="medium" title="在中地图新开一局内置 AI 对战">中<small>112×56</small></button>
+      <button data-size="large" title="在大地图新开一局内置 AI 对战">大<small>160×80</small></button>
     </div>
     <nav aria-label="录像管理">
       <input type="file" id="file" accept=".json,application/json" hidden>
@@ -65,12 +65,13 @@
       <div class="team red"></div>
     </div>
     <div class="map">
-      <canvas width="1280" height="640" aria-label="AI 指挥工人采矿、建造并调动部队。滚轮缩放，拖动平移，点选单位跟随。"></canvas>
-      <svg id="radar" role="img" aria-label="战场总览，点按或拖动重新定位" style="display:none">
+      <canvas width="1792" height="896" aria-label="战场。滚轮或双指缩放，放大后拖动地图，点选查看单位。"></canvas>
+      <svg id="radar" role="img" aria-label="小地图，点按或拖动重新定位" style="display:none">
         <path stroke="#183f31"/><path stroke="#398895"/>
-        <g stroke-linecap="round" stroke-width="1.5"><path stroke="#7dcfff"/><path stroke="#ff8177"/></g>
+        <g stroke-linecap="round" stroke-width="1.5"><path stroke="#7dcfff"/><path stroke="#ff8177"/><path stroke="#ebd7b6"/><path stroke="#ffcc49"/></g>
         <rect stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" fill="#ffffff15"/>
       </svg>
+      <button id="follow" hidden aria-pressed="false">跟随单位</button>
       <div id="marker" hidden></div>
       <div id="inspect" hidden><strong></strong><b></b><span></span></div>
       <div id="result" hidden><strong></strong><span></span></div>
@@ -91,11 +92,15 @@
     <footer>
       <button id="journal" aria-expanded="false" aria-controls="events">战报</button>
       <span id="news"></span>
-      <span class="help">点选跟随　滚轮缩放　拖动平移</span>
-      <button id="clash" title="放大下一场交战，以 1× 或更慢速度播放。最后一场后回到第一场">交战特写</button>
+      <span class="help">滚轮或双指缩放 · 点选查看</span>
+      <button id="clash" title="放大下一场交战，以 1× 或更慢速度播放。最后一场后回到第一场"><span>交战</span>特写</button>
       <div class="zoom" role="group" aria-label="观战视野">
+        <button id="fit" title="回到全图（0）" aria-pressed="true">全图</button>
+        <button id="pan" title="放大后拖动地图，或点按小地图定位" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M12 1v22M1 12h22M8 5l4-4 4 4M5 8l-4 4 4 4M8 19l4 4 4-4M19 8l4 4-4 4"/></svg>拖动
+        </button>
         <button id="minus" title="缩小（−）" aria-label="缩小">−</button>
-        <button id="fit" title="回到全图（0）">全图</button>
+        <output id="magnification" aria-label="地图倍率">1×</output>
         <button id="plus" title="放大（+）" aria-label="放大">+</button>
       </div>
     </footer>

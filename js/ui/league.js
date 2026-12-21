@@ -12,6 +12,10 @@ module.exports = function report({players,games,training,summary}) {
   const comparison=training?`<aside><strong>验证集</strong>
     <span>原版　${record(training.baselineHoldout)}</span><span>调参版　${record(summary)}</span>
     <code>选定参数　${escape(JSON.stringify(training.best.params))}</code></aside>`:'';
+  const modern=games.some(g=>g.buildings);
+  const fields=modern?['buildings','pop','score','mined','kills','workersLost','orders','hp']:
+    ['hp','score','mined','kills','workersLost','orders'];
+  const labels={buildings:'剩余建筑',pop:'人口 / 上限',hp:'主城生命',score:'战力',mined:'采金',kills:'击杀',workersLost:'工人损失',orders:'指令'};
   const rows=games.map((g,i)=>{
     // Count by player across swaps. Detailed rows retain the actual seats.
     const {a,b,winner:w}=g, l=Math.min(a,b), r=Math.max(a,b);
@@ -24,11 +28,13 @@ module.exports = function report({players,games,training,summary}) {
     const file=String(g.html);
     if (!/^[^./\\:\x00-\x1f][^/\\:\x00-\x1f]*\.html$/i.test(file)) throw Error('Invalid replay filename');
     const team=j=>'<span class="'+(j?'red':'blue')+'">'+(w===j?'<b>胜</b>':'')+names[[a,b][j]]+'</span>';
+    const reason=g.reason==='timeout'?'到时平局':g.reason==='elimination'?
+      w<0?'同归于尽':'摧毁全部建筑':w<0?'平局':g.reason==='base'?'攻破主城':'战力胜';
     return `<a href="./${encodeURIComponent(file)}" data-pair="${key}" data-size="${escape(g.size)}">
       <div><small>${i+1} ·</small> ${maps[g.size]}<small>#${escape(g.seed)}</small></div>
       <div class="teams">${team(0)}${team(1)}</div>
-      <div>${w===-1?'平局':g.reason==='base'?'攻破主城':'战力胜'}<small>${clock(g.tick)}</small></div>
-      ${['hp','score','mined','kills','workersLost','orders'].map(k=>'<div class="num">'+g[k].map(escape).join('<br>')+'</div>').join('')}
+      <div>${reason}<small>${clock(g.tick)}</small></div>
+      ${fields.map(k=>'<div class="num">'+(g[k]||['—','—']).map((n,j)=>escape(n)+(k==='pop' && g.cap?'/'+escape(g.cap[j]):'')).join('<br>')+'</div>').join('')}
       <strong>回放 ▸</strong></a>`;
   });
   const cards=[...groups.values()].map(({l,r,total:[x,y,d],maps:stats})=>{
@@ -60,7 +66,7 @@ article{padding:22px 16px 16px;text-align:center;background:linear-gradient(105d
 .maps b{color:#fff;margin:0 4px;font-size:14px}
 i{display:block;margin-top:7px;height:5px;border-radius:4px;background:linear-gradient(to right,#82ccab var(--a),#425451 var(--a) calc(100% - var(--b)),#efc474 calc(100% - var(--b)))}
 nav{margin-bottom:12px}select{padding:7px;border-radius:6px;max-width:40%;color:inherit}
-a,.head{display:grid;align-items:center;grid-template-columns:95px minmax(0,1fr) 88px repeat(6,8%) 64px;text-align:center;padding:10px;line-height:1.65}
+a,.head{display:grid;align-items:center;grid-template-columns:95px minmax(0,1fr) 96px repeat(${fields.length},${modern?7:8}%) 64px;text-align:center;padding:10px;line-height:1.65}
 .head{font-size:12px;background:#1c3130}
 a{color:inherit;text-decoration:none;border-top:1px solid #2a3b3d}
 a[hidden]{display:none}a:hover,a:focus-visible{background:#223b38}
@@ -69,11 +75,11 @@ a small:last-child,.teams span{display:block;overflow-wrap:anywhere}
 .teams span{display:flex;align-items:center;gap:6px}
 .teams b{order:1;flex:none;font-size:11px;border:1px solid;border-radius:4px;padding:0 4px}
 a strong{font-size:13px}
-@media(max-width:880px){a,.head{grid-template-columns:80px minmax(0,1fr) 70px repeat(4,10%) 56px}.num:nth-child(n+8){display:none}}
+@media(max-width:880px){a,.head{grid-template-columns:80px minmax(0,1fr) 80px repeat(4,10%) 56px}.num:nth-child(n+8){display:none}}
 @media(max-width:660px){body{width:96%;padding-top:18px;font-size:12px}
 header,nav,.score{gap:6px}header small{font-size:11px}h1{font-size:17px}h2{font-size:14px}
 article{padding:14px 7px}.score b{font-size:24px}.maps{gap:5px}.maps span{display:block}
-a,.head{grid-template-columns:58px minmax(0,1fr) 58px 48px;padding:8px 3px}.head{font-size:11px}.num{display:none}select{max-width:38%}}
+a,.head{grid-template-columns:52px minmax(0,1fr) 76px 46px;padding:8px 3px}.head{font-size:11px}.num{display:none}select{max-width:38%}}
 </style>
 <header><svg width="36" height="32" viewBox="0 0 38 34" aria-hidden="true"><path fill="#759d76" d="M7 8 1 18h3L0 26h6v4h3v-4h6L9 17h3Zm24 0 6 10h-3l4 8h-6v4h-3v-4h-6l6-9h-3Z"/><path fill="#ffd17b" d="M19 0 11 13h4L8 23h4l-5 6h10v5h4v-5h10l-5-6h4l-7-10h4Z"/></svg>
 <h1>松谷前线</h1><span>AI 战报</span><small>${players.length} 名选手 · ${games.length} 局</small></header>
@@ -82,7 +88,7 @@ ${comparison}<div class="groups">${cards.join('')}</div>
 <select id="pair" aria-label="选择对阵"><option value="">全部对阵</option>${[...groups].map(([key,{l,r}])=>'<option value="'+key+'">'+names[l]+' vs '+names[r]+'</option>').join('')}</select>
 <select id="size" aria-label="选择地图"><option value="">全部地图</option>${Object.entries(maps).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')}</select></nav>
 <section><div class="head"><div>地图 / 种子</div><div class="teams">蓝方 / 红方</div><div>战果 / 时长</div>
-${['主城生命','战力','采金','击杀','工人损失','指令'].map(n=>'<div class="num">'+n+'</div>').join('')}<div>观战</div></div>
+${fields.map(k=>'<div class="num">'+labels[k]+'</div>').join('')}<div>观战</div></div>
 ${rows.join('')}<p hidden>　没有符合条件的对局</p></section>
 <script>
 const menus=[...document.querySelectorAll('select')];

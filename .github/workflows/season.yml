@@ -25,8 +25,18 @@ jobs:
       - run: node scripts/audit-public.cjs
       - run: npm ci --prefix competition --ignore-scripts
       - run: node --test arena.test.js league.test.js competition/season.test.js competition/runner.test.js
-      - name: Score season and verify every replay
-        run: node competition/season.js --jobs 3 --out dist/site
+      - name: Check out the final season 1 release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: d166f2663b065bbe47cb70d43621d8e6b952f919
+          path: runs/archive-source
+          persist-credentials: false
+      - name: Restore season 1 with its original rules and bots
+        run: |
+          npm ci --prefix runs/archive-source/competition --ignore-scripts
+          node runs/archive-source/competition/season.js --jobs 3 --out dist/first
+      - name: Score season 2 and verify every replay
+        run: node competition/season.js --jobs 3 --out dist/site --archive dist/first
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist/site

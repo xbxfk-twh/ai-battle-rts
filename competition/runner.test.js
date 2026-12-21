@@ -45,7 +45,7 @@ test('defaults, helpers, rules and private memory survive multiple turns',async(
           dist(point,point),Number(vacant(s,'camp',-1,-1))]];
       }
     };`,fixture);
-  assert.deepEqual(rows,[1,2].map(n=>[[n,1,80,3,2,q.x,q.y,320,0,0]]));
+  assert.deepEqual(rows,[1,2].map(n=>[[n,1,112,3,2,q.x,q.y,320,0,0]]));
 });
 
 test('no host facilities, module imports, timers or host logging',async()=>{

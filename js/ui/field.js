@@ -5,13 +5,14 @@
 function makeField({seed, terrain}) {
   const field=document.createElement('canvas');
   const W=field.width=terrain[0].length*16, H=field.height=terrain.length*16;
-  const valley=terrain.length>40, meadow=terrain.length===40;
-  let ctx=field.getContext('2d',{willReadFrequently:true});
+  const valley=terrain.length>=64, meadow=terrain.length===40||terrain.length===56;
+  const terrainCtx=field.getContext('2d',{willReadFrequently:true});
+  let paint,ctx=terrainCtx;
   const rng=new RNG(seed);
   const rnd=(a,b)=>rng.range(a,b), pick=list=>list[rng.int(list.length)];
   const water=[], pools=[], trees=[], stones=[];
   function box(x,y,w,h,c) {
-    ctx.fillStyle=c;
+    if(c!==paint) ctx.fillStyle=paint=c;
     ctx.fillRect(x,y,w,h);
   }
   function oval(x,y,w,h,c) {
@@ -28,12 +29,12 @@ function makeField({seed, terrain}) {
     box(x-r+2,y-5,r-1,2,'#d3d0ac');
     box(x-2,y-5-(r>>2),r-1,1,'#ede4bd');
   }
-  function pine(x,y,r) {
-    const c=pick([
-      ['#113735','#155846','#1a7953','#38a64d','#85c751'],
-      ['#193e34','#185b3d','#37824a','#62ad41','#aed253'],
-      ['#163637','#184c41','#1d6950','#349054','#62bf62']
-    ]);
+  const needles=[
+    ['#113735','#155846','#1a7953','#38a64d','#85c751'],
+    ['#193e34','#185b3d','#37824a','#62ad41','#aed253'],
+    ['#163637','#184c41','#1d6950','#349054','#62bf62']
+  ];
+  function pine(x,y,r,c) {
     oval(x+2,y,r+2,r>>1,'#193f2c70');
     box(x-2,y-8,5,9,'#482f27');
     box(x-1,y-4,2,4,'#915432');
@@ -56,13 +57,23 @@ function makeField({seed, terrain}) {
   box(0,0,W,H,valley?'#65a260':meadow?'#a5c95b':'#8bb84d');
   const shades=valley?['#83bc6650','#aed77b44','#3988693d','#428f4e3d']:
     ['#9ec44950','#cddd6444','#578f493d','#4b993e3d'];
-  for(let i=0;i<W*H/420;i++) {
-    const x=rnd(0,W), y=rnd(0,H);
+  for(let i=0;i<W*H/4400;i++) {
+    oval(rnd(0,W),rnd(0,H),rnd(22,68),rnd(8,22),pick(shades));
+  }
+  // A transparent margin wraps stray leaves and blades across the texture
+  // boundary. Broad grass patches above still vary over the entire map.
+  const grass=document.createElement('canvas'), patch=512, pad=58;
+  grass.width=grass.height=patch+2*pad;
+  ctx=grass.getContext('2d',{willReadFrequently:true});
+  ctx.translate(pad,pad);
+  paint=null;
+  for(let i=0;i<patch*patch/650;i++) {
+    const x=rnd(0,patch), y=rnd(0,patch);
     const c=pick(shades);
     for(let j=0;j<5;j++) oval(x+rnd(-23,23),y+rnd(-8,8),rnd(4,31),rnd(2,13),c);
   }
-  for(let i=0;i<W*H/25;i++) {
-    const x=rnd(0,W), y=rnd(0,H);
+  for(let i=0;i<patch*patch/40;i++) {
+    const x=rnd(0,patch), y=rnd(0,patch);
     const c=pick(['#56873977','#bad962','#729e4588','#e0df6b88','#98be4a']);
     box(x,y,rnd(1,4),1,c);
     if(i%5===0) {
@@ -78,6 +89,10 @@ function makeField({seed, terrain}) {
       }
     }
   }
+  ctx=terrainCtx;
+  paint=null;
+  for(let y=-patch;y<H+pad;y+=patch) for(let x=-patch;x<W+pad;x+=patch)
+    ctx.drawImage(grass,x-pad,y-pad);
   for(let j=0;j<terrain.length;j++) for(let i=0;i<terrain[j].length;i++) {
     const k=terrain[j][i], x=i*16+8, y=j*16+8;
     if(k==='~') pools.push([x,y,terrain[j][i+1]==='~',terrain[j+1]?.[i]==='~',terrain[j+1]?.[i+1]==='~']);
@@ -113,9 +128,10 @@ function makeField({seed, terrain}) {
   const canopy=document.createElement('canvas');
   canopy.width=W;
   canopy.height=H;
-  ctx=canopy.getContext('2d');
+  paint=null;
+  ctx=canopy.getContext('2d',{willReadFrequently:true});
   for(const [x,y,right,down] of pools) {
-    for(let j=0;j<3;j++) water.push([x+rnd(-5,2),y+rnd(-5,5),rnd(2,6)]);
+    for(let j=0;j<(terrain.length>=56?1:2);j++) water.push([x+rnd(-5,2),y+rnd(-5,5),rnd(2,6)]);
     if(!right && rng.pct(43)) rock(x+11,y,4);
     if(rng.pct(15)) for(let j=0;j<5;j++) box(x+rnd(-5,3),y+rnd(-6,6),5,1,'#43c9cf');
     if(!down && rng.pct(56)) for(let j=0;j<6;j++) {
@@ -138,6 +154,18 @@ function makeField({seed, terrain}) {
     if(rng.pct(60)) box(x+d-2,y-9,6,2,'#77ad38');
   }
   trees.sort((a,b)=>a[1]-b[1]);
-  for(const tree of trees) pine(...tree);
+  const forest=ctx, stamps=new Map();
+  for(const [x,y,r] of trees) {
+    const key=3*r+rng.int(3);
+    if(!stamps.has(key)) {
+      const stamp=document.createElement('canvas');
+      stamp.width=34; stamp.height=54;
+      ctx=stamp.getContext('2d',{willReadFrequently:true});
+      paint=null;
+      pine(16,46,r,needles[key%3]);
+      stamps.set(key,stamp);
+    }
+    forest.drawImage(stamps.get(key),x-16,y-46);
+  }
   return {field,water,canopy};
 }

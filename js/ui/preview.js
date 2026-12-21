@@ -7,15 +7,15 @@ function preview(canvas,log) {
   const copy=o=>({...o});
   Pine.replay(log,(s,events)=>{
     const prev=frames.at(-1);
-    if (events.length) {
-      const byId=new Map([...prev.units,...prev.buildings].map(u=>[u.id,u]));
+    if (prev && events.length) {
+      const byId=new Map([...prev.units,...prev.buildings,...prev.creeps].map(u=>[u.id,u]));
       for (const [from,to] of events) {
         const a=byId.get(from), b=byId.get(to);
         if (a&&b) hits.push({tick:s.tick,x:(a.x+b.x)/2,y:(a.y+b.y)/2});
       }
     }
-    frames.push({tick:s.tick,seed:s.seed,terrain:s.terrain,hits:events,hp:s.teams.map(team=>team.hp),
-      units:s.units.map(copy),
+    frames.push({tick:s.tick,seed:s.seed,size:s.size,terrain:s.terrain,hits:events,
+      teams:s.teams.map(copy),units:s.units.map(copy),creeps:(s.creeps||[]).map(copy),
       mines:s.mines.map((m,i)=>prev?.mines[i].gold===m.gold?prev.mines[i]:copy(m)),
       buildings:s.buildings.map(b=>({...b,training:b.training&&copy(b.training)}))});
   });
@@ -76,29 +76,56 @@ function preview(canvas,log) {
         for (const v of moving) if (near(v,u,6,3)) count++;
         if (count>best) { best=count; target=u; }
       }
-      target??=s.buildings[0]||s.units[0]||prev;
+      target??=s.buildings[0]||s.units[0]||prev||{x:0,y:0};
     }
     if (prev&&t!==start&&near(prev,target,1.5,1)) target=prev;
     keys.push({tick:t,x:target.x,y:target.y});
   }
 
-  const W=canvas.width=352,H=canvas.height=198, ctx=canvas.getContext('2d');
   const terrain=frames[0].terrain;
-  const offset=(p,size,tiles)=>Math.round(Math.min(tiles*16-size,Math.max(0,p*16+8-size/2)));
-  let render=renderer(canvas,frames);
-  function draw(tick) {
-    if (!render) return;
-    tick=Math.max(0,Math.min(end,tick));
+  const W=canvas.width=terrain[0].length*16, H=canvas.height=terrain.length*16;
+  const limit=Math.ceil(W/176);
+  let render=renderer(canvas,frames), zoom=1, x=0, y=0, following=false;
+
+  // Pan the native map surface. Even when the replay is paused a gesture
+  // needs only a CSS update, and every camera fits the same 2:1 viewport.
+  function project() {
+    const max=1-1/zoom;
+    x=Math.max(0,Math.min(max,x));
+    y=Math.max(0,Math.min(max,y));
+    canvas.style.transform=`translate(${-100*x*zoom}%,${-100*y*zoom}%) scale(${zoom})`;
+  }
+  const center={x:.5,y:.5};
+  function move(factor,from=center,to=from) {
+    const next=Math.max(1,Math.min(limit,zoom*factor));
+    following=false;
+    x+=from.x/zoom-to.x/next;
+    y+=from.y/zoom-to.y/next;
+    zoom=next;
+    project();
+  }
+  function track(tick) {
     const f=(tick-keys[0].tick)/span;
     const a=keys[Math.floor(f)], b=keys[Math.ceil(f)], t=f%1;
     const k=near(a,b,11,8)?t*t*(3-2*t):Number(t>=.5);
-    const x=offset(a.x+(b.x-a.x)*k,W,terrain[0].length);
-    const y=offset(a.y+(b.y-a.y)*k-.35,H,terrain.length);
-    ctx.save();
-    ctx.translate(-x,-y);
-    render(tick);
-    ctx.restore();
-    return frames[Math.floor(tick)].hp;
+    x=Math.round((a.x+(b.x-a.x)*k+.5)*16-W/(2*zoom))/W;
+    y=Math.round((a.y+(b.y-a.y)*k+.15)*16-H/(2*zoom))/H;
+    project();
   }
-  return {draw,start,end,highlights,destroy(){render=null;frames.length=0;}};
+  function follow(tick) {
+    following=true;
+    zoom=W/352;
+    track(tick);
+  }
+  function draw(tick) {
+    if (!render) return;
+    tick=Math.max(0,Math.min(end,tick));
+    if (following) track(tick);
+    render(tick);
+    return frames[Math.floor(tick)].teams;
+  }
+  project();
+  return {draw,start,end,highlights,limit,move,follow,
+    get zoom(){return zoom;}, get following(){return following;},
+    destroy(){render=null; frames.length=0; canvas.width=1;}};
 }

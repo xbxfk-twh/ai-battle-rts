@@ -1,7 +1,7 @@
 <!-- 参赛 PR 可用中文或英文。其他贡献可替换此模板。
 Use Chinese or English for bot entries. For other contributions, replace this template. -->
 
-## 选手 · Entry
+## 第 2 赛季选手 · Season 2 entry
 
 <!-- 写下 entries/用户名小写.bot.js 和一句话战术介绍。更新选手时说说改动。
 Give your entries/lowercase-username.bot.js path and a one-line strategy summary. For updates, describe what changed. -->
@@ -14,5 +14,7 @@ Give your entries/lowercase-username.bot.js path and a one-line strategy summary
 
 ## 试赛与复盘（可选）· Trial results and match notes (optional)
 
-<!-- 可分享 --check 或 --entry 的结果。哪一场的哪一刻让你决定改变战术？
-Share any --check or --entry results. Which moment in a match made you rethink your strategy? -->
+<!-- 可分享 --check 或 --entry 的结果，注明地图、种子、阵营和时间点。
+例如，主城倒下后还剩哪座建筑？下一局你如何避免超时平局？
+You can share --check or --entry results with the map, seed, side and timestamp.
+Which buildings survived the fall of the base? What would you change to avoid a draw? -->
