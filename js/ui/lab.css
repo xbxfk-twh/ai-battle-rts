@@ -1,0 +1,124 @@
+#sizes #lab,#lab-play,#train {
+  background:linear-gradient(#ffdc8d,#e9b65a 51%,#df9b43 52%,#d49542);
+  color:#2b211a; font-weight:bold; text-shadow:0 1px #fff4b988;
+  box-shadow:inset 1px 1px #fff5bd,inset -1px -2px #8f5c2b;
+}
+#sizes #lab { font-size:13px }
+#workshop,#debrief {
+  width:min(700px,96vw); max-width:96vw; max-height:94dvh; padding:0; margin:auto;
+  color:var(--paper); background:#17252e; border:2px solid #a18656;
+  box-shadow:0 0 0 4px #0b1118,0 13px 48px #02050bba,inset 0 0 0 2px #354752;
+  font:14px/1.5 "Microsoft YaHei UI",system-ui,sans-serif; overscroll-behavior:contain; scrollbar-width:thin;
+}
+#debrief::backdrop,#workshop::backdrop { background:#060e16be }
+.lab-title,.lab-seed,.lab-foot,.trial-input,.lab-exports,.commander>label,.lab-seed label,.trial-input label,.tuning label {
+  display:flex; align-items:center; gap:9px; min-width:0;
+}
+.lab-title { padding:8px 13px; background:linear-gradient(#364957,#20313c); border-bottom:2px solid #0e161c }
+.lab-title h2 { font:24px/1.2 Pine,"Microsoft YaHei UI",sans-serif; color:#ffda94; margin:0 7px 0 0 }
+.lab-title span,.lab-foot span,#trial p { font-size:13px; color:#c2cfd4 }
+#lab-close { width:32px; height:32px; margin-left:auto; font-size:22px }
+.lab-body { padding:16px }
+#workshop select,#workshop input { background:#10212c; color:#f5ede1; border:1px solid #59707e; height:35px; padding:0 8px; min-width:0; border-radius:0; font:inherit }
+#workshop button { height:36px; padding:0 12px }
+.lab-seed,.lab-foot { justify-content:space-between }
+.lab-seed label { flex:1 }
+.lab-seed select,.lab-seed input { flex:1; width:100px }
+.lab-seed #lab-seed { font-family:var(--mono) }
+.commanders { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:15px 0 12px }
+.commander {
+  display:flex; flex-direction:column; min-width:0; background:linear-gradient(180deg,color-mix(in srgb,var(--team) 12%,#19242b),#19242b 60%);
+  border:1px solid #3c515c; border-top:3px solid var(--team); padding:12px;
+}
+.commander>label { font-size:17px; font-weight:600; color:var(--team) }
+.commander>label select { flex:1 }
+.commander p { font-size:13px; min-height:2.9em; margin:9px 0 3px; color:#c3d1d9 }
+.tuning { display:grid; gap:6px; color:#d3dfe2 }
+.tuning label { justify-content:space-between }
+#workshop .tuning select { width:52%; height:31px; font-variant-numeric:tabular-nums }
+.tuning small,#trial-result small { font-size:12px; color:#aebfc6; line-height:1.55 }
+.lab-exports { margin-top:auto; padding-top:12px; justify-content:space-between }
+.lab-exports button:last-child { color:var(--gold) }
+#trial { background:#101d24; border:1px solid #3c4c55; margin-bottom:13px; padding:0 12px }
+#trial summary { padding:9px 0; color:var(--gold); cursor:pointer }
+#trial p { margin:8px 0 }
+#trial-result:not(:empty) { padding:0 0 10px; border-top:1px solid #30444e; overflow-wrap:anywhere }
+#trial-result button { color:var(--gold); margin-top:8px }
+#trial-result table { border-collapse:collapse; width:100% }
+#trial-result td { padding:4px 6px; border-bottom:1px solid #263a45 }
+#trial-result .winner { background:#243d41; color:#fbd488 }
+#trial-result td:last-child { text-align:right }
+#trial-result small { display:block }
+.trial-input label,.trial-input select { flex:1 }
+.lab-error:not(:empty) { color:#ffb69e; padding:5px 0 9px }
+.lab-foot a { color:#ffda94; margin:0 3px }
+#workshop #lab-play { height:40px; padding:0 24px; font-size:16px }
+@media(max-width:1080px) {
+  #sizes #lab { padding-inline:6px; font-size:12px }
+}
+@media(max-width:620px) {
+  #sizes #lab { flex:.85 }
+  #workshop,#debrief { font-size:13px }
+  #workshop .lab-body { padding:9px }
+  #workshop .lab-title { padding:6px 9px; gap:4px }
+  .lab-title h2 { font-size:21px }
+  .lab-title span,.lab-foot span { font-size:11px }
+  .lab-seed { display:grid; grid-template-columns:1fr 1fr auto; gap:5px }
+  .lab-seed label { flex-direction:column; gap:3px; align-items:start }
+  .lab-seed #lab-swap { grid-column:3; grid-row:1; align-self:start; margin-top:0; height:21px; padding:0 7px }
+  .lab-seed #lab-dice { grid-column:3; grid-row:1; align-self:end; height:32px; padding:0 7px }
+  .lab-seed input,.lab-seed select { width:100%; flex:none }
+  .commanders { gap:6px; margin:10px 0 }
+  .commander { padding:7px }
+  .commander>label { font-size:14px; gap:6px }
+  .commander p { min-height:3.2em; font-size:12px }
+  #workshop button { padding:0 6px; font-size:12px; height:33px }
+  #workshop select,#workshop input { padding:0 3px }
+  .tuning,.tuning label,.lab-exports,.trial-input,.trial-input label { gap:3px }
+  .tuning label { font-size:12px }
+  .tuning small { font-size:11px; line-height:1.35 }
+  .lab-exports { padding-top:7px }
+  #workshop #lab-play { padding:0 12px; font-size:14px }
+  #trial { padding:0 8px; margin-bottom:10px }
+  #trial summary { padding:7px 0 }
+}
+@media(max-width:365px) {
+  #sizes small { display:none }
+  #workshop .tuning select { width:48% }
+  .commander { padding:5px }
+  .commander p { min-height:4.6em }
+  #workshop button { padding-inline:4px }
+}
+
+#review { margin:10px auto 0; color:var(--gold); pointer-events:auto; height:32px }
+#debrief .lab-title button { width:32px; height:32px; margin-left:auto; padding:0; font-size:22px }
+.review-body { padding:16px }
+.review-line { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:6px; text-align:center }
+.review-line b { color:var(--team); font-size:16px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.review-line b:first-child { text-align:left }
+.review-line b:last-child { text-align:right }
+.review-line select { height:32px; background:#10212c; padding:0 8px }
+.history { position:relative; height:clamp(90px,17dvh,156px); margin:12px 0 5px; background:#0d1921; border:1px solid #374852 }
+.history svg { width:100%; height:100%; pointer-events:none }
+.history svg :is(.blue,.red) { fill:none; stroke:var(--team); stroke-width:2.3; vector-effect:non-scaling-stroke }
+.history svg .red { stroke-dasharray:6 2 }
+.history .cursor { stroke:#ffdc96; stroke-width:2 }
+.history input { position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0; cursor:crosshair }
+.history:focus-within { outline:1px solid var(--gold) }
+#review-jump { height:33px; color:var(--gold) }
+.summary-grid { margin-top:10px; padding:0 10px; background:#112029 }
+.summary-grid .review-line { border-bottom:1px solid #2a3d49; padding:3px 5% }
+.summary-grid b { font:16px var(--mono) }
+.summary-grid span { font-size:13px; color:#c4d0d1 }
+#debrief h3 { font-size:15px; color:var(--gold); margin:13px 0 7px }
+.review-events { display:grid; grid-template-columns:repeat(3,1fr); gap:4px }
+.review-events button { padding:0 5px; color:var(--team); font-size:13px; height:32px }
+.retry button { color:var(--gold); margin:12px auto 0 }
+@media(max-width:560px) {
+  #debrief .lab-title { padding:6px 9px }
+  .review-body { padding:9px }
+  .review-events { grid-template-columns:repeat(2,1fr) }
+  .review-events button { font-size:12px; padding:0 3px }
+  .review-line b { font-size:14px }
+  .review-line select { font-size:12px }
+}

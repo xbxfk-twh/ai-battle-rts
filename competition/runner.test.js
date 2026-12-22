@@ -4,15 +4,15 @@ const assert=require('node:assert/strict');
 const {Readable}=require('node:stream');
 const {spawnSync}=require('node:child_process');
 const path=require('node:path');
-const {Match}=require('../js/core/game.js');
+const {Match,observe}=require('../js/core/game.js');
 const {nearby}=require('../agent.js');
 const {run}=require('./runner.js');
 
 function lines(size='small') {
   const game=new Match(17,['a','b'],size);
-  const first=JSON.stringify({side:1,rules:game.rules,...game.state});
+  const first=JSON.stringify({side:1,rules:game.rules,...observe(game.state,1)});
   game.advance([[],[]]);
-  return first+'\n'+JSON.stringify({side:1,...game.state})+'\n';
+  return first+'\n'+JSON.stringify({side:1,...observe(game.state,1)})+'\n';
 }
 async function evaluate(source,input=lines()) {
   const replies=[];

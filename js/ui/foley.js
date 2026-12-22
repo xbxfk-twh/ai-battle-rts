@@ -6,7 +6,7 @@ function createPineFoley(context) {
   const rate=24000, tau=2*Math.PI/rate, cache=new Map();
   const seconds={sword:.34,bow:.32,heavy:.52,hoof:.24,step:.21,beast:.49,
     mine:.35,hammer:.34,gold:.42,ready:.7,collapse:1.06,level:.97,recruit:.54,
-    cleave:.71,storm:1.24,mend:1.21,sanctuary:1.56,victory:1.95};
+    cleave:.71,storm:1.24,mend:1.21,sanctuary:1.56,beacon:1.17,recall:1.21,arrival:.96,victory:1.95};
 
   // One band-limited cycle for the reed calls and the final brass fanfare.
   const reed=Float32Array.from({length:2048},(_,i)=>{
@@ -186,6 +186,22 @@ function createPineFoley(context) {
         bell(0,[A*2,D*2,C*2][v],.73,.208);
         bell(.062+v*.006,E*2,.57,.305);
         ring(.108,C*2,.13,.105);
+        break;
+      case 'beacon':
+        // Two open fifths above a short watch-horn call.
+        horn(0,D/2,.52,.38);
+        horn(.225,A/2,.5,.67);
+        bell(.255,A,.38,.77);
+        bell(.442,D*2,.29,.66);
+        break;
+      case 'recall':
+        rush(0,266,1970,.68,1.11,.57,.5);
+        [D,A,E*2,A*2,D*4].forEach((f,i)=>bell(.04+i*.102,f,.34,.65));
+        break;
+      case 'arrival':
+        rush(0,2500,290,.82,.52,.012,.6);
+        fall(.015,112*pitch,.83,.43);
+        [D*2,A,D].forEach((f,i)=>bell(.03+i*.077,f,.38,.64));
         break;
       case 'ready':
         wood(0,375*pitch,.56);

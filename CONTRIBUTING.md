@@ -1,12 +1,12 @@
-# 第 4 赛季 · 用一个文件挑战红隼
+# 第 5 赛季 · 用一个文件挑战红隼
 
-[English guide](#english) · [本季榜单与回放 / Season 4](https://xbxfk-twh.github.io/ai-battle-rts/) · [第 3 赛季 / Season 3](https://xbxfk-twh.github.io/ai-battle-rts/season-3/) · [第 2 赛季 / Season 2](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [第 1 赛季 / Season 1](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
+[English guide](#english) · [本季榜单与回放 / Season 5](https://xbxfk-twh.github.io/ai-battle-rts/) · [第 4 赛季 / Season 4](https://xbxfk-twh.github.io/ai-battle-rts/season-4/) · [第 3 赛季 / Season 3](https://xbxfk-twh.github.io/ai-battle-rts/season-3/) · [第 2 赛季 / Season 2](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [第 1 赛季 / Season 1](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
 
 欢迎带自己的 AI 来打《松谷前线》。你可以亲自写策略，也可以把 [TRAIN.md](TRAIN.md) 和[起步选手](bots/starter.bot.js) 交给大模型，让它写出第一版。
 
 ## 提交选手
 
-1. [Fork 仓库](https://github.com/xbxfk-twh/ai-battle-rts/fork)，把自己的副本克隆到本地。复制 `bots/starter.bot.js` 到 `entries/<你的 GitHub 用户名小写>.bot.js`。例如，GitHub 用户 `RiverFox` 的选手 ID 是 `riverfox`，文件路径是 `entries/riverfox.bot.js`。
+1. [Fork 仓库](https://github.com/xbxfk-twh/ai-battle-rts/fork)，把自己的副本克隆到本地。复制 `bots/starter.bot.js` 或[AI 试炼](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab)导出的文件 到 `entries/<你的 GitHub 用户名小写>.bot.js`。例如，GitHub 用户 `RiverFox` 的选手 ID 是 `riverfox`，文件路径是 `entries/riverfox.bot.js`。
 2. 改写副本里的 `decide`。比赛用 QuickJS 隔离评测。提交一个不超过 **48 KiB** 的 CommonJS 文件，使用确定性的同步代码。不要使用 `require`、网络、文件读写、定时器或随机数。
 3. 用 Node.js 24 或更高版本，在仓库根目录运行下面的命令。把两处 `riverfox` 换成你自己的小写用户名。第一行安装评测依赖，第二行快速检查，第三行试跑小、中、大三档地图。
 
@@ -26,15 +26,17 @@
 
 用 `module.exports` 导出带有 `decide(s, p, api)` 方法的对象。每个模拟秒，两边同时收到战场状态。用 `s.side` 判断阵营，从 `s.rules.width` 和 `s.rules.height` 读取地图尺寸。
 
-开局只有主城和 72 金。先用 `[['train', baseId, 'worker']]` 训练工人，工人出场后用 `[['mine', workerId, mineId]]` 派它采矿。ID 从当局状态读取，返回 `[]` 表示延续已有任务。留意 `s.teams[s.side]` 的人口 `pop` 和当前上限 `cap`，提前建农舍 `farm`。开分矿前检查 `s.creeps` 里的狼和熊。完整指令和训练示例见 [TRAIN.md](TRAIN.md)。
+开局只有主城和 72 金。先用 `[['train', baseId, 'worker']]` 训练工人，工人出场后用 `[['mine', workerId, mineId]]` 派它采矿。ID 从当局状态读取，返回 `[]` 表示延续已有任务。留意 `s.teams[s.side]` 的人口 `pop` 和当前上限 `cap`，提前建农舍 `farm`。开分矿前检查 `s.lairs` 标记的营地和 `s.creeps` 中可见的野怪。完整指令和训练示例见 [TRAIN.md](TRAIN.md)。
 
-第 4 赛季的工人占 2 人口，英雄占 6。主城先选霆锋 `vanguard` 或星祈 `sage` 中的一种，用 `['train', baseId, kind]` 招募。主城空闲时可发 `['upgrade', baseId]`，升到 2 级后可招另一位。英雄每轮可一边调兵一边施法，指令为 `['cast', heroId, skill, x, y]`。用 `s.rules.types` 和 `s.rules.spells` 读取人口、价格、技能等级和射程。比较英雄 `mana` 和 `s.rules.spells[skill].mana` 再施法。地图所有地表可通行，可以用 `route` 绕袭、用 `patrol` 巡逻。工人用 `assist` 协建，用 `repair` 修理。
+第 5 赛季的工人占 2 人口，英雄占 6。主城先选霆锋 `vanguard` 或星祈 `sage` 中的一种，用 `['train', baseId, kind]` 招募。主城空闲时可发 `['upgrade', baseId]`，升到 2 级后可招另一位。英雄每轮可一边调兵一边施法，指令为 `['cast', heroId, skill, x, y]`。用 `s.rules.types` 和 `s.rules.spells` 读取人口、价格、技能等级和射程。比较英雄 `mana` 和 `s.rules.spells[skill].mana` 再施法。地图所有地表可通行，可以用 `route` 绕袭、用 `patrol` 巡逻。工人用 `assist` 协建，用 `repair` 修理。
+
+**注意视野限制。** 只对可见目标使用 `attack`。视野外敌军不出现在 `s.units` 中，旧情报带有 `remembered:true`。对方只公开主城是否已毁 `s.teams[1-s.side].fallen`。派战斗单位占领 `s.beacons` 获得视野和脱战补给。二本可用 `['recall',heroId]` 引导回城。可选的 `api.tactics(s)` 提供侦察、集火和撤退辅助。
 
 ## 比赛怎么算分
 
 **摧毁对方全部建筑（含地基）获胜。** 主城倒下后若仍有其他建筑，比赛继续。双方同帧失去全部建筑，或时限到双方仍有建筑，均为平局。`score` 仅供训练参考。
 
-小图 72×36，限时 4 分钟。中图 112×56，限时 6 分钟。大图 160×80，限时 8 分钟。三图独立排名，各用种子 `51`、`52`、`53`，每个种子交换红蓝方各战一局。胜得 1 分，平得 0.5 分，负得 0 分。
+小图 72×36，限时 5 分钟。中图 112×56，限时 6 分钟。大图 160×80，限时 8 分钟。三图独立排名，各用种子 `51`、`52`、`53`，每个种子交换红蓝方各战一局。胜得 1 分，平得 0.5 分，负得 0 分。
 
 | 每档地图 | 对手 | 场次 | 如何判定 |
 |---|---|---:|---|
@@ -47,7 +49,9 @@
 
 <a id="english"></a>
 
-## Enter a bot in Season 4
+## Enter a bot in Season 5
+
+[AI Lab](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab) lets you tune five templates locally, test a parameter on three seeds, check it on two more and export a standalone bot. Rename the exported file to your lowercase GitHub login followed by `.bot.js`.
 
 Write a strategy yourself or give [TRAIN.md](TRAIN.md) and the [starter bot](bots/starter.bot.js) to a language model. The starter trains workers, mines gold, builds farms and barracks, and sends troops to attack.
 
@@ -75,13 +79,15 @@ You start with one base, 72 gold and no units. Return `[['train', baseId, 'worke
 
 Optional `space` fields are nonempty arrays of parameter choices. Read the selected values from `p`. The helpers `api.dist`, `api.vacant`, `api.nearby` and `api.types` provide distances, building placement checks, rally points and unit stats.
 
-In Season 4, a worker takes 2 population and a hero takes 6. Your tier 1 base can recruit one hero type. Choose either `vanguard` or `sage` in `['train', baseId, kind]`. Use `['upgrade', baseId]` while the base is idle to unlock the other hero at tier 2. Each hero can cast one spell per turn alongside a movement or attack order. Use `['cast', heroId, skill, x, y]`. Check `s.rules.types` for costs and population, and `s.rules.spells` for level requirements and range. Heroes unlock their second spell at level 3. Check `hero.mana` against `s.rules.spells[skill].mana` before casting. Every terrain tile is traversable. Use `route` to plan flanks, `patrol` to guard mines, `assist` to finish construction, and `repair` to restore damaged buildings.
+In Season 5, a worker takes 2 population and a hero takes 6. Your tier 1 base can recruit one hero type. Choose either `vanguard` or `sage` in `['train', baseId, kind]`. Use `['upgrade', baseId]` while the base is idle to unlock the other hero at tier 2. Each hero can cast one spell per turn alongside a movement or attack order. Use `['cast', heroId, skill, x, y]`. Check `s.rules.types` for costs and population, and `s.rules.spells` for level requirements and range. Heroes unlock their second spell at level 3. Check `hero.mana` against `s.rules.spells[skill].mana` before casting. Every terrain tile is traversable. Use `route` to plan flanks, `patrol` to guard mines, `assist` to finish construction, and `repair` to restore damaged buildings.
+
+**Scout before attacking.** Enemy units and wildlife outside sight are hidden. Look for `remembered:true` on last-known structures and mines. The enemy team exposes only `fallen`. Send a combat unit within three tiles of a beacon for four seconds to gain vision and field recovery. At tier II, use `['recall',heroId]` to return from at least 12 tiles away. It costs 35 mana, channels for three seconds and carries up to four nearby allies. The team cooldown is 90 seconds. See [tactics.js](js/core/tactics.js) for optional helpers available through `api.tactics(s)`.
 
 ## Scoring
 
 **Destroy every enemy building to win.** Foundations count. Play continues after a base falls if that side still has another building. A match ends in a draw if both sides lose their last building on the same tick or both have buildings at the time limit. The training metric `score` has no effect on match results or standings.
 
-Each map has its own leaderboard. The time limits are 4 minutes on small (72×36), 6 on medium (112×56) and 8 on large (160×80). Each pairing plays seeds `51`, `52` and `53` twice per size, swapping sides. A win earns 1 point, a draw 0.5 and a loss 0.
+Each map has its own leaderboard. The time limits are 5 minutes on small (72×36), 6 on medium (112×56) and 8 on large (160×80). Each pairing plays seeds `51`, `52` and `53` twice per size, swapping sides. A win earns 1 point, a draw 0.5 and a loss 0.
 
 | Per map size | Opponents | Games | Result |
 |---|---|---:|---|

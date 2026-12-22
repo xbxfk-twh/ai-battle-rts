@@ -3,20 +3,8 @@
 // One process per entrant per game. Never load a strategy in the referee.
 const path=require('node:path');
 const {createInterface}=require('node:readline');
-const {types,dist,vacant}=require('./js/core/game.js');
-
-// Pick a passable rally point, resolving ties consistently on either side.
-function nearby(s,x,y) {
-  const dir=s.side?-1:1;
-  for (let r=0;r<=6;r++) for (let dx=-r;dx<=r;dx++) for (let dy=-r;dy<=r;dy++) {
-    if (Math.max(Math.abs(dx),Math.abs(dy))!==r) continue;
-    const q={x:x+dir*dx,y:y+dir*dy};
-    const tile=s.terrain[q.y]?.[q.x];
-    if ((tile==='.' || s.openField&&tile) && !s.mines.some(m=>!dist(m,q)) &&
-        !s.buildings.some(b=>dist(b,q)<=types[b.kind].r)) return q;
-  }
-  return null;
-}
+const {types,dist,vacant,nearby}=require('./js/core/game.js');
+const tactics=require('./js/core/tactics.js');
 
 async function run(file,arg) {
   const bot=require(path.resolve(file));
@@ -34,7 +22,7 @@ async function run(file,arg) {
   }
   if (arg==='--describe') return console.log(JSON.stringify({space,defaults}));
   const params={...defaults,...JSON.parse(arg||'{}')};
-  const api={types,dist,vacant,nearby};
+  const api={types,dist,vacant,nearby,tactics};
   let rules;
   for await (const line of createInterface({input:process.stdin})) {
     const s=JSON.parse(line);

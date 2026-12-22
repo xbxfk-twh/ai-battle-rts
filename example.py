@@ -7,7 +7,7 @@ def barracks_site(state, base):
     """在主城前方找一块空地，留出采矿通道。"""
     terrain = state["terrain"]
     front = base["x"] + (5 if base["side"] == 0 else -5)
-    occupied = state["buildings"] + state["mines"]
+    occupied = state["buildings"] + state["mines"] + state.get("beacons", [])
     sites = []
     for y in range(1, len(terrain) - 1):
         for x in range(max(1, front - 4), min(len(terrain[y]) - 1, front + 5)):

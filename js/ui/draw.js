@@ -12,10 +12,10 @@ function setPineIcon() {
   document.head.append(link);
 }
 
-function renderer(canvas, frames) {
+function renderer(canvas, frames, scenery) {
   const screen=canvas.getContext('2d');
   let ctx=screen;
-  const {field,water,canopy}=makeField(frames[0]);
+  const {field,water,canopy}=scenery||makeField(frames[0]);
   const ink='#252336', gold='#ffca3d', light='#fff5bc';
   const colors=[
     ['#142762','#154dcb','#2e89ff','#79d9ff'],
@@ -72,7 +72,7 @@ function renderer(canvas, frames) {
   // Older maps use the original training and construction times.
   const size=frames[0].size||Object.keys(Pine.sizes).find(k=>Pine.sizes[k].width===W);
   const open=frames[0].openField===true;
-  const version=open?6:frames[0].effects!==undefined?5:size&&Pine.sizes[size].width===W?4:3;
+  const version=frames[0].beacons?7:open?6:frames[0].effects!==undefined?5:size&&Pine.sizes[size].width===W?4:3;
   const types=Pine.rulesFor(size,version).types;
   const trails=[], visits=new Map(), last=new Map(), upgrades=new Map();
   // Store distance at each frame boundary, so stopping, turning and seeking
@@ -530,7 +530,7 @@ function renderer(canvas, frames) {
   }
   for(let i=1;i<frames.length;i++) for(const [from,to] of frames[i].hits) {
     const prev=frames[i-1], a=entity(prev,from), b=entity(prev,to);
-    if(!a || !b) continue;
+    if(!a || !b || a.remembered || b.remembered) continue;
     const [x,y]=position(a,1), [tx,ty]=contact(x,y,b,1);
     const shot=['bow','sage','base','tower'].includes(a.kind);
     const flight=shot?Math.min(i,Math.max(1.2,Math.hypot(tx-x,ty-y)/22)):0;
@@ -540,15 +540,25 @@ function renderer(canvas, frames) {
     const wind=a.kind==='giant'||a.kind==='vanguard'?5:a.kind==='bear'?4:a.kind==='rider'?2.7:3;
     const action={from,to,kind:a.kind,tx,ty,
       sx:sx+(a.kind==='sage'?14*(Math.sign(tx-sx)||1):0),sy:sy-(a.kind==='bow'?3:a.kind==='sage'?20:16),
-      wind,release,hit:i,flight,dead:!entity(frames[i],to),side:b.side};
-    for(let j=Math.max(0,Math.floor(release-wind));j<=Math.min(i+4,frames.length-1);j++) actions[j].push(action);
+      wind,release,hit:i,flight,dead:!frames[i].lost?.includes(to)&&!entity(frames[i],to),side:b.side};
+    for(let j=Math.max(0,Math.floor(release-wind));j<=Math.min(i+4,frames.length-1);j++) {
+      // Don't reveal an archer's position before the scout sees it.
+      if(j<i&&frames[j].lights){
+        const shooter=entity(frames[j],from),target=entity(frames[j],to);
+        if(!shooter||!target||shooter.remembered||target.remembered)continue;
+      }
+      actions[j].push(action);
+    }
   }
 
   // Wind-up and impact are indexed by replay time, so scrubbing is exact.
   for(let i=1;i<frames.length;i++) for(const e of frames[i].effects||[]) {
     if(e.tick!==i) continue;
     const action={spell:e,from:e.id,tx:px(e.x),ty:px(e.y),wind:4,release:i,hit:i};
-    for(let j=Math.max(0,i-4);j<Math.min(frames.length,i+4);j++) actions[j].push(action);
+    for(let j=Math.max(0,i-4);j<Math.min(frames.length,i+4);j++) {
+      if(j<i&&frames[j].lights&&!entity(frames[j],e.id))continue;
+      actions[j].push(action);
+    }
   }
   const repairs=[];
   if(open) for(let n=1;n<frames.length;n++) {
@@ -1400,6 +1410,123 @@ function renderer(canvas, frames) {
       }
     }
   }
+  // The dark layer is cached at four pixels per tile. Only observed actors
+  // are ever passed to this renderer, even on the soft outer edge of a disc.
+  const mist=document.createElement('canvas');
+  mist.width=field.width/4; mist.height=field.height/4;
+  const mask=mist.getContext('2d'),discs=new Map();
+  let masked=-1;
+  function fog(s) {
+    if(!s.lights)return;
+    if(masked!==s.tick) {
+      masked=s.tick;
+      mask.globalCompositeOperation='copy';
+      mask.fillStyle='#091526c7';
+      mask.fillRect(0,0,mist.width,mist.height);
+      mask.globalCompositeOperation='destination-out';
+      for(const l of s.lights) {
+        const r=l.r*4+4;
+        if(!discs.has(r)) {
+          const d=document.createElement('canvas');
+          d.width=d.height=r*2;
+          const dc=d.getContext('2d'),g=dc.createRadialGradient(r,r,Math.max(0,r-12),r,r,r);
+          g.addColorStop(0,'#000');g.addColorStop(.48,'#000d');g.addColorStop(1,'#0000');
+          dc.fillStyle=g;
+          dc.fillRect(0,0,r*2,r*2);
+          discs.set(r,d);
+        }
+        mask.drawImage(discs.get(r),l.x*4+2-r,l.y*4+2-r);
+      }
+    }
+    ctx.drawImage(mist,0,0,field.width,field.height);
+  }
+  function beacon(f,t) {
+    const x=px(f.x),y=px(f.y),lit=f.owner>=0,team=colors[lit?f.owner:2];
+    const pulse=Math.round(5+sin(t*.63)*2);
+    shade(x,y+5,12);
+    arc(x,y+1,16,11,lit?team[1]:'#6b5842',3);
+    arc(x,y,16,11,lit?team[3]:'#f7e6b3',1);
+    // Three stone courses and a bronze bowl with two armoured supports.
+    box(x-8,y+1,17,5,ink);box(x-7,y,15,4,'#695d59');box(x-7,y,15,2,'#c9bc99');
+    box(x-5,y-13,11,14,ink);box(x-4,y-12,9,13,'#786656');
+    box(x-4,y-12,5,13,'#af9777');
+    for(let j=0;j<3;j++)box(x-4,y-3-j*4,9,1,ink);
+    for(const d of [-1,1]) {
+      box(x+d*6-1,y-17,3,17,ink);
+      box(x+d*6,y-16,1,15,'#e2b867');
+      box(x+d*6-1,y-14,3,2,wood);
+    }
+    box(x-7,y-16,15,4,ink);box(x-8,y-18,17,4,ink);
+    box(x-7,y-17,15,2,'#a66a36');box(x-7,y-17,15,1,'#fad089');
+    box(x-3,y-11,7,10,ink);box(x-2,y-10,5,8,lit?team[2]:'#e8dcb5');
+    if(lit) {
+      flag(x+7,y-15,team,t);
+      const glow=ctx.createRadialGradient(x,y-20,1,x,y-20,14+pulse);
+      glow.addColorStop(0,'#ffe18d9e');glow.addColorStop(1,'#ffa63800');
+      ctx.fillStyle=glow;ctx.fillRect(x-23,y-43,46,46);
+      for(let i=-2;i<=2;i++) {
+        const h=6+pulse-2*Math.abs(i)+Math.round(3*sin(t*.86+i));
+        box(x+2*i,y-18-h,3,h,'#d64a23');box(x+2*i,y-15-h,2,h-3,'#ff9825');
+        box(x+2*i,y-16-Math.floor(h*.65),2,Math.floor(h*.65)-2,'#ffe777');
+      }
+      box(x-2,y-22,4,4,'#fffac9');
+      for(let k=0;k<4;k++)box(x+sin(t*.27+k*2)*4,y-25-(t*1.4+k*7)%13,1,2,light);
+    } else {
+      box(x-4,y-19,9,1,ink);
+      const h=y-26+sin(t*.28);
+      for(let i=-4;i<=4;i++)box(x-(4-Math.abs(i)),h+i,9-2*Math.abs(i),1,ink);
+      for(let i=-3;i<=3;i++)box(x-(3-Math.abs(i)),h+i,7-2*Math.abs(i),1,'#ffdf8a');
+      box(x-1,h-1,3,3,'#805230');
+    }
+    if(f.progress||f.contested) {
+      const color=f.contested?'#ffb348':colors[f.taking][2];
+      bar(x,y+15,28,f.progress/40,color);
+      for(let i=0;i<4;i++){
+        const a=t*.045+i*PI/2;
+        arc(x,y,21,14,color,2,a,a+.8);
+      }
+      if(f.contested)for(const i of [-1,1]) {
+        line(x+i*4,y-38,x-i*4,y-30,ink,4);
+        line(x+i*4,y-38,x-i*4,y-30,light,2);
+      }
+    }
+  }
+  function portal(e,t,above) {
+    const a=e.outcome==='arrived',age=t-e.end;
+    const c=e.outcome==='broken'?'#ffc17a':colors[e.side][3];
+    const n=e.outcome?1-age/10:(t-e.tick+1)/(e.end-e.tick+1);
+    const x=px(a?e.toX:e.x),y=px(a?e.toY:e.y);
+    const r=a?45+age*1.9:26+7*cos(t*.31);
+    ctx.save();
+    ctx.globalAlpha=e.outcome?clamp(n):.88;
+    if(!above) {
+      arc(x,y,r,r*.56,'#213051',4);
+      arc(x,y,r,r*.56,c,2);
+      arc(x,y,r+4,r*.56+3,light,2,-PI/2,-PI/2+n*PI*2);
+    } else {
+      for(let i=0;i<12;i++){
+        const k=i*PI/6+t*.18,dist=r*(.81+sin(i*7)*.15);
+        const X=x+cos(k)*dist,Y=y+sin(k)*dist*.53-(t*2.1+i*5)%29;
+        line(X,Y,X,Y+4+(e.outcome?9:0),c,1);
+        if(i%3===0)spark(X,Y,2,light);
+      }
+      if(!e.outcome)bar(x,y+18,32,clamp(n),c);
+    }
+    ctx.restore();
+  }
+  function weather(s,t) {
+    if(!s.beacons)return;
+    const snow=s.size==='large',leaves=s.size==='medium';
+    const count=snow?600:leaves?115:72;
+    for(let i=0;i<count;i++) {
+      const x=(i*329.89+t*(snow?.48:.21)+8*sin(i*7+t*.046)+16)%field.width;
+      const y=(i*521.23+t*(snow?.65:leaves?.35:.05)+14*sin(i*4+t*.024)+18)%field.height;
+      if(snow)box(x,y,i%3?1:2,2,i%3?'#ffffffaf':'#ffffffd0');
+      else if(leaves) {
+        box(x,y,2,1,'#c4722bb5');box(x+1,y+cos(t*.43+i),2,1,'#ffdd789f');
+      } else if(sin(t*.13+i)>.4)box(x,y,1,2,'#fffeaba1');
+    }
+  }
   function draw(time) {
     const n=Math.floor(time), s=frames[n];
     groundAt(n);
@@ -1409,6 +1536,9 @@ function renderer(canvas, frames) {
     }
     const byId=new Map();
     for(const m of s.mines) { byId.set(m.id,m); mine(m,time); }
+    for(const b of s.buildings) if(b.remembered) building({...b,hp:types[b.kind].hp,left:0},0);
+    fog(s);
+    for(const f of s.beacons||[])beacon(f,time);
     for(const u of s.units) if(u.order[0]==='place') {
       const [,kind,x,y]=u.order, c=colors[u.side][2], r=types[kind].r===0?7:23;
       for(const i of [-r,r]) for(const j of [-r,r]) {
@@ -1417,7 +1547,8 @@ function renderer(canvas, frames) {
       }
     }
     for(const b of s.buildings) byId.set(b.id,b);
-    for(const b of [...s.buildings].sort((a,b)=>a.y-b.y)) building(b,time);
+    for(const b of [...s.buildings].sort((a,b)=>a.y-b.y)) if(!b.remembered)building(b,time);
+    for(const e of s.portals||[])portal(e,time,false);
     const events=actions[n], attacking=new Map(), hurt=new Set();
     for(const e of events) {
       if(e.spell&&time<e.hit) spell(e.spell,time,false);
@@ -1433,6 +1564,11 @@ function renderer(canvas, frames) {
     for(const [u,x,y,i] of units) {
       unit(u,x,y,i,time,byId,attacking.get(u.id),hurt.has(u.id));
       if(u.shield) shield(u,x,y,time);
+      const a=time-u.restTick;
+      if(a>=0&&a<7) {
+        box(x+6,y-12-a,5,1,'#15523c');box(x+8,y-14-a,1,5,'#15523c');
+        box(x+6,y-13-a,5,1,'#80ffaa');box(x+8,y-15-a,1,5,'#80ffaa');
+      }
     }
     effects(events,time);
     for(const repair of repairs[n]||[]) {
@@ -1443,6 +1579,8 @@ function renderer(canvas, frames) {
       spark(X,Y,3,'#80ffab');
     }
     for(const e of s.effects||[]) spell(e,time,true);
+    for(const e of s.portals||[])portal(e,time,true);
+    weather(s,time);
     const labels=[];
     for(const [u,x,y] of heroes) badge(u,x,y,time,heroes,labels);
   }
@@ -1451,7 +1589,7 @@ function renderer(canvas, frames) {
   const icons=new Map();
   function icon(dest,kind,side=0,tier=1) {
     const neutral=kind==='wolf'||kind==='bear';
-    side=neutral?2:side===1?1:0;
+    side=kind==='beacon'&&side<0?-1:neutral?2:side===1?1:0;
     const key=kind+'-'+side+'-'+tier;
     if(!icons.has(key)) {
       const image=document.createElement('canvas');
@@ -1459,7 +1597,8 @@ function renderer(canvas, frames) {
       const tmp=image.getContext('2d',{willReadFrequently:true});
       ctx=tmp;
       try {
-        if(kind==='mine') mine({id:0,gold:1,x:2,y:2},5);
+        if(kind==='beacon')beacon({x:2,y:2,owner:side},4);
+        else if(kind==='mine') mine({id:0,gold:1,x:2,y:2},5);
         else if(kind==='worker') tmp.drawImage(sprites[side].artisan,31,31);
         else if(structures[side]?.[kind]) {
           const keep=kind==='base'&&tier===2;

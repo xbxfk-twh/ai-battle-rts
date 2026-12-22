@@ -2,8 +2,9 @@
 
 // Tide: shelter the mine, level a support hero, then march in formation.
 const Tide={
-  space:{miners:[6,5,7],tech:[55,48,70],wave:[5,4,6]},
-  decide(s,p,{types,dist,vacant}) {
+  space:{miners:[6,5,7,8],tech:[58,45,76,96],wave:[5,3,4,7],retreat:[34,12,25,48]},
+  decide(s,p,{types,dist,vacant,tactics}) {
+    const field=tactics(s);
     const {side,rules}=s,dir=side?-1:1,t=s.tick/rules.hz,orders=[];
     const ours=o=>o.side===side, foe=o=>!ours(o);
     const structures=s.buildings.filter(ours),targets=s.buildings.filter(foe);
@@ -52,7 +53,7 @@ const Tide={
     const project=structures.find(b=>b.left>20&&(b.kind==='tower'||danger)&&b.builders===1);
     if(free.length>=3&&gold>=1&&(damaged.length||project)) {
       const job=damaged.find(b=>b.kind==='base')||project||damaged[0];
-      const w=nearest(free,job,v=>dist(job,v)-(v.order[1]===job.id?5:0));
+      const w=nearest(free,job,v=>dist(job,v)-(['repair','build'].includes(v.order[0])&&v.order[1]===job.id?5:0));
       free.splice(free.indexOf(w),1);
       orders.push([job.left?'assist':'repair',w.id,job.id]);
       if(!job.left)gold--;
@@ -65,7 +66,7 @@ const Tide={
         orders.push(['upgrade',base.id]);gold-=rules.upgrade.cost;
       } else if(workers.length<p.miners&&mines.length)train(base,'worker');
     }
-    const safe=m=>!s.creeps.some(c=>dist(c,m)<6)&&!enemies.some(e=>dist(m,e)<6);
+    const safe=m=>!s.lairs.some(c=>dist(c,m)<=3)&&!s.creeps.some(c=>dist(c,m)<6)&&!enemies.some(e=>dist(m,e)<6);
     const local=mines.filter(m=>dist(home,m)<=6);
     const ore=nearest(mines.filter(m=>dist(home,m)>6&&safe(m)&&!camp.some(c=>dist(m,c)<6)),home);
     const bank=base&&(boom||hero&&!base.training&&space>=6);
@@ -82,7 +83,7 @@ const Tide={
       if(assault.some(e=>dist(w,e)<3)&&dist(w,home)>4) {
         orders.push(['move',w.id,home.x-2*dir,home.y]);continue;
       }
-      const m=nearest(mines,w,v=>effort.get(v)+dist(w,v)*.3-(w.order[1]===v.id?6:0));
+      const m=nearest(mines,w,v=>effort.get(v)+dist(w,v)*.3-(w.order[0]==='mine'&&w.order[1]===v.id?6:0));
       if(!m)break;
       effort.set(m,effort.get(m)+4);
       if(w.order[0]!=='mine'||(!w.work&&!w.cargo&&w.order[1]!==m.id))orders.push(['mine',w.id,m.id]);
@@ -92,11 +93,20 @@ const Tide={
     const line=army.filter(u=>['guard','giant','vanguard'].includes(u.kind));
     const leader=blade||line[0]||sage||army[0];
     const fort=targets.find(b=>b.kind==='base');
-    const hunt=nearest(s.creeps.filter(v=>dist(v,home)<rules.width*.41),home);
+    const hunt=nearest(s.creeps.concat(s.lairs).filter(v=>dist(v,home)<rules.width*.41),home);
     const push=!fort||t>120||!mines.length||blade&&sage&&army.length>=p.wave||
       leader&&dist(leader,home)>rules.width*.45;
     const rally=at(home,8,1);
+    const relay=nearest(field.hostile.filter(f=>dist(f,home)<rules.width*.5),home);
+    const standard=nearest(field.flags,fort||home);
+    const escort=line.find(u=>u.kind==='guard')||leader;
+    const enemyArmy=enemies.filter(u=>u.kind!=='worker');
+    const rallyPoint=standard||rally;
+    const rear=leader&&army.filter(u=>dist(u,leader)>6&&dist(u,home)<dist(leader,home));
+    const recall=field.recallGuard();
     for(const u of army) {
+      if(u.channelUntil)continue;
+      if(u===recall){orders.push(['recall',u.id]);continue;}
       const nearby=opponents.filter(e=>dist(u,e)<=6);
       if(u.kind==='sage') {
         const near=units.filter(v=>dist(v,u)<=5);
@@ -118,23 +128,24 @@ const Tide={
         else if(target&&dist(u,target)<=2&&!u.skillCd&&u.mana>=rules.spells.cleave.mana)
           orders.push(['cast',u.id,'cleave',target.x,target.y]);
       }
-      const defend=danger&&dist(home,u)<rules.width*.43;
+      const defend=danger&&dist(home,u)<Math.min(28,rules.width*.43);
       const wild=!push&&hunt&&sage&&(sage.level<3||dist(home,hunt)<17);
-      let goal=defend?nearest(assault,u):wild?hunt:push?(fort||nearest(targets,u)):rally;
-      const threat=nearest(nearby.filter(e=>e.kind!=='worker'),u,e=>dist(u,e)+(e.hp/40));
-      if(threat&&dist(threat,u)<=types[u.kind].range)orders.push(['attack',u.id,threat.id]);
-      else if(defend||wild)orders.push(['attack',u.id,goal.id]);
-      else if(!push&&u.kind==='guard'&&camp.length) {
-        if(u.order[0]==='patrol')continue;
-        const outpost=nearest(camp,u), watch=at(outpost,2,0);
-        if(vacant(s,'farm',watch.x,watch.y))orders.push(['patrol',u.id,watch.x,watch.y]);
-        else orders.push(['march',u.id,rally.x,rally.y]);
-      }
-      else if(!push&&dist(rally,u)<4)orders.push(['hold',u.id]);
-      else if(push&&u.kind==='giant')orders.push(['attack',u.id,goal.id]);
+      const goal=defend?nearest(assault,u):wild?hunt:push?(fort||nearest(targets,u)):rallyPoint;
+      const withdraw=fort&&!defend&&t<rules.limit/10-50&&field.withdraw(u,p.retreat/100);
+      const skirmish=field.skirmish(u);
+      if(withdraw) orders.push(withdraw);
+      else if(skirmish&&!(u.kind==='giant'&&dist(u,goal)<4))orders.push(skirmish);
+      else if(defend)orders.push(field.approach(u,goal));
+      else if(relay&&u===escort&&t<116&&!standard&&(!wild||u!==sage)&&fort)
+        orders.push(field.occupy(u,relay));
+      else if(wild) orders.push(field.approach(u,goal));
+      else if(!push&&dist(rallyPoint,u)<4)orders.push(['hold',u.id]);
+      else if(push&&u.kind==='giant'&&!goal.remembered)orders.push(['attack',u.id,goal.id]);
+      else if(u===leader&&push&&fort&&rear.length>army.length/2&&dist(u,fort)>12&&
+          !enemyArmy.some(v=>dist(v,u)<8)&&t<155) orders.push(['hold',u.id]);
       else {
-        if(push&&fort&&u!==leader&&dist(u,leader)>5&&dist(leader,fort)>7)goal=leader;
-        orders.push(['march',u.id,goal.x,goal.y]);
+        const slot=push&&fort&&field.screen(u,leader,goal,army);
+        orders.push(slot||['march',u.id,goal.x,goal.y]);
       }
     }
     return orders;

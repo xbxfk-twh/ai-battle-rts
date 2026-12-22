@@ -7,6 +7,7 @@ const {createInterface}=require('node:readline');
 const {getQuickJS,DefaultIntrinsics}=require('quickjs-emscripten');
 const {types,dist,vacant}=require('../js/core/game.js');
 const {nearby}=require('../agent.js');
+const tactics=require('../js/core/tactics.js');
 const MAX_BOT=48*1024, MAX_REPLY=64*1024, TURN_MS=100;
 
 // Evaluated entirely in QuickJS. Only trusted helper source is interpolated.
@@ -21,7 +22,8 @@ const bootstrap=`
   const radius=o=>types[o.kind]?.r||0;
   ${vacant}
   ${nearby}
-  const api={types,dist,vacant,nearby};
+  ${tactics}
+  const api={types,dist,vacant,nearby,tactics};
   const {parse,stringify}=JSON, isArray=Array.isArray;
   let rules, seed=1;
   Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);

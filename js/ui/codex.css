@@ -145,3 +145,10 @@
   .pc-details .pc-row strong{font-size:14px}
   .pc-stats>div{gap:3px}
 }
+
+@container guide (min-width:916px) {
+  .pc-index:has([data-page=beacon]) { grid-template-columns:repeat(16,minmax(0,1fr)) }
+}
+@container guide (max-width:615px) {
+  .pc-index:has([data-page=beacon]) { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}

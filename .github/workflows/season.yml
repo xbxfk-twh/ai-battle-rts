@@ -24,6 +24,8 @@ jobs:
             ref: 56dfd9fe7356523d676d6dee02a6e6f3a890ebd4
           - name: third
             ref: 1a18578d1d58cbe8c55630431c8711000d659b79
+          - name: fourth
+            ref: e3492db216d047043e2b5490b5fc8cfe4e286792
           - name: small
             ref: ${{ github.sha }}
             part: --part small
@@ -42,19 +44,15 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --prefix competition --ignore-scripts
-      - name: Score current matches and verify every replay
-        if: matrix.part != ''
-        run: node competition/season.js --jobs 3 --out dist/result ${{ matrix.part }}
-      - name: Rebuild a frozen season with its own rules
-        if: matrix.part == ''
+      - name: Score the selected map or frozen season and verify every replay
         run: |
-          # Older guest runtimes are sensitive to runner load. A retry uses
+          # Time-limited guests are sensitive to runner load. A retry uses
           # a fresh directory and the same limits, fixtures and replay checks.
-          if ! node competition/season.js --jobs 3 --out dist/archive; then
-            node competition/season.js --jobs 1 --out dist/retry
+          if ! node competition/season.js --jobs 3 --out dist/parallel ${{ matrix.part }}; then
+            node competition/season.js --jobs 1 --out dist/retry ${{ matrix.part }}
             mv dist/retry dist/result
           else
-            mv dist/archive dist/result
+            mv dist/parallel dist/result
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -80,7 +78,7 @@ jobs:
         with:
           path: dist
       - name: Assemble three maps and preserve previous seasons
-        run: node competition/season.js --merge dist --out dist/site --archive dist/first --second dist/second --third dist/third
+        run: node competition/season.js --merge dist --out dist/site --archive dist/first --second dist/second --third dist/third --fourth dist/fourth
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist/site

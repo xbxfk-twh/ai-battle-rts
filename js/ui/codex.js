@@ -6,7 +6,7 @@ window.PineCodex=(()=>{
   const names={
     vanguard:['霆锋','Vanguard'],sage:['星祈','Sage'],worker:['工人','Worker'],
     guard:['近卫','Guard'],bow:['弓手','Archer'],rider:['骑兵','Rider'],giant:['重装兵','Heavy'],
-    wolf:['野狼','Wolf'],bear:['棕熊','Bear'],mine:['金矿','Mine'],
+    wolf:['野狼','Wolf'],bear:['棕熊','Bear'],mine:['金矿','Mine'],beacon:['烽火台','Beacon'],
     base:['主城','Keep'],barracks:['兵营','Barracks'],farm:['农舍','Farm'],camp:['矿站','Depot'],tower:['箭塔','Tower'],
     cleave:['裂地斩','Cleave'],storm:['雷陨','Storm'],mend:['星雨','Mend'],sanctuary:['星界','Sanctuary']
   };
@@ -43,14 +43,14 @@ window.PineCodex=(()=>{
 
   function mount(root,{rules,version,icon,select,returnToMap}) {
     const {types,hz,levels,spells,construction}=rules;
-    const kinds=Object.keys(names).filter(k=>types[k]||k==='mine');
+    const kinds=Object.keys(names).filter(k=>types[k]||k==='mine'||k==='beacon'&&rules.vision);
     let english=false, kind=types.vanguard?'vanguard':'worker', compare='', level=0;
     let frame, selectedId, preferred, actor, lastList, lastSheet, lastIcon;
     const $=q=>root.querySelector(q), t=(zh,en)=>english?en:zh, name=k=>t(...names[k]);
     const sec=n=>scale(n/hz)+'s';
-    const entityKind=u=>u.kind||'mine';
-    const side=u=>u.side===0?t('蓝方','Blue'):u.side===1?t('红方','Red'):u.side===2?t('野外','Wild'):t('矿区','Mine');
-    const source=()=>kind==='mine'?frame.mines:types[kind].bounty?frame.creeps:types[kind].r!=null?frame.buildings:frame.units;
+    const entityKind=u=>u.id<0?'beacon':u.kind||'mine';
+    const side=u=>u.id<0?u.owner===0?t('蓝方','Blue'):u.owner===1?t('红方','Red'):t('中立','Neutral'):u.side===0?t('蓝方','Blue'):u.side===1?t('红方','Red'):u.side===2?t('野外','Wild'):t('矿区','Mine');
+    const source=()=>kind==='beacon'?frame.beacons:kind==='mine'?frame.mines:types[kind].bounty?frame.creeps:types[kind].r!=null?frame.buildings:frame.units;
     const picture=(node,k,team=0,tier=1)=>icon?.(node,k,team,tier);
     root.classList.add('pine-codex');
     function layout() {
@@ -93,9 +93,14 @@ window.PineCodex=(()=>{
 
     function stats(k,lv) {
       const a=types[k];
+      if(k==='beacon') {
+        const {beacon:b,recovery:r}=rules.vision;
+        return {sight:b.sight,radius:b.radius,capture:sec(b.ticks),rest:b.rest,delay:sec(r.delay),heal:r.hp,regen:r.mana};
+      }
       if (!a) return {harvest:sec(rules.harvest),load:rules.load,area:'1×1'};
       const v={};
       v.hp=a.hp+(lv-1)*(a.growth||0);
+      if (rules.vision?.sight[k]) v.sight=rules.vision.sight[k];
       if (a.mana) v.mp=a.mana+(lv-1)*a.manaGrowth;
       if (a.dmg) {
         v.atk=a.dmg+(a.hero?(lv-1)*2:0);
@@ -121,7 +126,8 @@ window.PineCodex=(()=>{
       dps:['秒伤','DPS'],speed:['格/秒','Tiles/s'],armor:['远防','Armor'],regen:['回蓝/秒','MP/s'],
       cost:['金币','Gold'],train:['训练','Train'],pop:['人口','Pop'],build:['工期','Build'],area:['占地','Size'],
       supply:['供给','Supply'],bounty:['赏金','Bounty'],alert:['警戒','Alert'],leash:['追击','Leash'],
-      harvest:['采集','Gather'],load:['载金','Load']
+      sight:['视野','Sight'],capture:['占领','Capture'],radius:['占领范围','Radius'],rest:['补给范围','Supply'],
+      heal:['回血/秒','HP/s'],delay:['脱战','Delay'],harvest:['采集','Gather'],load:['载金','Load']
     };
     function sheet(spec,lv) {
       root.dataset.unit=kind;
@@ -165,6 +171,10 @@ window.PineCodex=(()=>{
         const sword=kind==='vanguard';
         html+=row('aura',sword?t('鼓舞光环','Inspiration'):t('守护光环','Protection'),
           spec.aura+t(' 格内',' tiles · ')+(sword?t('己方战斗单位普攻 +2','Allied combat units gain +2 attack'):t('己方单位减伤 20%','Allies take 20% less damage')));
+        const r=rules.recall;
+        if(r)html+=row('aura',t('集结回城','Recall'),
+          t(`二本解锁，距主城 ≥${r.minRange} 格。引导 ${sec(r.channel)}，携带 ${r.radius} 格内最多 ${r.allies} 名战友。英雄或主城被击杀会打断。<br>全队冷却 ${sec(r.cd)} · <em>${r.mana} 法力</em>`,
+            `Tier II, at least ${r.minRange} tiles from home. Channel for ${sec(r.channel)} with up to ${r.allies} allies within ${r.radius} tiles. Losing the hero or keep interrupts it.<br>Team CD ${sec(r.cd)} · <em>${r.mana} MP</em>`),'recall');
       } else html=traits(spec,row);
       $('.pc-details').innerHTML=html;
     }
@@ -175,6 +185,18 @@ window.PineCodex=(()=>{
       const counters=Object.entries(types).filter(([,v])=>v.bonus?.[kind])
         .map(([k,v])=>name(k)+' +'+v.bonus[kind]);
       let html='';
+      if(kind==='beacon') {
+        const {beacon:b,recovery:r,ridgeSight,brushArmor,waterDelay}=rules.vision;
+        return row('aim',t('争夺视野','Scout the frontier'),
+          t(`战斗单位在 ${b.radius} 格内驻守 ${sec(b.ticks)} 即可占领。双方同时在场时暂停，撤离后进度衰减。所有权公开，不计入建筑胜负。`,
+            `Keep troops within ${b.radius} tiles for ${sec(b.ticks)}. Contesting freezes progress, leaving reverses it. Ownership is public and does not count toward elimination.`))+
+          row('mend',t('休整补给','Field supplies'),
+            t(`脱战 ${sec(r.delay)} 后，己方安全烽火台或主城 ${b.rest} 格内的战斗单位每秒回复 ${r.hp} 生命，英雄额外回复 ${r.mana} 法力。`,
+              `After ${sec(r.delay)} outside combat, troops within ${b.rest} tiles of a secure beacon or keep regain ${r.hp} HP per second. Heroes also regain ${r.mana} extra MP per second.`))+
+          row('wall',t('地形与通行','Terrain'),
+            t(`高地视野 +${ridgeSight}，林地远程普攻减伤 ${brushArmor}，浅水每步多用 ${sec(waterDelay)}。三种地形均可通行。`,
+              `Ridges grant +${ridgeSight} sight, brush reduces ranged hits by ${brushArmor}, shallows cost ${sec(waterDelay)} per step. All are passable.`));
+      }
       if (kind==='worker'||kind==='mine') {
         html+=row('coin',t('往返采矿','Gather gold'),
           t('邻格采集，送到完工主城或矿站后入账。','Mine from an adjacent tile. Deliver to a keep or depot.'));
@@ -219,6 +241,11 @@ window.PineCodex=(()=>{
     }
     function task(u) {
       if (!u) return t('未在场 · 基础预览','Off field · Preview');
+      if(u.remembered)return t('上次情报','Last sighting');
+      if(kind==='beacon')return u.contested?t('争夺中','Contested'):u.progress==null?t('视野之外','Out of sight'):
+        u.progress?t('正在占领','Capturing'):u.owner<0?t('中立','Neutral'):t('补给中','Resupply');
+      if(u.channelUntil)return t('回城引导 ','Recall ')+sec(u.channelUntil-frame.tick);
+      if(u.contact)return t('视野内 · 敌军','Visible contact');
       if (kind==='mine') return u.gold?t('可采集','Mineable'):t('已枯竭','Depleted');
       if (u.left) return t('施工 ','Building ')+Math.floor(100*(1-u.left/types[kind].build))+'%'+
         (u.builders!=null?' · '+u.builders+t(' 人',' workers'):'');
@@ -241,30 +268,37 @@ window.PineCodex=(()=>{
         lastSheet=next;
       }
       const picker=$('.pc-track select');
-      const key=kind+':'+Boolean(actor)+':'+list.map(u=>u.id).join();
+      const key=kind+':'+Boolean(actor)+':'+list.map(u=>u.id+'/' +(u.owner??'')).join();
       if (lastList!==key) {
         const empty=actor?'':`<option value="" disabled selected>${t('未在场','Off field')}</option>`;
-        picker.innerHTML=empty+list.map(u=>`<option value="${u.id}">${side(u)} #${u.id}</option>`).join('');
+        picker.innerHTML=empty+list.map(u=>`<option value="${u.id}">${side(u)} #${Math.abs(u.id)}</option>`).join('');
         picker.disabled=!list.length;
         lastList=key;
       }
       const id=String(actor?.id??'');
       if (picker.value!==id) picker.value=id;
       $('[data-locate]').disabled=!actor;
-      const artKey=[kind,actor?.side,actor?.tier].join();
+      const artKey=[kind,actor?.side??actor?.owner,actor?.tier].join();
       if (artKey!==lastIcon) {
-        picture($('.pc-portrait canvas'),kind,actor?.side,actor?.tier);
-        root.dataset.team=actor?.side??'';
+        picture($('.pc-portrait canvas'),kind,actor?.side??actor?.owner,actor?.tier);
+        root.dataset.team=actor?.side??actor?.owner??'';
         lastIcon=artKey;
       }
       const health=live?.maxHp??spec.hp+(lv-1)*(spec.growth||0);
       const mana=live?.maxMana??(spec.mana?spec.mana+(lv-1)*spec.manaGrowth:null);
-      if (kind==='mine') {
+      if(kind==='beacon'){
+        bar('.pc-life','',actor?.progress||0,rules.vision.beacon.ticks);
+        value($('.pc-life b'),actor?side(actor)+' · '+Math.floor((actor.progress||0)*100/rules.vision.beacon.ticks)+'%':'–');
+        if(!actor?.progress)value($('.pc-life b'),actor?side(actor):'–');
+      } else if (kind==='mine') {
         bar('.pc-life','',1,1);
         value($('.pc-life b'),(actor?.gold||0)+t(' 金',' gold'));
+      } else if(live?.remembered&&live.hp==null){
+        bar('.pc-life','',0,health);
+        value($('.pc-life b'),t('生命未知','HP unknown'));
       } else bar('.pc-life','HP',live?.hp??health,health);
       bar('.pc-power','MP',live?.mana??mana,mana);
-      const status=live?.shield?t('护盾 ','Shield ')+live.shield+' · '+sec(live.shieldUntil-frame.tick):
+      const status=live?.contact||live?.remembered||live?.channelUntil?task(live):live?.shield?t('护盾 ','Shield ')+live.shield+' · '+sec(live.shieldUntil-frame.tick):
         live?.level?'XP '+live.xp+' / '+(levels[lv]??t('满级','Max')):level?t('等级预览','Preview')+' · '+levels[lv-1]+' XP':task(live);
       value($('.pc-task'),status);
       const effectsNow=$('.pc-now');
@@ -273,6 +307,13 @@ window.PineCodex=(()=>{
         const buffs=[];
         if (live) {
           if (live.level) buffs.push(task(live));
+          if(rules.vision) {
+            const k=frame.terrain[live.y][live.x],v=rules.vision;
+            if(k==='#')buffs.push(t('高地 · 视野 +','Ridge · Sight +')+v.ridgeSight);
+            if(k==='T')buffs.push(t('林地 · 远防 +','Brush · Armor +')+v.brushArmor);
+            if(k==='~')buffs.push(t('浅水 · 每步 +','Shallows · Step +')+sec(v.waterDelay));
+            if(frame.tick-live.restTick<=hz)buffs.push(t('补给中','Restoring'));
+          }
           for (const h of frame.units) {
             if (!h.level||h.side!==live.side||Pine.dist(h,live)>types[h.kind].aura) continue;
             if (h.kind==='vanguard'&&kind!=='worker') buffs.push(t('鼓舞 +2 攻击','Inspiration +2 ATK'));
@@ -283,10 +324,21 @@ window.PineCodex=(()=>{
       }
       for (const b of root.querySelectorAll('[data-cool]')) {
         const id=b.dataset.cool, s=spells[id], cd=live?.[id===spec.skill?'skillCd':'ultCd'];
+        if(id==='recall') {
+          const team=frame.teams[live?.side],r=rules.recall;
+          const home=frame.buildings.find(o=>o.side===live?.side&&o.kind==='base');
+          const state=!live?t('预览','Preview'):live.channelUntil?sec(live.channelUntil-frame.tick):
+            live.contact?t('未知','Unknown'):!home?t('主城已毁','Keep lost'):team.tier<2?t('二本解锁','Tier II'):
+            team.recallAt>frame.tick?sec(team.recallAt-frame.tick):live.mana<r.mana?t('缺蓝','Low MP'):
+            Pine.dist(live,home)<r.minRange?t('距主城过近','Near home'):'';
+          b.dataset.ready=state?'wait':'yes';
+          value(b,state||t('就绪','Ready'));
+          continue;
+        }
         const locked=lv<s.level, low=live&&s.mana>live.mana;
         const active=live&&frame.effects?.some(e=>e.id===live.id&&e.skill===id);
-        b.dataset.ready=locked?'locked':active?'cast':!live||cd||low?'wait':'yes';
-        value(b,locked?t('解锁 Lv.','Unlock Lv.')+s.level:!live?t('预览','Preview'):active?t('施放中','Casting'):cd?sec(cd):low?t('缺蓝','Low MP'):t('就绪','Ready'));
+        b.dataset.ready=locked?'locked':active?'cast':!live||live.contact||cd||low?'wait':'yes';
+        value(b,locked?t('解锁 Lv.','Unlock Lv.')+s.level:!live?t('预览','Preview'):active?t('施放中','Casting'):live.contact?t('未知','Unknown'):cd?sec(cd):low?t('缺蓝','Low MP'):t('就绪','Ready'));
       }
     }
     function choose(k,id) {
@@ -320,7 +372,7 @@ window.PineCodex=(()=>{
         frame=s;
         if (english!==en) { english=en;layout(); }
         if (id!=null&&(force||id!==selectedId)) {
-          const u=typeof unit==='object'?unit:[...s.units,...s.buildings,...(s.creeps||[]),...s.mines].find(o=>o.id===id);
+          const u=typeof unit==='object'?unit:[...s.units,...s.buildings,...(s.creeps||[]),...s.mines,...(s.beacons||[])].find(o=>o.id===id);
           if (u&&kinds.includes(entityKind(u))) {
             selectedId=id;
             choose(entityKind(u),id);

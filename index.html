@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="js/ui/viewer.css">
 <link rel="stylesheet" href="js/ui/codex.css">
 <link rel="stylesheet" href="js/ui/audio.css">
+<link rel="stylesheet" href="js/ui/lab.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -62,7 +63,7 @@
       <span>PINEFRONT</span>
     </div>
     <div id="sizes" role="group" aria-label="按地图尺寸新开内置 AI 对战">
-      <span>新开 AI 演示</span>
+      <button id="lab" title="设置 AI 的打法，试训并导出参赛程序">AI 试炼</button>
       <button data-size="small" title="在小地图新开一局内置 AI 对战">小<small>72×36</small></button>
       <button data-size="medium" title="在中地图新开一局内置 AI 对战">中<small>112×56</small></button>
       <button data-size="large" title="在大地图新开一局内置 AI 对战">大<small>160×80</small></button>
@@ -90,21 +91,36 @@
         <path stroke="#183f31"/><path stroke="#398895"/>
         <g stroke-linecap="round" stroke-width="1.5"><path stroke="#7dcfff"/><path stroke="#ff8177"/><path stroke="#ebd7b6"/><path stroke="#ffcc49"/></g>
         <path class="heroes blue"/><path class="heroes red"/>
+        <path id="radar-posts" stroke="#201c16" stroke-width=".5" fill="#ffe09a"/>
         <rect stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" fill="#ffffff15"/>
       </svg>
+      <div id="watch-tools" hidden>
+        <div id="post-list" aria-label="跳转至烽火台"></div>
+        <button id="sight" title="切换全知、蓝方和红方视野（V）">
+          <svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="4"/></svg>
+          <span>全知</span>
+        </button>
+      </div>
       <div id="cast" hidden></div>
       <button id="follow" hidden aria-pressed="false">跟随单位</button>
       <div id="marker" hidden></div>
       <div id="inspect" hidden><strong></strong><b></b><span></span><small></small></div>
-      <div id="result" hidden><strong></strong><span></span></div>
+      <div id="result" hidden><strong></strong><span></span><button id="review">全局复盘</button></div>
       <div id="events" hidden></div>
     </div>
     <div class="controls">
       <button id="play" title="播放或暂停（空格）"><svg><use href="#s-pause"/></svg></button>
       <div class="pine-audio"></div>
       <button id="back" title="后退 5 秒（←）" aria-label="后退 5 秒"><svg><use href="#s-back"/></svg></button>
-      <output id="time"></output>
-      <input type="range" id="seek" min="0" step="1" value="0" aria-label="对局进度">
+      <button id="copy-time" title="复制此刻的回放链接，保留当前阵营视野" aria-label="复制此刻的回放链接">
+        <svg viewBox="0 0 24 24"><path d="M10 7l3-3a5 5 0 0 1 7 7l-3 3M14 17l-3 3a5 5 0 0 1-7-7l3-3M8 16l8-8"/></svg>
+        <output id="time"></output>
+      </button>
+      <span id="copy-message" role="status" hidden></span>
+      <div class="scrubber">
+        <input type="range" id="seek" min="0" step="1" value="0" aria-label="对局进度">
+        <div id="chapters" aria-label="战斗片段"></div>
+      </div>
       <output id="duration"></output>
       <select id="speed" aria-label="播放速度" title="播放速度">
         <option value="0.5">0.5×</option><option value="1">1×</option><option value="2" selected>2×</option>
@@ -121,6 +137,7 @@
         <button id="clash" title="放大下一场交战，以 1× 或更慢速度播放。最后一场后回到第一场"><span>交战</span>特写</button>
       </div>
       <div class="zoom" role="group" aria-label="观战视野">
+        <button id="director" title="自动追踪主战场（C）" aria-pressed="false">导播</button>
         <button id="fit" title="回到全图（0）" aria-pressed="true">全图</button>
         <button id="pan" title="放大后拖动地图，或点按小地图定位" aria-pressed="false">
           <svg viewBox="0 0 24 24"><path d="M12 1v22M1 12h22M8 5l4-4 4 4M5 8l-4 4 4 4M8 19l4 4 4-4M19 8l4 4-4 4"/></svg>拖动
@@ -160,16 +177,24 @@
 </template>
 <!--recording-->
 <script src="js/core/rng.js"></script>
+<script src="js/core/sight.js"></script>
 <script src="js/core/game.js"></script>
+<script src="js/core/tactics.js"></script>
 <script src="bots/ember.bot.js"></script>
 <script src="bots/tide.bot.js"></script>
+<script src="bots/kestrel.bot.js"></script>
+<script src="bots/bastion.bot.js"></script>
+<script src="bots/starter.bot.js"></script>
 <script src="js/core/bots.js"></script>
+<script src="js/ui/director.js"></script>
 <script src="js/ui/field.js"></script>
 <script src="js/ui/draw.js"></script>
 <script src="js/ui/codex.js"></script>
 <script src="js/ui/foley.js"></script>
 <script src="js/ui/score.js"></script>
 <script src="js/ui/audio.js"></script>
+<script src="js/ui/lab.js"></script>
+<script src="js/ui/review.js"></script>
 <script src="js/ui/viewer.js"></script>
 </body>
 </html>

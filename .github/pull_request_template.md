@@ -1,7 +1,7 @@
 <!-- 参赛 PR 可用中文或英文。其他贡献可替换此模板。
 Use Chinese or English for bot entries. For other contributions, replace this template. -->
 
-## 第 4 赛季选手 · Season 4 entry
+## 第 5 赛季选手 · Season 5 entry
 
 <!-- 写下 entries/用户名小写.bot.js 和一句话战术介绍。更新选手时说说改动。
 Give your entries/lowercase-username.bot.js path and a one-line strategy summary. For updates, describe what changed. -->

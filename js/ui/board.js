@@ -17,7 +17,7 @@ function start(data) {
     ['ember',['赤矛','Ember']],['tide',['潮汐','Tide']]
   ]);
   const exhibitions=data.games.filter(g=>g.exhibition);
-  let english=false, size=maps.includes(location.hash.slice(1))?location.hash.slice(1):maps[0];
+  let english=false, size=maps.includes(location.hash.slice(1))?location.hash.slice(1):'medium';
   let type='', player='', seed='', exhibitionMap='', page=0, matches=[];
   const t=(zh,en)=>english?en:zh;
   const name=id=>{
@@ -87,6 +87,10 @@ function start(data) {
   }
   function paint(force=false,continuous=false) {
     const frame=clip.draw(tick);
+    if(clip.following&&!clip.target){
+      const zoom=Number(clip.zoom.toFixed(1))+'×';
+      if($('#zoom').textContent!==zoom)$('#zoom').textContent=zoom;
+    }
     audio?.frame(clip.frames,tick,clip.camera,continuous);
     book?.update(frame,clip.target?.id,english,force);
     if (!$('#heroes').hidden && frame.tick!==heroTick) {
@@ -106,8 +110,11 @@ function start(data) {
     });
     seek.value=Math.floor(tick);
     seek.style.setProperty('--progress',100*tick/clip.end+'%');
-    $('#now').textContent=clock(tick);
-    seek.setAttribute('aria-valuetext',clock(tick));
+    const now=clock(tick);
+    if($('#now').textContent!==now) {
+      $('#now').textContent=now;
+      seek.setAttribute('aria-valuetext',now);
+    }
     $('#finished').hidden=tick<clip.end;
   }
   function result(game) {
@@ -145,6 +152,7 @@ function start(data) {
     $('#heroes').hidden=log.version<5;
     heroTick=-1;
     $('#full').href=href;
+    $('#lab-link').href=href+'#lab';
     $('#duration').textContent=clock(game.tick);
     const winner=game.winner===-1?t('平局','Draw'):name(log.players[game.winner])+t(' 获胜',' wins');
     const reason=result(game);
@@ -190,6 +198,7 @@ function start(data) {
         });
         $('#codex').inert=false;
         tick=clip.start;
+        clip.follow(tick);
         seek.max=clip.end;
         seek.disabled=$('#toggle').disabled=false;
         $('#highlight').disabled=!clip.highlights.length;
@@ -493,8 +502,8 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
   const payload=JSON.stringify({players,games,boards,seeds,clips}).replaceAll('<','\\u003c');
   const enter=url+'/blob/main/CONTRIBUTING.md';
   const no=String(Number(season)).padStart(2,'0');
-  const archives=archive?[1,2,3].filter(n=>n<season).map(n=>
-    `<a id="archive${n===1?'':n}" class="archive" href="season-${n}/index.html" title="第 ${n} 赛季 · Season ${n}"><span data-en="Season ${n}">第${'一二三'[n-1]}赛季</span><small>S${n}</small></a>`).join(''):'';
+  const archives=archive?[1,2,3,4].filter(n=>n<season).map(n=>
+    `<a id="archive${n===1?'':n}" class="archive" href="season-${n}/index.html" title="第 ${n} 赛季 · Season ${n}"><span data-en="Season ${n}">第${'一二三四'[n-1]}赛季</span><small>S${n}</small></a>`).join(''):'';
   const exhibitionCount=games.filter(g=>g.exhibition).length;
   const roster=`<div><strong title="主城等级 · Base tier"></strong><small data-en="No hero">暂无英雄</small>
     <button data-kind="vanguard" hidden><span data-en="Vanguard">霆锋</span><em>Lv.</em><b></b><i></i></button>
@@ -536,9 +545,9 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
       <div id="loading" data-en="Drawing the battlefield…">正在绘制战场…</div>
     </div>
     <div id="camera">
-      <span id="event"></span><button id="guide" aria-controls="codex" data-en="Guide ↓">图鉴 ↓</button><small data-en="Click unit to inspect">点选单位查看属性</small>
+      <span id="event"></span><button id="guide" aria-controls="codex" data-en="Guide ↓">图鉴 ↓</button><a id="lab-link" data-en="AI Lab" title="搭配策略、试训与导出 AI · Spar and export a bot">AI 试炼</a>
       <button id="fit" data-en="Full map" aria-pressed="true">全图</button>
-      <button id="follow" data-en="Follow" aria-pressed="false">交战特写</button>
+      <button id="follow" data-en="Follow" aria-pressed="false">战术导播</button>
       <button id="minus" aria-label="缩小 · Zoom out">−</button><output id="zoom">1×</output>
       <button id="plus" aria-label="放大 · Zoom in">+</button>
     </div>
@@ -620,8 +629,8 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
   <p data-en="Kestrel, Bastion${season>2?', Starter, Ember and Tide':' and Starter'} are house bots. Submit a .bot.js to enter.">红隼、堡垒${season>2?'、新兵、赤矛和潮汐':'和新兵'}是官方选手。提交一个 .bot.js 文件就能参赛。</p>
   <a href="${enter}" data-en="How to enter ↗">查看参赛指南 ↗</a>
 </dialog>
-<script src="js/core/rng.js"></script><script src="js/core/game.js"></script>
-<script src="js/ui/field.js"></script><script src="js/ui/draw.js"></script>
+<script src="js/core/rng.js"></script><script src="js/core/sight.js"></script><script src="js/core/game.js"></script>
+<script src="js/ui/director.js"></script><script src="js/ui/field.js"></script><script src="js/ui/draw.js"></script>
 <script src="js/ui/codex.js"></script>
 <script src="js/ui/foley.js"></script><script src="js/ui/score.js"></script><script src="js/ui/audio.js"></script>
 <script src="js/ui/valley.js"></script><script src="js/ui/atlas.js"></script><script src="js/ui/preview.js"></script>

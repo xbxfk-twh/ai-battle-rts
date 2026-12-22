@@ -1,12 +1,14 @@
-# 松谷前线 · 第 4 赛季 AI 训练指南
+# 松谷前线 · 第 5 赛季 AI 训练指南
 
-**目标是摧毁对方所有建筑。** 主城倒下后，敌人可能还在用矿站收金、用兵营出兵。每次决策都要重新检查敌方的农舍、箭塔和地基。[当前赛场](https://xbxfk-twh.github.io/ai-battle-rts/) 使用 v6 规则。旧赛季可在[第三赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-3/)、[第二赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-2/)和[第一赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)回看。
+**目标是摧毁对方所有建筑。** 主城倒下后，敌人可能还在用矿站收金、用兵营出兵。每次决策都要重新检查敌方的农舍、箭塔和地基。[当前赛场](https://xbxfk-twh.github.io/ai-battle-rts/) 使用 v7 规则。旧赛季可在[第四赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-4/)、[第三赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-3/)、[第二赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-2/)和[第一赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)回看。
+
+也可以先用[浏览器 AI 试炼](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab)跑一次调参和复测。点击「导出 AI」后，把下载的完整策略交给模型改写。需要对各种子做批量训练时，使用文末的命令行流程。
 
 **参加公开赛时**，把下文的 `alpha.bot.js` 换成 `entries/你的GitHub用户名小写.bot.js`，请模型交付不超过 48 KiB 的同步、确定性代码，不调用 Node.js 模块或网络，不依赖墙上时钟。用 [CONTRIBUTING.md](CONTRIBUTING.md) 的 QuickJS 命令试赛。下文的调参命令仅用于可信的本地程序。公开赛会忽略控制台输出，执行预算比本地更紧。
 
 ## 可以直接复制的任务
 
-> 请为松谷前线第 4 赛季写一个独立的 CommonJS 选手 `alpha.bot.js`，按下方接口只提交一个文件。开局训练工人、采矿并及时建农舍。选一位首发英雄，按当前法力、冷却和敌群密度选择技能。根据矿点、敌军和箭塔动态规划路径，派工人接手续建和维修。拆掉敌方主城后继续寻找其余建筑。设计 2 到 4 个可调参数，例如目标工人数、主城升级时机、出击兵力。不得修改裁判、读取对手源码、按地图种子背答案或调用网络。能执行时，先跑基准，分析一场败局或超时平局，改一个战术并在同条件下复测，再用新种子验证。交付完整选手文件和实测结果。没有执行环境时只输出完整代码，等我把战报发回来。
+> 请为松谷前线第 5 赛季写一个独立的 CommonJS 选手 `alpha.bot.js`，按下方接口只提交一个文件。开局训练工人、采矿并及时建农舍。选一位首发英雄，按当前法力、冷却和敌群密度选择技能。按战争迷雾规则处理可见敌军与旧情报。用骑兵侦察烽火台和矿区，根据敌军、林地和箭塔调整进军路线。二本后为紧急回城保留法力，派工人接手续建和维修。拆掉敌方主城后继续寻找其余建筑。设计 2 到 4 个可调参数，例如目标工人数、主城升级时机、出击兵力。不得修改裁判、读取对手源码、按地图种子背答案或调用网络。能执行时，先跑基准，分析一场败局或超时平局，改一个战术并在同条件下复测，再用新种子验证。交付完整选手文件和实测结果。没有执行环境时只输出完整代码，等我把战报发回来。
 
 把第二名选手改名为 `beta.bot.js`，在另一个独立会话里使用相同任务。能操作文件的模型可拿到解压后的完整项目。纯聊天模型只需看这份说明和 [示例选手](bots/starter.bot.js)。请先检查生成的代码，再在本机运行。进程独立，程序具有当前用户权限。
 
@@ -43,13 +45,32 @@ module.exports = {
 
 ## 读状态并下指令
 
-- `s.side` 是蓝 0 或红 1，双方都能看全图。左上角为原点，坐标为整数。蓝方在左，红方在右。地图宽高取 `s.rules.width`、`s.rules.height`。小、中、大图分别为 72×36、112×56、160×80，对应 4、6、8 分钟。计时用 `s.tick / s.rules.hz`，每秒 10 帧。
+- `s.side` 是蓝 0 或红 1，地图和起始主城位置已知，实时视野有限。左上角为原点，坐标为整数。蓝方在左，红方在右。地图宽高取 `s.rules.width`、`s.rules.height`。小、中、大图分别为 72×36、112×56、160×80，对应 5、6、8 分钟。计时用 `s.tick / s.rules.hz`，每秒 10 帧。
 - 开局只有一座主城和 72 金。训练工人需 20 帧，首个决策回合没有工人可派。`s.teams[s.side]` 的 `gold` 是可用金币，`mined` 是累计入库矿金，`bounty` 是累计野怪赏金，`kills` 是击败敌方单位数，`hp` 是主城生命。主城被毁后仍要正常决策，注意处理 `find` 返回空值的情况。
 - `team.pop` 含训练中的单位，`team.cap` 为当前人口上限。主城提供 10 人口，每座完工农舍提供 8，最高为 `s.rules.maxUnits`。训练前比较 `team.pop + types[kind].pop <= team.cap`。一次从多座兵营出兵时，逐条扣减可用人口和金币。
-- 全图对象有 `id,x,y`。矿点 `s.mines` 有剩余 `gold`。部队 `s.units` 和建筑 `s.buildings` 有 `kind,side,hp`。工人 `cargo` 是在途金币，`work` 是工作进度。建筑 `left>0` 表示在建，空闲的主城和兵营可训练，`produced` 是累计出产数。
-- 狼和熊位于 `s.creeps`，`side===2`，不要访问 `s.teams[2]`。野怪围绕 `home` 守矿，`order[0]` 可能是 `hold`、`attack`、`return`。从 `types[c.kind]` 读取警戒距离 `alert`、追击范围 `leash` 和赏金 `bounty`。狼与熊分别奖励 10、22 金。击杀当帧伤害较多的一方获得赏金，等量时平分。
-- `dist(a,b)` 取两个坐标差绝对值中较大者。`vacant(s,kind,x,y)` 判断整个建筑占地是否空闲。`nearby(s,x,y)` 寻找周围 6 格内可通行的集结点，返回 `{x,y}` 或 `null`，不保证有路可达。`s.openField` 为真时，地图内的草地、疏林、碎石与浅水全可走可建。矿坑和建筑的占地不能穿越，单位也有碰撞。引擎负责局部寻路，AI 选择目的地和路点。
+- 可见对象有 `id,x,y`。矿点 `s.mines` 有剩余 `gold`。部队 `s.units` 和建筑 `s.buildings` 有 `kind,side,hp`。己方工人 `cargo` 是在途金币，`work` 是工作进度。建筑 `left>0` 表示在建，空闲的主城和兵营可训练，`produced` 是累计出产数。
+- 能看见的狼和熊位于 `s.creeps`，`side===2`，不要访问 `s.teams[2]`。`s.lairs` 给出尚未侦察为空的野怪营地，含 `id,kind,x,y`。视野外的野怪可能已离开或被击杀，先按坐标 `march`。从 `types[c.kind]` 读取警戒距离 `alert`、追击范围 `leash` 和赏金 `bounty`。狼与熊分别奖励 10、22 金。击杀当帧伤害较多的一方获得赏金，等量时平分。
+- `dist(a,b)` 取两个坐标差绝对值中较大者。`vacant(s,kind,x,y)` 按当前情报判断整个建筑占地是否空闲，落地冲突会退费。`nearby(s,x,y)` 寻找周围 6 格内可通行的集结点，返回 `{x,y}` 或 `null`，不保证有路可达。`s.openField` 为真时，地图内的草地、疏林、高地与浅水全可走可建。矿坑和建筑的占地不能穿越，单位也有碰撞。引擎负责局部寻路，AI 选择目的地和路点。
 - `types[kind]` 包含该类型适用的 `hp,cost,r,step,dmg,cd,range,build,train,bonus,pop,supply` 等参数。下表按当前规则列出招募成本。策略里用 `types[kind].cost` 和 `types[kind].pop` 读取，避免沿用旧录像的价格。
+
+### 侦察和回城
+
+- `s.lights` 是己方视野圆数组，视野用欧氏距离，攻击与补给用 `dist`。骑兵视野 14 格，工人 6 格，在建地基 4 格。高地 `#` 上单位视野 +3。林地 `T` 中单位受到的远程普攻伤害减 2。进入浅水 `~` 多耗 1 帧。
+- `s.teams[1-s.side]` 只包含 `fallen`。看不见的敌军不在 `s.units` 中。可见敌军有生命值、等级、法力和引导状态，没有命令、冷却或经验。不可见的已知建筑和矿量有 `remembered:true`，敌方主城陷落后会额外公开残余建筑坐标。不要依赖敌方队列或假设 `hp`、`left` 一定存在。
+- `s.beacons` 提供 `{id,x,y,owner}`，中立为 −1。视野内还有 `{taking,progress,contested}`。派战斗单位在 3 格内连续驻守 40 帧即可占领，双方同时在场冻结，撤出后进度衰减。占领后获得半径 18 格的视野。工人无法占领，烽火台中心格不能建造。
+- 5 秒内没有造成或受到伤害的战斗单位在本方主城或安全烽火台 5 格内每秒恢复 3 HP，英雄额外恢复 2 MP。二本解锁全队共享的 90 秒回城冷却。查看 `s.teams[s.side].recallAt`、`hero.channelUntil` 和 `s.portals`。主城或施法者死亡会打断引导。
+- 可选的 `api.tactics(s)` 基于同一份观测生成命令。下面的片段展示如何接敌、撤退和占领，嵌入自己的 `decide` 即可。
+
+```js
+const field = api.tactics(s);
+const scout = s.units.find(u => u.side === s.side && u.kind === 'rider');
+if (scout) {
+  const target = field.hostile.slice().sort((a,b) => api.dist(a,scout)-api.dist(b,scout))[0];
+  const command = field.withdraw(scout, .3) || field.skirmish(scout) ||
+    (target && field.occupy(scout, target));
+  if (command) orders.push(command);
+}
+```
 
 | 单位 | 金币 | 人口 | 用法 |
 |---|---:|---:|---|
@@ -68,13 +89,14 @@ module.exports = {
 | `['train',buildingId,kind]` | 主城 base 训练 worker、vanguard、sage，兵营训练 guard、bow、giant、rider |
 | `['upgrade',baseId]` | 主城从 1 级升到 2 级。升级和训练不能同时进行 |
 | `['cast',heroId,skill,x,y]` | 对指定格施法。一次决策中，每名英雄可同时接收一次施法和一次任务变更 |
+| `['recall',heroId]` | 二本英雄离主城至少 12 格，花费 35 法力引导 3 秒，将自身与附近 4 格内至多 4 名非工人友军送回主城。引导期间不能移动、攻击或施法 |
 | `['repair',workerId,buildingId]` | 维修受损己方成品建筑，每人每秒 1 金，最多恢复 8 血 |
 | `['route',unitId,x1,y1,x2,y2]` | 依次经过 1 至 12 个坐标，避战，到终点停下 |
 | `['patrol',unitId,x1,y1,x2,y2]` | 按路点到终点再原路返回起点，循环警戒，沿途接敌 |
 | `['rally',buildingId,x,y]` | 指定新兵集结地点 |
 | `['move',unitId,x,y]` | 沿途避战，适合迂回 |
 | `['march',unitId,x,y]` | 进军并接敌，可传敌方主城中心坐标 |
-| `['attack',unitId,targetId]` | 攻击指定敌军、建筑或野怪 |
+| `['attack',unitId,targetId]` | 攻击可见敌军、建筑或野怪，失去视野后自动进军至上一次目击处 |
 | `['hold',unitId]` | 停下并攻击射程内目标 |
 
 工人到场后，单人建造农舍、矿站、箭塔、兵营分别需 6、8、9.5、11 秒。检查 `b.left` 剩余工时和 `b.builders` 实际人数。无人停工，两人 1.5 倍速，三人及以上 2 倍速。用 `assist` 接手在建地基，`repair` 修复已竣工建筑。可以用 `route` 绕过塔群，或用 `patrol` 看守通往新矿的采金路线。若途中有新地基占用路点，引擎会跳过该点。

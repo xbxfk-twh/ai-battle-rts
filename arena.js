@@ -26,7 +26,7 @@ function launch(spec, params, contest) {
 }
 
 function player(spec, side, timeout, params, contest) {
-  if (Bots.names.includes(spec)) return {name: spec, decide: s => Bots.decide(spec,s,side)};
+  if (Bots.names.includes(spec)) return {name: spec, decide: s => Bots.decide(spec,s,side,params)};
   const child = spec === '-' ? null : launch(spec,params,contest);
   const name = child ? path.basename(spec).slice(0,64) : 'stdio';
   const input = child?.stdout ?? process.stdin, output = child?.stdin ?? process.stdout;
@@ -68,7 +68,7 @@ function player(spec, side, timeout, params, contest) {
         return await new Promise((resolve,reject) => {
           pending = {resolve,reject};
           const rules = s.tick ? undefined : Pine.rulesFor(s.size);
-          output.write(JSON.stringify({side, rules, ...s}) + '\n');
+          output.write(JSON.stringify({side, rules, ...Pine.observe(s,side)}) + '\n');
         });
       } finally { clearTimeout(timer); }
     }
@@ -116,7 +116,7 @@ async function main() {
     'node arena.js [--size medium] [--seed 42] [--p1 rush] [--p2 forge] [--out match.json] [--html match.html]',
     'Map sizes: small (72x36), medium (112x56, default), large (160x80)',
     'node arena.js --replay match.json [--html match.html]',
-    'Bots: ember, tide, rush, forge, flank, - (stdin/stdout), trusted .bot.js (decide), .js, .py or executable path.',
+    'Bots: ember, tide, kestrel, bastion, starter, rush, forge, flank, - (stdin/stdout), trusted .bot.js (decide), .js, .py or executable path.',
     'Use --timeout 5000 (ms) or node league.js --help for training and paired matches.'
   ].join('\n'));
   const timeout = Number(v.timeout ?? 5000);

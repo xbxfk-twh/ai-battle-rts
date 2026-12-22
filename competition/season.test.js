@@ -111,7 +111,7 @@ test('each battlefield has a local featured replay and all required viewer files
   const clips={};
   for(const {href,size} of games)
     clips[size]={href,log:{players:['</script><script>bad()</script>','b']}};
-  publish(folder,{repo:'https://github.com/test/rts',season:4,players,games,boards:{},seeds:[51,52,53]},clips);
+  publish(folder,{repo:'https://github.com/test/rts',season:5,players,games,boards:{},seeds:[51,52,53]},clips);
   const html=fs.readFileSync(path.join(folder,'index.html'),'utf8');
   assert.doesNotMatch(html,/<script>bad|battle\.gif/);
   assert.match(html,/<canvas id="screen"/);
@@ -160,5 +160,27 @@ test('first-season links keep pointing to the old rules after a season change',t
   assert.equal(fs.readFileSync(path.join(folder,'season-3',third),'utf8'),'original v5');
   assert.match(fs.readFileSync(path.join(folder,'season-3/index.html'),'utf8'),/href="\.\.\/season-2\//);
   assert.ok(fs.readFileSync(path.join(folder,third),'utf8').includes('../season-3/'+third));
-  assert.ok(fixtures(entrants()).every(g=>g.href.startsWith('matches4/')));
+  const v6=path.join(tmp,'s4'), fourth='matches4/medium-52-ember-tide.html';
+  fs.mkdirSync(path.join(v6,'matches4'),{recursive:true});
+  fs.writeFileSync(path.join(v6,'scores.json'),JSON.stringify({season:4,archive:true,games:[{href:fourth}]}));
+  fs.writeFileSync(path.join(v6,'index.html'),'<a href="season-3/index.html">S3</a>');
+  fs.writeFileSync(path.join(v6,fourth),'original v6');
+  addArchive(folder,v6,4);
+  assert.equal(fs.readFileSync(path.join(folder,'season-4',fourth),'utf8'),'original v6');
+  assert.ok(fs.readFileSync(path.join(folder,fourth),'utf8').includes('../season-4/'+fourth));
+  assert.ok(fixtures(entrants()).every(g=>g.href.startsWith('matches5/')));
+});
+
+test('the AI Lab export reproduces every order when evaluated by the competition referee',async t=>{
+  const bots=require('../js/core/bots');
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'pine-lab-'));
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const seed=51,size='small',players=['ember','kestrel'],params=[{tech:88,adapt:0},{}];
+  const specs=players.map((name,i)=>{
+    const file=path.join(tmp,'guest-'+i+'.bot.js');
+    fs.writeFileSync(file,bots.entry(name,params[i]));
+    return entry(file).file;
+  });
+  const {log}=await judge({specs,blue:players[0],red:players[1],size,seed});
+  assert.deepEqual(log,bots.demo(seed,players,size,params));
 });

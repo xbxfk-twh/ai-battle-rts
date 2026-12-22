@@ -3,6 +3,7 @@
 // Replay sound is entirely downstream of the simulation. Positions are tiles
 // in both viewers. Music never passes through a positional gain or panner.
 const PineAudio=(()=>{
+  const sight=typeof module==='undefined'?Pine.Sight:require('../core/sight.js');
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   function spatial(p,camera) {
     const {x,y,w,h}=camera;
@@ -17,6 +18,7 @@ const PineAudio=(()=>{
   // Priority, relative gain, minimum interval in real seconds.
   const cues={
     storm:[6,.88,.36],cleave:[6,.86,.28],mend:[6,.7,.45],sanctuary:[6,.74,.5],
+    beacon:[5,.59,.65],recall:[6,.72,.52],arrival:[6,.78,.42],
     collapse:[5,.84,.38],level:[5,.72,.66],ready:[4,.55,.65],
     sword:[3,.6,.115],heavy:[3,.72,.18],bow:[3,.53,.145],beast:[3,.64,.24],
     recruit:[2,.44,.52],hammer:[2,.42,.26],mine:[2,.34,.32],gold:[2,.28,.62],
@@ -25,6 +27,13 @@ const PineAudio=(()=>{
   function events(prev,s,emit) {
     const old=new Map([...prev.units,...prev.buildings,...prev.creeps].map(u=>[u.id,u]));
     for (const e of s.effects||[]) if (e.tick===s.tick && Object.hasOwn(cues,e.skill)) emit(e.skill,e);
+    for(const [i,f] of (s.beacons||[]).entries())
+      if(f.progress!=null&&f.owner>=0&&prev.beacons[i].owner!==f.owner)emit('beacon',f);
+    for(const p of s.portals||[]) {
+      if(p.tick===s.tick)emit('recall',p);
+      if(p.end===s.tick&&p.outcome==='arrived'&&(!s.lights||sight.sees(s.lights,{x:p.toX,y:p.toY})))
+        emit('arrival',{id:p.id,x:p.toX,y:p.toY});
+    }
     for (const [from,to] of s.hits) {
       const a=old.get(from), b=old.get(to);
       if (!a||!b) continue;
@@ -33,7 +42,7 @@ const PineAudio=(()=>{
     }
     for (const u of s.units) {
       const was=old.get(u.id);
-      if (!was) { if (u.kind!=='worker') emit('recruit',u); continue; }
+      if (!was) { if (!u.contact&&u.kind!=='worker') emit('recruit',u); continue; }
       if (u.level>was.level) emit('level',u);
       if (u.kind==='worker') {
         if (was.cargo && !u.cargo) emit('gold',u);
@@ -43,11 +52,11 @@ const PineAudio=(()=>{
     for (const b of s.buildings) {
       const was=old.get(b.id);
       old.delete(b.id);
-      if (!was) continue;
+      if (!was||was.remembered||b.remembered) continue;
       if (was.left&&!b.left || b.tier>was.tier) emit('ready',b);
       else if (was.left>b.left || b.hp>was.hp) emit('hammer',b);
     }
-    for (const b of prev.buildings) if (old.has(b.id)) emit('collapse',b);
+    for (const b of prev.buildings) if (old.has(b.id)&&!b.remembered) emit('collapse',b);
   }
 
   function mixer(ctx) {

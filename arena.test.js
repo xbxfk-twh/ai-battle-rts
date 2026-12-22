@@ -7,7 +7,7 @@ const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {createInterface} = require('node:readline');
 const {once} = require('node:events');
-const {Match, replay, sizes, types, levels, upgrade, dist, vacant} = require('./js/core/game.js');
+const {Match, replay, sizes, types, levels, upgrade, dist, vacant, Sight, observe} = require('./js/core/game.js');
 const {width:W, height:H, limit:LIMIT}=sizes.small;
 const Bots = require('./js/core/bots.js');
 const {play, render} = require('./arena.js');
@@ -34,10 +34,10 @@ function unit(s,side,kind,x,y) {
   return u;
 }
 
-test('v6 starts with two bases and no troops; maps have independent physical bounds',()=>{
-  for (const [size,w,h,limit] of [['small',72,36,2400],['medium',112,56,3600],['large',160,80,4800]]) {
+test('v7 starts with two bases and no troops; maps have independent physical bounds',()=>{
+  for (const [size,w,h,limit] of [['small',72,36,3000],['medium',112,56,3600],['large',160,80,4800]]) {
     const {state:s,log,rules}=fresh(0,size);
-    assert.deepEqual([log.version,rules.width,rules.height,rules.limit],[6,w,h,limit]);
+    assert.deepEqual([log.version,rules.width,rules.height,rules.limit],[7,w,h,limit]);
     assert.deepEqual(s.units,[]);
     assert.deepEqual(s.buildings.map(b=>[b.kind,b.side,b.left]),[['base',0,0],['base',1,0]]);
     for (const t of s.teams) assert.deepEqual([t.gold,t.pop,t.cap,t.buildings],[rules.initialGold,0,10,1]);
@@ -212,8 +212,8 @@ test('mirrored strategies and exchanged seats stay symmetric through every decis
     }
     for (const k of ['hp','score','buildings','pop','cap']) assert.equal(r[k][0],r[k][1]);
   }
-  for (const size of Object.keys(sizes)) for (const seed of size==='small'?[0,16,42,0xffffffff,52]:[0,52]) {
-    const pair=seed===52?['ember','tide']:['rush','forge'];
+  for (const size of Object.keys(sizes)) for (const seed of size==='small'?[0,16,42,0xffffffff,52,125]:size==='large'?[0,52,141]:[0,52,2176401]) {
+    const pair=[52,125,141,2176401].includes(seed)?['ember','tide']:['rush','forge'];
     const a=new Match(seed,pair,size), b=new Match(seed,pair.slice().reverse(),size);
     while (!a.state.result && !b.state.result) {
       for (const g of [a,b]) g.advance(g.log.players.map((name,i)=>Bots.decide(name,g.state,i)));
@@ -474,6 +474,177 @@ function hero(s,side,kind,x,y,level=1) {
   const maxMana=types[kind].mana+(level-1)*types[kind].manaGrowth;
   return Object.assign(u,{level,xp,hp:maxHp,maxHp,levelTick:-100,skillCd:0,ultCd:0,mana:maxMana,maxMana,manaClock:0});
 }
+
+test('v6 orders still use the original time limit, economy and perfect information',()=>{
+  const log={version:6,seed:51,size:'small',players:['a','b'],
+    orders:[[0,[['train',1,'worker']],[]],[20,[['mine',21,3]],[]]],
+    result:{winner:-1,reason:'timeout',tick:2400,hp:[320,320],score:[398,334],
+      buildings:[1,1],pop:[2,0],cap:[10,10]}};
+  const s=replay(log);
+  assert.equal(s.beacons,undefined);
+  assert.equal(observe(s,0),s);
+});
+
+test('a commander sees contact, not enemy orders, fresh economic data or the referee state',()=>{
+  const g=fresh(),s=g.state,b=s.buildings[1],m=s.mines[1],amount=m.gold;
+  const worker=trainWorker(g,1);
+  const view=()=>observe(s,0);
+  assert.equal(view().units.length,0);
+  assert.deepEqual(view().teams[1],{fallen:false});
+  assert.equal(view().recon,undefined);
+  assert.equal(view().nextId,undefined);
+  assert.equal(view().buildings.find(o=>o.id===b.id).remembered,true);
+  b.hp-=30;m.gold-=80;
+  const guard=unit(s,0,'guard',21,16);
+  g.advance([[['attack',guard.id,worker.id],['attack',guard.id,b.id]]]);
+  assert.deepEqual(guard.order,['hold']);
+  assert.equal(view().mines.find(o=>o.id===m.id).gold,amount);
+  assert.equal(view().buildings.find(o=>o.id===b.id).hp,320);
+  guard.x=b.x-3;guard.y=b.y;
+  Sight.update(s);
+  const seen=view(),record=s.recon;
+  const enemy=seen.units.find(o=>o.id===worker.id);
+  assert.ok(enemy);
+  assert.equal(enemy.order,undefined);
+  assert.equal(seen.buildings.find(o=>o.id===b.id).training,undefined);
+  assert.equal(seen.mines.find(o=>o.id===m.id).gold,amount-80);
+  guard.x=25;guard.y=16;
+  b.hp-=16;m.gold-=5;
+  Sight.update(s);
+  assert.equal(view().units.length,1);
+  assert.equal(view().buildings.find(o=>o.id===b.id).hp,290);
+  assert.equal(view().mines.find(o=>o.id===m.id).gold,amount-80);
+  assert.equal(record[0].forts[0].hp,290);
+  const farm={...b,id:s.nextId++,kind:'farm',x:b.x+4,y:b.y+4,hp:50};
+  s.buildings.push(farm);
+  Sight.update(s);
+  assert.ok(!view().buildings.some(o=>o.id===farm.id));
+  s.buildings.splice(1,1);s.teams[1].hp=0;
+  Sight.update(s);
+  const last=view().buildings.find(o=>o.id===farm.id);
+  assert.deepEqual([last.x,last.y,last.hp,last.remembered],[farm.x,farm.y,undefined,true]);
+  assert.equal(view().teams[1].fallen,true);
+});
+
+test('lost contacts become a march to the last sighting, hidden targets do not draw aggro',()=>{
+  const g=clearing(),s=g.state;
+  const a=unit(s,0,'guard',30,16),b=unit(s,1,'rider',39,16);
+  a.walk=a.span=11;
+  g.advance([[['attack',a.id,b.id]],[['move',b.id,48,16]]]);
+  assert.ok(b.x>39);
+  assert.deepEqual(a.order,['march',39,16]);
+  assert.ok(!observe(s,0).units.some(u=>u.id===b.id));
+  const v=clearing(),w=unit(v.state,0,'worker',30,16);
+  unit(v.state,1,'rider',35,21);
+  v.advance([[['march',w.id,24,16]]]);
+  assert.ok(w.x<30);
+});
+
+test('outposts are mirrored, traversable, non-buildable and independent of victory',()=>{
+  for(const [size,count] of [['small',2],['medium',4],['large',6]]) {
+    const g=fresh(125,size),s=g.state;
+    assert.equal(s.beacons.length,count);
+    for(const [i,f] of s.beacons.entries()){
+      const twin=s.beacons[i^1];
+      assert.ok(f.id<0);
+      assert.deepEqual([f.x+twin.x,f.y+twin.y],[g.rules.width-1,g.rules.height-1]);
+      assert.ok(!g.nav.blocked[g.nav.cell(f)]);
+      assert.ok(!vacant(s,'farm',f.x,f.y));
+      assert.ok(!vacant(s,'camp',f.x-1,f.y));
+      f.owner=1;
+    }
+    s.buildings[1].hp=0;
+    g.advance([]);
+    assert.equal(s.result.winner,0);
+  }
+});
+
+test('only troops capture, contest freezes, abandonment decays and secure fires restore allies',()=>{
+  const g=clearing(),s=g.state,f=s.beacons[0];
+  const w=unit(s,0,'worker',f.x-1,f.y);
+  w.hp-=6;
+  advance(g,4);
+  assert.deepEqual([f.progress,f.owner],[0,-1]);
+  const a=hero(s,0,'sage',f.x-2,f.y);
+  a.hp-=15;a.mana=0;
+  advance(g,2);
+  assert.deepEqual([f.taking,f.progress],[0,20]);
+  a.x=21;
+  advance(g,1);
+  assert.equal(f.progress,10);
+  a.x=f.x-2;
+  const b=unit(s,1,'guard',f.x+3,f.y+3);
+  a.cd=b.cd=100;
+  advance(g,2);
+  assert.equal(f.contested,true);
+  assert.equal(f.progress,10);
+  b.x=48;
+  a.restAfter=s.tick+40;
+  advance(g,3);
+  assert.deepEqual([f.owner,f.progress,f.contested],[0,0,false]);
+  assert.ok(observe(s,0).lights.some(l=>l.x===f.x&&l.r===18));
+  assert.equal(a.hp,a.maxHp-15);
+  const mp=a.mana;
+  advance(g,1);
+  assert.equal(a.hp,a.maxHp-12);
+  assert.equal(a.mana,mp+types.sage.regen+2);
+  assert.equal(w.hp,types.worker.hp-6);
+});
+
+test('a ridge increases sight, brush deflects projectiles and shallows cost one extra tick',()=>{
+  const tile=(s,o,c)=>s.terrain[o.y]=s.terrain[o.y].slice(0,o.x)+c+s.terrain[o.y].slice(o.x+1);
+  const g=clearing(),s=g.state;
+  const a=unit(s,0,'bow',30,16),b=unit(s,1,'guard',35,16);
+  const foot=unit(s,0,'guard',30,23);
+  tile(s,a,'#');tile(s,b,'T');tile(s,{x:31,y:23},'~');
+  assert.equal(Sight.range(s,a),13);
+  g.advance([[['move',foot.id,31,23]]],frame=>{
+    if(frame.tick!==1)return;
+    assert.equal(foot.span,types.guard.step+1);
+    assert.equal(b.hp,types.guard.hp-types.bow.dmg-types.bow.bonus.guard+types.guard.armor+2);
+  });
+});
+
+test('return channel spends mana, locks movement and lands four escorts without carrying workers',()=>{
+  const g=clearing(),s=g.state,b=s.buildings[0];
+  const h=hero(s,0,'vanguard',33,15),w=unit(s,0,'worker',33,16);
+  const escorts=[31,32,33,34,35].map(x=>unit(s,0,'guard',x,17));
+  const cast=['recall',h.id];
+  g.advance([[cast]]);
+  assert.equal(h.channelUntil,undefined);
+  b.tier=s.teams[0].tier=2;
+  g.advance([[cast,['move',h.id,29,15]]]);
+  assert.equal(h.channelUntil,40);
+  assert.deepEqual(h.order,['hold']);
+  assert.equal(h.mana,h.maxMana-g.rules.recall.mana+types.vanguard.regen);
+  assert.equal(s.teams[0].recallAt,910);
+  const before=s.portals[0];
+  g.advance([[['move',h.id,29,15],['cast',h.id,'cleave',33,15]]]);
+  assert.deepEqual([h.x,h.y,h.skillCd],[33,15,0]);
+  advance(g,1);
+  assert.equal(before.outcome,undefined);
+  assert.equal(s.portals[0].outcome,'arrived');
+  assert.ok(dist(h,b)<=5);
+  assert.equal(escorts.filter(e=>dist(e,b)<=5).length,4);
+  assert.equal(w.x,33);
+  assert.equal(new Set(s.units.map(u=>u.x+u.y*W)).size,s.units.length);
+  assert.equal(h.channelUntil,undefined);
+  h.x=33;h.y=15;
+  g.advance([[cast]]);
+  assert.equal(s.portals.length,0);
+});
+
+test('slaying a channeling hero breaks the return even when an escort survives',()=>{
+  const g=clearing(),s=g.state;
+  const h=hero(s,0,'sage',33,15),guard=unit(s,0,'guard',34,15);
+  s.buildings[0].tier=s.teams[0].tier=2;
+  h.hp=1;
+  const killer=unit(s,1,'bow',36,16);
+  g.advance([[['recall',h.id]],[['attack',killer.id,h.id]]]);
+  assert.equal(s.portals[0].outcome,'broken');
+  assert.deepEqual(s.portals[0].landed,[]);
+  assert.equal(guard.x,34);
+});
 
 test('recruitment and tier upgrades share the base queue and unlock one of each hero',()=>{
   const g=fresh(),s=g.state,t=s.teams[0],base=s.buildings[0],w=trainWorker(g);
@@ -800,4 +971,74 @@ test('an external bot and a caller using stdin can finish the same game', {timeo
   await assert.rejects(play(0,[file,'rush'],3000),/test bot/);
   fs.writeFileSync(file,"process.stdin.resume();");
   await assert.rejects(play(0,['forge',file],100),/timeout/);
+});
+
+test('replay director, fog, spatial cues and battle report agree on the featured match',()=>{
+  const {record,direct,perspective}=require('./js/ui/director');
+  const {events}=require('./js/ui/audio');
+  const {analyze}=require('./js/ui/review');
+  const log=Bots.demo(51,['ember','tide'],'medium');
+  const {frames,result}=record(log),d=direct(frames);
+  assert.equal(frames.length,result.tick+1);
+  assert.ok(d.feature.battle>0&&d.feature.tick<d.end-200);
+  assert.ok(d.start<d.feature.tick&&d.highlights.length>1);
+  for(let i=1;i<d.highlights.length;i++)assert.ok(d.highlights[i].tick-d.highlights[i-1].tick>150);
+  const shot=d.camera(d.start);
+  assert.deepEqual(d.camera(d.end+1),d.camera(d.end));
+  assert.deepEqual(d.camera(d.start),shot);
+  assert.equal(perspective(frames,-1),frames);
+  const earlier=frames[120],saw=Array(2).fill(false);
+  for(const side of [0,1]){
+    const view=perspective(frames,side);
+    assert.deepEqual(view[120].teams[1-side],{fallen:false});
+    assert.ok(earlier.units.some(u=>u.side!==side)&&view[120].units.every(u=>u.side===side));
+    for(const s of view){
+      for(const u of s.units)if(u.side!==side){
+        assert.ok(Sight.sees(s.lights,u)&&u.contact);
+        assert.deepEqual(u.order,['unknown']);
+        saw[side]=true;
+      }
+      for(const b of s.buildings)if(b.side!==side)assert.ok(!b.training&&!b.rally);
+      if(s.tick)events(view[s.tick-1],s,()=>{});
+    }
+  }
+  assert.deepEqual(saw,[true,true]);
+  const {stats,rows,milestones}=analyze(frames,types);
+  assert.equal(rows.length,frames.length);
+  assert.deepEqual(rows.at(-1).buildings,result.buildings);
+  assert.ok(milestones.length>5);
+  const heard={};
+  for(let i=1;i<frames.length;i++){
+    assert.deepEqual(rows[i].kills,frames[i].teams.map(t=>t.kills));
+    events(frames[i-1],frames[i],cue=>heard[cue]=(heard[cue]||0)+1);
+  }
+  assert.equal(heard.beacon,stats[0].keepers+stats[1].keepers);
+  assert.equal(heard.arrival,stats[0].recalls+stats[1].recalls);
+  assert.ok(heard.recall>=heard.arrival);
+  assert.deepEqual(stats.map(q=>q.recalls),[1,1]);
+  assert.deepEqual(stats.map(q=>q.kills),rows.at(-1).kills);
+});
+
+test('AI Lab accepts bounded parameters and can cancel a trial before the first decision',async()=>{
+  const lab=require('./js/ui/lab');
+  const match={seed:0xffffffff,size:'medium',players:['ember','tide'],params:[{tech:88,miners:999,unknown:88}]};
+  const parsed=lab.parse(lab.link(match));
+  const {bookmark,timestamp}=require('./js/ui/director');
+  const stamp=bookmark(lab.link(match),1786.67,1);
+  assert.deepEqual(lab.parse(stamp),parsed);
+  assert.deepEqual(timestamp(stamp),{tick:1786,side:1});
+  assert.deepEqual(timestamp(bookmark('',0,0)),{tick:0,side:0});
+  assert.deepEqual(timestamp('#t=220'),{tick:2200,side:-1});
+  assert.equal(timestamp('#t=-1'),undefined);
+  assert.equal(timestamp('#lab'),undefined);
+  assert.deepEqual(parsed,lab.config(match));
+  assert.equal(parsed.params[0].tech,88);
+  assert.equal(parsed.params[0].miners,Bots.parameters('ember').miners);
+  assert.ok(!Object.hasOwn(parsed.params[0],'unknown'));
+  for(const invalid of [{size:'__proto__'},{players:['custom','tide']},{seed:-1},{seed:2**32},{seed:0.5},{params:null}])
+    assert.equal(lab.parse('#duel='+encodeURIComponent(JSON.stringify({...match,...invalid}))),undefined);
+  assert.equal(lab.parse('#duel=%xx'),undefined);
+  assert.throws(()=>Bots.entry('rush'),/Unknown template/);
+  await assert.rejects(lab.trial(match,'other'),/Unknown parameter/);
+  await assert.rejects(lab.trial(match,'tech',()=>false),/Cancelled/);
 });

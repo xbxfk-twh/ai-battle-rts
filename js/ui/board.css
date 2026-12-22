@@ -353,3 +353,18 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   #enter span{font-size:0}
   #enter svg{display:block}
 }
+
+#lab-link { padding:5px 12px; background:#eac075; box-shadow:inset 0 1px #ffe7ab,inset 0 -2px #a56a34;
+  color:#241e1a; margin:0 4px; font-weight:700; white-space:nowrap }
+#lab-link:hover { background:#ffe29d }
+@media(max-width:1000px) { #event { display:none } }
+@media(max-width:420px) {
+  #lab-link { padding:5px 6px; margin:0 1px }
+  #camera #minus,#camera #plus { width:25px }
+}
+@media(max-width:360px) {
+  #camera button { padding-inline:4px }
+  #camera #guide { display:none }
+  #camera #zoom { min-width:32px }
+  header .archive { padding-inline:3px }
+}

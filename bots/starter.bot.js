@@ -1,7 +1,7 @@
 'use strict';
 
 // Copy this file, then edit decide() and the choices in space. No imports needed.
-module.exports={
+const Starter={
   space:{workers:[5,7,9],wave:[4,2,7],bows:[1,2,3]},
   decide(s,p,{dist,vacant,types}) {
     const own=o=>o.side===s.side;
@@ -51,3 +51,4 @@ module.exports={
     return orders;
   }
 };
+if(typeof module!=='undefined')module.exports=Starter;

@@ -1,9 +1,10 @@
 'use strict';
 
 // Bastion defends the haul routes, then advances with escorts and siege hammers.
-module.exports = {
-  space: {workers:[6,5,7], wave:[5,4,7], bows:[3,1,2]},
-  decide(s,p,{dist,vacant,types,nearby}) {
+const Bastion={
+  space: {workers:[6,5,7], wave:[5,4,7], bows:[2,1,3]},
+  decide(s,p,{dist,vacant,types,nearby,tactics}) {
+    const field=tactics(s), time=s.tick/s.rules.hz;
     const side=s.side, dir=side?-1:1, orders=[];
     const own=s.buildings.filter(b=>b.side===side), enemy=s.units.filter(u=>u.side!==side);
     const home=own[0],foes=s.buildings.filter(b=>b.side!==side);
@@ -44,21 +45,32 @@ module.exports = {
       free.splice(free.indexOf(w),1);
     }
 
-    // Mine two satellite deposits at a time, covering each with a watchtower.
+    // Secure the first convoy before diverting miners to an exposed deposit.
     const expansion=mines.find(m=>dist(m,home)>5&&!camps.some(c=>dist(m,c)<=4)&&
-      !enemy.some(e=>dist(e,m)<4)&&!s.creeps.some(c=>dist(c,m)<5));
+      !enemy.some(e=>dist(e,m)<4)&&!s.lairs.some(c=>dist(c,m)<5));
     const active=camps.filter(c=>mines.some(m=>dist(m,c)<=4));
     const front={x:home.x+dir*5,y:home.y};
     const exposed=active.find(c=>!c.left&&!sites.some(b=>b.kind==='tower'&&dist(c,b)<=5));
-    if(home.kind==='base'&&mines.length&&workers.length<p.workers)train(home,'worker');
+    const healer=army.find(u=>u.kind==='sage');
+    const bank=home.kind==='base'&&!healer&&workers.length>=5&&home.training?.kind!=='sage';
+    if(bank)train(home,'sage');
+    else if(home.kind==='base'&&mines.length&&workers.length<p.workers)train(home,'worker');
     const housing=sites.filter(b=>b.kind==='farm');
     if(cap-pop<6&&cap<s.rules.maxUnits&&!housing.some(b=>b.left!==0))
       build('farm',{x:home.x+dir*3,y:home.y+dir*5});
-    else if(!tents.length)build('barracks',front);
-    else if(!sites.some(b=>b.kind==='tower'))build('tower',{x:home.x+3*dir,y:home.y+dir*2});
-    else if(exposed)build('tower',{x:exposed.x+dir*3,y:exposed.y});
-    else if(expansion&&active.length<2)build('camp',expansion);
-    else if(tents.length<3&&workers.length>=6)build('barracks',{x:front.x+4*dir,y:front.y+dir*4});
+    else if(!tents.length&&workers.length>=4)build('barracks',front);
+    else if(time>40&&!sites.some(b=>b.kind==='tower'))build('tower',{x:home.x+3*dir,y:home.y+dir*2});
+    else if(!bank&&time>65&&exposed)build('tower',{x:exposed.x+dir*3,y:exposed.y});
+    else if(!bank&&time>55&&expansion&&active.length<2)build('camp',expansion);
+    else if(time>90&&tents.length<2&&army.length>=5)build('barracks',{x:front.x+4*dir,y:front.y+dir*4});
+
+    const breach=own.find(b=>!b.left&&types[b.kind].hp-b.hp>=8&&dist(b,home)<10);
+    if(breach&&free.length>=3&&gold>0) {
+      const w=near(free,breach)[0];
+      free.splice(free.indexOf(w),1);
+      orders.push(['repair',w.id,breach.id]);
+      gold--;
+    }
 
     // Prefer short, protected haul routes. Never interrupt a loaded worker.
     const assigned=new Map();
@@ -68,31 +80,48 @@ module.exports = {
     }
     for(const w of free) if(w.order[0]!=='mine'&&mines.length) {
       const score=m=>dist(m,w)+2*Math.min(s.rules.width,...depots.map(b=>dist(b,m)))+4*(assigned.get(m.id)||0)+
-        (enemy.some(e=>dist(e,m)<5)||s.creeps.some(c=>dist(c,m)<5)?24:0);
+        (enemy.some(e=>dist(e,m)<5)||s.lairs.some(c=>dist(c,m)<5)?24:0);
       const m=mines.slice().sort((a,b)=>score(a)-score(b))[0];
       orders.push(['mine',w.id,m.id]);
       assigned.set(m.id,(assigned.get(m.id)||0)+1);
     }
 
     // Split into escorts at home and a committed column once the wave leaves.
-    const cycle=['guard',...Array(p.bows).fill('bow'),'guard','giant'];
-    for(const b of own.filter(b=>b.kind==='barracks'))train(b,cycle[b.produced%cycle.length]);
+    const cycle=['guard',...Array(p.bows).fill('bow'),'giant','guard'];
+    if(!bank)for(const b of own.filter(b=>b.kind==='barracks'))train(b,cycle[b.produced%cycle.length]);
     const staging=nearby(s,home.x+dir*8,home.y+dir*2);
-    const wave=army.length>=p.wave||s.tick>s.rules.limit*.6||home.kind!=='base'||foe.kind!=='base';
-    const wild=near(s.creeps,home)[0];
+    const wave=army.length>=p.wave||time>120||home.kind!=='base'||foe.kind!=='base';
+    const wild=near(s.creeps.concat(s.lairs),home)[0];
+    const relay=near(field.hostile,home)[0];
+    const scout=army.find(u=>u.kind==='guard');
+    const leader=near(army.filter(u=>u.kind==='giant'||u.kind==='guard'),foe)[0];
     for(const u of army) {
       const d=dist(u,foe);
+      if(u===healer) {
+        const wounded=army.filter(v=>dist(u,v)<=5&&field.hp(v)<.82)
+          .sort((a,b)=>field.hp(a)-field.hp(b))[0];
+        if(u.level>=3&&!u.ultCd&&u.mana>=s.rules.spells.sanctuary.mana&&enemy.some(e=>dist(e,u)<8))
+          orders.push(['cast',u.id,'sanctuary',u.x,u.y]);
+        else if(wounded&&!u.skillCd&&u.mana>=s.rules.spells.mend.mana)
+          orders.push(['cast',u.id,'mend',wounded.x,wounded.y]);
+      }
+      const cover=!threats.length&&d>7&&time<130&&field.withdraw(u,.27);
+      const shot=field.skirmish(u);
       if(foe.kind!=='base') {
         const target=near(foes,u)[0];
-        orders.push(['march',u.id,target.x,target.y]);
+        orders.push(field.approach(u,target));
       }
-      else if(d<=6&&(u.kind==='giant'||d<=types[u.kind].range+1))orders.push(['attack',u.id,foe.id]);
+      else if(cover)orders.push(cover);
+      else if(d<=6&&(u.kind==='giant'||foe.hp<70))orders.push(field.approach(u,foe));
+      else if(shot)orders.push(shot);
       else if(threats.length&&dist(u,home)<s.rules.width*.4)orders.push(['attack',u.id,near(threats,u)[0].id]);
-      else if(wild&&dist(wild,home)<s.rules.width*.38&&army.length>=4&&army.indexOf(u)<4&&s.tick<950)
-        orders.push(['attack',u.id,wild.id]);
-      else if(wave||dist(u,home)>12||u.order[0]==='march'&&u.order[1]===foe.x)orders.push(['march',u.id,foe.x,foe.y]);
+      else if(!wave&&u===scout&&relay&&!field.flags.length)orders.push(field.occupy(u,relay));
+      else if(!wave&&wild&&dist(wild,home)<s.rules.width*.32&&army.length>=2&&time<90)
+        orders.push(field.approach(u,wild));
+      else if(wave||d<dist(u,home))orders.push(field.screen(u,leader,foe)||field.approach(u,foe));
       else if(staging&&dist(u,staging)>3)orders.push(['march',u.id,staging.x,staging.y]);
     }
     return orders;
   }
 };
+if(typeof module!=='undefined')module.exports=Bastion;
