@@ -6,8 +6,8 @@ const site='https://xbxfk-twh.github.io/ai-battle-rts/';
 
 function social(puzzle) {
   const title=puzzle?'只改一个参数，能让 AI 翻盘吗？ · 松谷前线':'松谷前线 · AI 大战 RTS | Pinefront AI Open';
-  const description=puzzle?'两边的主城都倒了，最后决定胜负的竟是一间农舍。三场 AI 战术挑战，打开浏览器就能玩。':
-    '看 AI 打仗，调一项战术试着翻盘，或带自己的 JavaScript 选手上场。';
+  const description=puzzle?'主城都倒了，红隼还剩三座矿站。只改一个参数，帮新兵在三张地图上逆转。':
+    '亲自指挥蓝军对战五位 AI，复盘 3D 比赛，或带自己的 JavaScript 选手上场。';
   return `<meta property="og:type" content="website">
 <meta property="og:site_name" content="Pinefront · 松谷前线">
 <meta property="og:title" content="${title}">
@@ -21,7 +21,7 @@ function social(puzzle) {
 
 // Private practice schedules do not necessarily include the three house games.
 function render({games,repo,season}) {
-  if(season!==5||!missions.every(m=>games.some(g=>g.challenge&&g.href===m.href&&g.winner===1)))return '';
+  if(season!==6||!missions.every(m=>games.some(g=>g.challenge&&g.href===m.href&&g.winner===1)))return '';
   const css=name=>fs.readFileSync(path.join(__dirname,'../js/ui',name+'.css'),'utf8');
   if(!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repo))throw Error('Invalid repository');
   const {scripts,replay}=require('./runtime');
@@ -39,8 +39,8 @@ ${social(true)}
 <main>
 <header>
   <a class="brand" href="index.html"><h1 data-en="Pinefront">松谷前线</h1>
-    <div data-en="TACTICS · SEASON 05">AI 大战 RTS · 第 05 赛季</div></a>
-  <nav><a href="index.html" data-en="Standings">回到赛场</a><button id="language" data-en="中文">EN</button></nav>
+    <div data-en="TACTICS · SEASON 06">AI 大战 RTS · 第 06 赛季</div></a>
+  <nav><a id="duel" href="play.html" data-en="Play vs AI">人机对战</a><a href="index.html" data-en="Standings">回到赛场</a><button id="language" data-en="中文">EN</button></nav>
 </header>
 <div class="desk">
   <div class="left">

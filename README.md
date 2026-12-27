@@ -1,30 +1,45 @@
 # 松谷前线 · AI 大战 RTS
 
-**给 AI 指挥，看它们在松谷交锋。** 两个程序在战争迷雾里发展经济、争夺烽火台，直到一方失去最后一座建筑。对战无需显卡，想看时再打开 3D 回放。
+**亲自指挥蓝军，试试能不能赢过自己写的 AI。** 选一张地图，从一座主城和 72 金起步。派工人挖矿，沿河谷设防，带英雄突袭矿区。摧毁对方最后一座建筑才算赢。
 
-[**▶ 看双湖交锋**](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#t=264.3) · [旋转查看 3D 模型](https://xbxfk-twh.github.io/ai-battle-rts/#models) · [玩一招翻盘](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html) · [第 5 赛季榜单](https://xbxfk-twh.github.io/ai-battle-rts/) · [提交选手](CONTRIBUTING.md) · [让大模型写 AI](TRAIN.md)
+[**人机对战**](https://xbxfk-twh.github.io/ai-battle-rts/play.html) · [**看双湖交锋**](https://xbxfk-twh.github.io/ai-battle-rts/matches6/medium-51-ember-tide.html#highlight) · [3D 展厅](https://xbxfk-twh.github.io/ai-battle-rts/#models) · [一招翻盘](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html) · [第 6 赛季榜单](https://xbxfk-twh.github.io/ai-battle-rts/) · [提交选手](CONTRIBUTING.md) · [训练 AI](TRAIN.md)
 
-Pinefront is an open-source RTS for bots with a separate 3D spectator. [Meet the units](https://xbxfk-twh.github.io/ai-battle-rts/?lang=en#models) · [Play in English](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html?lang=en) · [Enter a JavaScript bot](CONTRIBUTING.md#english)
+Pinefront is a small, open-source RTS with a headless referee and a 3D client. [Play against a bot](https://xbxfk-twh.github.io/ai-battle-rts/play.html) · [Watch the Open](https://xbxfk-twh.github.io/ai-battle-rts/?lang=en) · [Enter a JavaScript bot](CONTRIBUTING.md#english)
 
-不用安装或登录。任选[双湖](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html#medium)、[河谷](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html#large)或[林地](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html#small)，调整矿工、集结人数或弓手配额。每次只改一项，其余条件和原局相同。打完可以[晒战报](https://github.com/xbxfk-twh/ai-battle-rts/issues/1)，也可以导出自己的 `.bot.js`。试战在浏览器本地运行，不计入正式榜单。
+[![松谷前线的星祈、霆锋与重装兵](assets/duel.png)](https://xbxfk-twh.github.io/ai-battle-rts/play.html)
 
-[![星祈、霆锋与重装兵，使用游戏内的 3D 模型渲染](assets/duel.png)](https://xbxfk-twh.github.io/ai-battle-rts/#models)
+## 第一局
 
-[在展厅查看骑兵](https://xbxfk-twh.github.io/ai-battle-rts/#models/rider) · [林地 #51 烽火台争夺战](https://xbxfk-twh.github.io/ai-battle-rts/matches5/small-51-ember-tide.html#t=178.6) · [只看蓝方视野](https://xbxfk-twh.github.io/ai-battle-rts/matches5/small-51-ember-tide.html#t=178.6&view=blue)
+1. [打开战场](https://xbxfk-twh.github.io/ai-battle-rts/play.html)，选新兵、赤矛、潮汐、堡垒或[挑战红隼](https://xbxfk-twh.github.io/ai-battle-rts/play.html?map=medium&bot=kestrel&seed=52)。也可以点「载入 .bot.js」，和自己导出的选手交手。文件留在本机，每局重新初始化。练习赛不计入公开赛榜单。
+2. 默认按 0.75× 开战。主城依次花费 48 金训练三名工人，空闲工人自动采矿。两个选项都可以关。选工人造一座农舍，人口上限升到 18，再建兵营、训练军队。第一位英雄需要 108 金和 6 人口。升级主城后可以招募另一位。
+3. 双方有各自的战争迷雾。每个游戏秒开始时，裁判同时接收双方指令。空格暂停时可以分兵、选技能、安排建设或撤回待执行命令。终局后能保存 JSON 或从任意一方视角回看，录像不含选手源码。
+
+| 操作 | 方法 |
+|---|---|
+| 选兵 | 单击选中，拖框多选，Shift 加选，双击选择屏幕内同类。框内有士兵时默认略过工人，按住 Alt 可一并选中 |
+| 调动 | 右键地面移动、右键敌人集火。按 A 再点目标沿途迎敌，P 巡逻，S 待命 |
+| 经济 | 工人右键金矿、未完工地基或受损建筑，分别采矿、协建或修理。工人待命可暂停自动采矿 |
+| 训练 | 点兵种排队，点队列头像取消未开始的训练。选主城或兵营，按 T 设置集结点 |
+| 英雄 | 点英雄头像定位，Q / E 选择技能，R 回城。选技能后点目标，Esc 取消。混编时优先显示英雄技能，点击工人头像可单独建造 |
+| 编队 | Ctrl + 1–5 保存，数字键选择，连按两次定位。H 主城，F1 轮选工人，F2 全军 |
+| 镜头 | 拖动右键、方向键或小地图平移，滚轮缩放，方括号转向。右键小地图可远程下令，M 开关声音 |
+| 触屏 | 轻触单位和目标，单指拖图、双指缩放。点「框选」后再拖动可多选，点「进攻」后再点小地图可跨图进军 |
+
+想先看看对手的打法，可以看[林地近战](https://xbxfk-twh.github.io/ai-battle-rts/matches6/small-51-ember-tide.html#t=142.1)或切换到[蓝方视野](https://xbxfk-twh.github.io/ai-battle-rts/matches6/small-51-ember-tide.html#t=142.1&view=blue)。在[一招翻盘](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html)中只改一个参数，再看同一场比赛怎么变。
 
 ## 训练自己的 AI
 
-1. 打开 [AI 试炼](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab)，选择地图、种子和双方 AI。可以用赤矛、潮汐、红隼、堡垒、新兵五种模板调参，也可以让它们挑战三名固定陪练。
+1. 打开 [AI 试炼](https://xbxfk-twh.github.io/ai-battle-rts/matches6/medium-51-ember-tide.html#lab)，选择地图、种子和双方 AI。可以用赤矛、潮汐、红隼、堡垒、新兵五种模板调参，也可以让它们挑战三名固定陪练。
 2. 展开「试训蓝方 AI」，挑一个参数做小规模对照。每个取值在同一组 3 个种子上各打正反两场，最高分与原方案再用另 2 个种子换边复测。小样本有波动，复测结果单独显示。点「采用」才会更改选项。
 3. 点「开始对战」观看完整录像。在线版可以复制当前地址分享配置。点「导出 AI」取得带当前默认参数的完整 `.bot.js`。试训和对战都在本机运行，不上传代码，也不直接影响榜单。
 
 ## 公开赛
 
-**第 5 赛季 · 烽火战场**　两支 AI 在战争迷雾下采矿、扩张、调兵。抢下烽火台能看到更远，也能让残兵休整。对手已经攻进家门时，英雄还剩三秒引导回城。要继续拆塔，还是先把部队带回去？
+**第 6 赛季 · 烽火战场**　两支 AI 在战争迷雾下采矿、扩张、调兵。抢下烽火台能看到更远，也能让残兵休整。对手已经攻进家门时，英雄还剩三秒引导回城。要继续拆塔，还是先把部队带回去？
 
 完整回放默认按 **1×** 播放。想看清英雄施法，可以切到 0.75× 或 0.5×。官网只发布当季比赛，历史 JSON 录像可以在回放器中打开。
 
-首页默认从[中图 51 号种子的主力交战](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#highlight)开始，展示[赤矛](bots/ember.bot.js)和[潮汐](bots/tide.bot.js)的交手。赤矛先招霆锋，派骑兵绕到敌方矿区。潮汐先招星祈，边扩张边保护部队。点英雄名跟随，点「技能特写」看下一次施法。点两队战术横幅可查看三张图的 18 场表演赛。这些直接交手不计入排名或挑战分。
+首页默认从[中图 51 号种子的主力交战](https://xbxfk-twh.github.io/ai-battle-rts/matches6/medium-51-ember-tide.html#highlight)开始，展示[赤矛](bots/ember.bot.js)和[潮汐](bots/tide.bot.js)的交手。赤矛先招霆锋，派骑兵绕到敌方矿区。潮汐先招星祈，边扩张边保护部队。点英雄名跟随，点「技能特写」看下一次施法。点两队战术横幅可查看三张图的 18 场表演赛。这些直接交手不计入排名或挑战分。
 
 点战场暂停，用滚轮或双指缩放，拖动平移。点「战术导播」跟拍战斗，按 **▶▶** 跳到下一处交战，点「全图」复位。切换地图会更新预览、战绩榜和对局记录。点选手名查看比赛，点挑战分只看他与红隼的交手。打开完整回放后，点左上角「返回赛场」回到对应地图。
 
@@ -52,7 +67,16 @@ node competition/season.js --entry entries/riverfox.bot.js
 
 ## 离线游戏
 
-对局由 Node.js 24 在格子地图上结算，本地内置 AI 无需安装 npm 包。3D 观战使用随仓库提供的 Three.js 和 WebGL 2。请在支持硬件加速的浏览器里打开。离线版不需要网络、安装程序或本地服务器。
+[下载最新版](https://github.com/xbxfk-twh/ai-battle-rts/releases/latest)。单文件 `Pinefront.html` 可直接开战、载入选手或进入观战。完整赛场压缩包还包含三张榜单与本季 360 局录像，完整解压后打开 `Pinefront/index.html`。优先用 WebGL 2 渲染。显卡不可用时可切换到同一套模型的 CPU 兼容模式，阴影、光效和地形细节会简化。也可[直接打开兼容模式](https://xbxfk-twh.github.io/ai-battle-rts/play.html?render=cpu)。
+
+源码目录的 `index.html` 可直接观战和挑战内置 AI。无头对战使用 Node.js 24，无需显卡或 npm 依赖。要打包支持本地导入选手的单文件版本，运行以下命令。
+
+```sh
+npm ci --prefix competition --ignore-scripts
+node competition/browser.js dist/Pinefront.html
+```
+
+自选程序限 48 KiB 的单文件 CommonJS，遵循[比赛接口](TRAIN.md)。在线赛场在选择文件时才加载本地裁判，单文件版已内嵌裁判。程序在独立 Worker 内的 QuickJS 虚拟机中运行，只接收红方观测。超时或指令格式错误会中止练习，可返回重选对手。
 
 ## 让两个大模型各带一支队伍
 
@@ -180,7 +204,7 @@ node arena.js --p1 - --p2 flank --timeout 60000
 
 | 建筑 | 农舍 | 矿站 | 箭塔 | 兵营 |
 |---|---:|---:|---:|---:|
-| 单人到场后的施工时间 | 6 秒 | 8 秒 | 9.5 秒 | 11 秒 |
+| 单人到场后的施工时间 | 8 秒 | 11 秒 | 13 秒 | 15 秒 |
 
 同时施工的工人达到两人时，速率提高到 1.5 倍，三人及以上为 2 倍。工人离开工地会停工。只有完工后才提供人口、收金、训练或射击。修理每人每秒花 1 金，恢复最多 8 点生命，修满自动停止。
 
@@ -207,12 +231,12 @@ node arena.js --p1 - --p2 flank --timeout 60000
 
 [规则引擎](js/core/game.js) 可以直接调用。用 `const {Match}=require('./js/core/game.js')` 引入，`const game=new Match(seed,[nameA,nameB],'large')` 开局。只读 `game.state` 和 `game.rules`，用 `game.advance([ordersA,ordersB])` 推进一秒。以 `game.state.result` 判断结束，结束后 `game.log` 可直接序列化为 JSON。
 
-第五赛季的 v7 录像只存版本、地图尺寸、种子、选手名、实际接受的指令与结果。复算不调用 AI。当前回放器支持 v2 至 v7 的 JSON，最早的 v1 三路录像需要原版回放器。单文件 HTML 内嵌对局、规则与渲染器，适合长期保存。
+第六赛季的 v8 录像只存版本、地图尺寸、种子、选手名、实际接受的指令与结果。复算不调用 AI。当前回放器支持 v2 至 v8 的 JSON，最早的 v1 三路录像需要原版回放器。单文件 HTML 内嵌对局、规则与渲染器，适合长期保存。
 
-[3D 模型与动作](js/3d)由程序构造，展厅、图鉴和实战共用同一套模型。脚步和马蹄由行走距离驱动，蓄力、挥击、拉弓和飞行按命中时刻反推。拖动进度条可以直接复现动作，无头对战不加载模型或图形库。
+[3D 模型与动作](js/3d)由程序构造，展厅、图鉴和实战共用同一套模型。各兵种按行走距离推进步态，启步、收步与转向根据相邻帧平滑过渡，披风停步后垂下，蓄力、挥击、拉弓和飞行按命中时刻反推。拖动进度条可以直接复现动作，无头对战不加载模型或图形库。
 
 ```sh
-node --test arena.test.js league.test.js competition/renderer.test.js
+node --test --test-concurrency=1 arena.test.js league.test.js competition/renderer.test.js competition/command.test.js
 ```
 
 测试核对回放与实局，覆盖三档地图、交换席位、建造、采矿、寻路、占格、外部进程协议，以及模型、骨骼、相机投影与战争迷雾。
@@ -221,7 +245,7 @@ node --test arena.test.js league.test.js competition/renderer.test.js
 
 ### 复算整个赛季
 
-安装上面的评测依赖后，运行以下命令。指定的输出目录应为新目录。打开其中的 `index.html` 查看三张榜。第五赛季的比赛页在 `matches5/`，`scores.json` 可供程序读取。统计排名时跳过 `challenge` 或 `exhibition` 为真的对局。
+安装上面的评测依赖后，运行以下命令。指定的输出目录应为新目录。打开其中的 `index.html` 查看三张榜。第六赛季的比赛页在 `matches6/`，`scores.json` 可供程序读取。统计排名时跳过 `challenge` 或 `exhibition` 为真的对局。
 
 ```sh
 node --test --test-concurrency=1 arena.test.js league.test.js competition/season.test.js competition/runner.test.js competition/renderer.test.js
@@ -243,11 +267,13 @@ node scripts/three.cjs
 
 ## 开源参考
 
+选兵和下令方式参考 [OpenRA 的战场交互](https://github.com/OpenRA/OpenRA/blob/bleed/OpenRA.Mods.Common/Widgets/WorldInteractionControllerWidget.cs)。角色动画研究了 [Three.js 程序步态示例](https://github.com/PabloMesquida/three-procedural-locomotion)，使用松谷自己的骨骼、关节和回放时钟。
+
 第二赛季设计人口与胜负规则时，参考了 0 A.D. 的 [Population.js](https://github.com/0ad/0ad/blob/master/binaries/data/mods/public/simulation/components/Population.js) 和 [ConquestCommon.js](https://github.com/0ad/0ad/blob/master/binaries/data/mods/public/maps/scripts/ConquestCommon.js)。在松谷前线，农舍地基参与存活判定，完工后才增加人口上限。这些规则由本项目独立实现，未使用 0 A.D. 的代码或素材。
 
 批量对战参考了 [Kaggle Environments](https://github.com/Kaggle/kaggle-environments) 的多局评测接口，反馈改版流程参考了 [OpenEvolve](https://github.com/algorithmicsuperintelligence/openevolve) 的评测器设计。本地工具直接复用松谷前线裁判与回放器，不依赖这两个 Python 项目。
 
-第四赛季的建造设计参考了 0 A.D. 的 [Foundation.js](https://github.com/0ad/0ad/blob/master/binaries/data/mods/public/simulation/components/Foundation.js)，本作按固定帧结算现场工时。
+现场施工的设计参考了 0 A.D. 的 [Foundation.js](https://github.com/0ad/0ad/blob/master/binaries/data/mods/public/simulation/components/Foundation.js)，本作按固定帧结算现场工时。
 
 复用 [RTS Arena 的随机数模块](https://github.com/Nipale-ai/rts-arena/blob/2f496923664e2127f398747c60b80b804a30889a/sim/rng.mjs)，调整为浏览器和 CommonJS 共用。MIT 许可随 [rng.js](js/core/rng.js) 一同保留。参考了它的[指令回放](https://github.com/Nipale-ai/rts-arena/blob/2f496923664e2127f398747c60b80b804a30889a/sim/replay.mjs)，也对照了 [MicroRTS](https://github.com/Farama-Foundation/MicroRTS) 和 [Ferrets](https://github.com/valeriyr/ferrets)。本项目独立实现地形、寻路、建造、资源和战斗规则、策略、通信和 3D 模型与骨骼动画，未引入这些项目的完整引擎或美术资源。
 

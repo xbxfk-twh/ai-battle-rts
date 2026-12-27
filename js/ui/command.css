@@ -1,0 +1,307 @@
+/* Play view and its independent, full-height command deck. */
+#duel,#pine-field .pf-gold,#pine-field .pf-modal button:last-child {
+  color:#271b0d;background:linear-gradient(#ffdf8d,#efb54e 58%,#d89334);
+  box-shadow:inset 0 1px #fff2c4,inset 0 -3px #915527;
+  font-weight:700;text-shadow:0 1px #ffeda98f;
+}
+body[data-command] main {display:none}
+#pine-field {position:fixed;inset:0;z-index:10;background:#0c151b;
+  --blue:#8fdaff;--fire:#ff9876;--team:#6bbbe7;--bronze:#987954;--gold:#ffd688;
+  --edge:1px solid #546365;--serif:Georgia,"Songti SC",SimSun,serif;
+  line-height:1.46;isolation:isolate}
+#pine-field button,#pine-field select {touch-action:manipulation}
+#pine-field button[aria-pressed=true] {color:var(--gold);box-shadow:inset 0 0 0 2px #e9b862;background:#39484b}
+#pine-field button:focus-visible {outline:2px solid #ffda87;outline-offset:-3px}
+#pine-field p,#pine-field h1,#pine-field h2 {margin:0}
+#pine-field small {font-size:12px}
+#pine-field label {display:flex;gap:7px;align-items:center;cursor:pointer}
+#pine-field input {accent-color:var(--gold);font:inherit;color:inherit}
+#pine-field input[type=checkbox] {margin:0;width:16px;height:16px}
+.pf-lobby {height:100%;overflow:auto;display:grid;place-items:center;align-content:center;
+  align-content:safe center;padding:24px;background:radial-gradient(ellipse at 23% 48%,#30444d,#101c23 68%,#0a1218)}
+.pf-banner,.pf-prelude {width:min(1060px,100%)}
+.pf-banner {display:flex;align-items:center;justify-content:space-between;padding-bottom:16px}
+.pf-banner span {font:bold 20px var(--serif);color:#fee1a0;letter-spacing:.15em}
+#pine-field .pf-leave {background:none;padding:0;color:#d2e1e1;border:0;box-shadow:none;height:26px}
+.pf-prelude {display:grid;grid-template-columns:1fr 1.04fr;box-shadow:0 15px 44px #050e1599,0 0 0 4px #111d25;
+  border:1px solid #9a8862;position:relative}
+.pf-statue {position:relative;isolation:isolate;min-height:380px;overflow:hidden;background:#214653}
+.pf-statue canvas {position:absolute;display:block;inset:0;width:100%;height:100%}
+.pf-statue .pf-cast {height:87%;cursor:grab;touch-action:none}
+.pf-cast:active {cursor:grabbing}
+.pf-statue::after {content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(#0c182132,transparent 32%,transparent 68%,#09172270 77%,#0c1924 99%);
+  box-shadow:inset 0 0 65px #0e1b2759}
+.pf-caption {position:absolute;left:8%;right:6%;bottom:6%;pointer-events:none;z-index:1;text-shadow:0 2px 6px #071015}
+.pf-caption span {font-size:13px;letter-spacing:2px;color:var(--fire);font-weight:bold}
+.pf-caption b {display:block;font:700 38px/1.46 var(--serif);letter-spacing:3px;color:#ffe6af}
+.pf-caption p {color:#e2ebe9;font-size:15px}
+.pf-setup {padding:clamp(20px,3.1vw,44px);background:linear-gradient(135deg,#20313a,#16232b 56%,#1c2b33);
+  box-shadow:inset 1px 0 #ad9162;min-width:0}
+#pine-field .pf-setup h1 {font:700 35px/1.2 var(--serif);color:#ffe7b2;letter-spacing:3px}
+#pine-field .pf-setup p {font-size:13px;color:#c7d4d7;margin-top:10px}
+#pine-field .pf-setup h2 {font-weight:500;font-size:14px;color:var(--gold);display:flex;align-items:center;
+  gap:14px;margin:22px 0 9px;letter-spacing:2px}
+.pf-setup h2::after {content:"";height:1px;flex:1;background:linear-gradient(90deg,#746246,transparent)}
+.pf-opponents,.pf-maps {display:grid;gap:7px;grid-template-columns:repeat(5,1fr)}
+.pf-maps {grid-template-columns:repeat(3,1fr)}
+#pine-field .pf-opponents button,#pine-field .pf-maps button {flex-direction:column;gap:1px;font-size:13px;
+  position:relative;min-width:0;background:#111e27;box-shadow:inset 0 0 0 1px #44535b;height:auto;padding:7px;color:#c9d6da}
+#pine-field .pf-opponents canvas {width:100%;aspect-ratio:1;max-width:64px;min-width:0;filter:drop-shadow(0 2px 2px #0006)}
+#pine-field .pf-opponents [aria-pressed=true],#pine-field .pf-maps [aria-pressed=true] {
+  color:#ffe09b;box-shadow:inset 0 0 0 2px #d3a458;background:radial-gradient(ellipse at 50% 0%,#79402a,#302326)}
+#pine-field .pf-maps button {height:76px;align-items:flex-start;justify-content:end;padding:7px 12px}
+.pf-maps canvas {position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);opacity:.83}
+.pf-maps strong,.pf-maps span {position:relative;text-shadow:0 1px 4px #000,0 0 7px #0a1320}
+.pf-maps strong {font-size:16px}
+.pf-maps span {font-size:12px}
+.pf-settings,.pf-aids {display:flex;align-items:center;gap:6px;color:#dce5e6;font-size:13px}
+.pf-settings {margin-top:19px}
+.pf-settings select,.pf-settings input,.pf-settings button {height:33px}
+.pf-settings input {width:115px;padding:0 8px;background:#101b22;border:1px solid #42565f}
+.pf-settings label:last-child {margin-left:auto}
+.pf-settings select {width:85px;padding:0 5px}
+.pf-settings .pf-dice {padding:0 7px}
+.pf-aids {margin:18px 0 24px;justify-content:space-between;flex-wrap:wrap}
+.pf-setup .pf-gold {width:100%;height:48px;font-size:18px;gap:15px}
+.pf-setup>small {display:block;margin-top:9px;color:#a9c0c9;text-align:center}
+@media (max-width:850px){
+  .pf-lobby {padding:14px}
+  .pf-prelude {grid-template-columns:minmax(0,1fr) minmax(394px,1.14fr)}
+  .pf-caption p {font-size:13px}
+}
+@media (max-width:688px) and (orientation:portrait) {
+  .pf-lobby {padding:10px}
+  .pf-prelude {max-width:480px;grid-template-columns:1fr}
+  .pf-banner {padding:0 2px 8px}
+  .pf-banner span {font-size:16px;letter-spacing:.07em}
+  .pf-statue {min-height:clamp(130px,23dvh,208px)}
+  .pf-statue .pf-cast {width:47%;height:100%}
+  .pf-statue::after {background:linear-gradient(90deg,transparent 28%,#0c1b2b94 54%,#0c1924d1)}
+  .pf-caption {left:48%;top:50%;bottom:auto;transform:translateY(-50%);right:4%}
+  .pf-caption b {font-size:26px}
+  .pf-caption span {font-size:11px}
+  .pf-setup {padding:16px;box-shadow:inset 0 1px #a18a5f}
+  #pine-field .pf-setup h1 {font-size:23px}
+  #pine-field .pf-setup h2 {margin:12px 0 6px}
+  #pine-field .pf-setup p {font-size:12px;margin-top:5px}
+  #pine-field .pf-opponents button {padding:5px}
+  #pine-field .pf-opponents canvas {max-width:46px}
+  #pine-field .pf-maps button {height:61px;padding:6px 8px}
+  .pf-aids {font-size:12px;margin:14px 0}
+  .pf-settings {margin-top:12px}
+  .pf-settings input {width:91px}
+  .pf-settings select {width:72px}
+  .pf-setup .pf-gold {height:42px}
+}
+@media (max-height:630px) and (orientation:landscape){
+  .pf-lobby {padding:4px 10px;align-content:start}
+  .pf-banner {padding-bottom:5px}
+  .pf-prelude {grid-template-columns:minmax(0,1fr) minmax(370px,1.14fr)}
+  .pf-statue {min-height:260px}
+  .pf-caption b {font-size:21px}
+  .pf-caption p {font-size:12px}
+  .pf-setup {padding:12px 16px}
+  #pine-field .pf-setup h1 {font-size:21px}
+  #pine-field .pf-setup h2,.pf-setup>small {display:none}
+  #pine-field .pf-setup p {margin:4px 0 9px;font-size:12px}
+  #pine-field .pf-opponents button {padding:3px}
+  #pine-field .pf-opponents canvas {max-width:37px}
+  #pine-field .pf-maps button {height:54px;margin-top:8px;padding:5px}
+  .pf-maps strong {font-size:14px}
+  .pf-settings,.pf-aids {margin:9px 0;font-size:12px}
+  .pf-setup .pf-gold {height:35px}
+}
+
+.pf-live {height:100%;display:grid;grid-template-rows:46px minmax(0,1fr) auto;user-select:none;
+  --deck:clamp(144px,19.7dvh,204px);--depth:calc(var(--deck) - 44px);
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.pf-top,.pf-deck {display:flex;align-items:center;gap:10px;background:linear-gradient(#273b42,#18272f);
+  box-shadow:inset 0 -1px #947449,inset 0 1px #54646b;position:relative;z-index:3}
+.pf-top {padding:0 12px}
+.pf-live button,.pf-live select {height:31px;padding:0 11px;font-size:13px}
+.pf-top .pf-rate {padding:0 4px;text-align:center}
+.pf-rival {margin-right:auto;font-size:14px;font-weight:bold}
+.pf-rival b {color:var(--blue)}
+.pf-rival em {font-style:normal;color:var(--fire)}
+.pf-rival small {color:#839396;font-family:Georgia,serif}
+.pf-top time {font:700 16px var(--mono);padding:0 6px;color:#ecede3}
+.pf-funds {display:flex;gap:19px;margin-right:2vw;align-items:center}
+.pf-funds span {display:flex;gap:6px;align-items:center}
+.pf-funds b {font:700 16px var(--mono);color:#eef5f4}
+#pf-gold {color:var(--gold)}
+.pf-sound.controls {padding:0;gap:0;border:0;box-shadow:none;background:none;margin:0;display:flex;flex-wrap:nowrap}
+.pf-sound .sound-panel {inset:calc(100% + 8px) 0 auto auto}
+.pf-sound .sound-toggle {width:auto;height:31px}
+.pf-sound .sound-options {height:31px}
+.pf-stage {position:relative;isolation:isolate;overflow:hidden;background:#13282d}
+.pf-surface,.pf-surface canvas {position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.pf-surface canvas {pointer-events:none}
+.pf-surface.aim {cursor:crosshair}
+.pf-champions,.pf-float {display:grid;gap:4px;position:absolute;top:14px;left:12px}
+.pf-float {left:auto;right:10px}
+.pf-float button {background:#112331d9;box-shadow:inset 0 0 0 1px #abc1c46b;width:35px;height:35px;
+  color:#ffebb7;padding:0;font-size:19px}
+.pf-float button:last-child {font-size:14px}
+.pf-champions button {position:relative;width:66px;height:75px;padding:0 0 10px;background:#183343;
+  border:1px solid #cca65e;box-shadow:0 2px 7px #081829ab,inset 0 0 0 2px #1f3038}
+.pf-champions canvas {width:100%;height:100%}
+.pf-champions b {position:absolute;right:0;bottom:11px;background:#30251e;color:#ffda72;font:700 13px var(--mono);padding:2px 5px}
+.pf-champions i {position:absolute;inset:auto 1px 7px;height:4px;background:linear-gradient(to right,#9adc81 var(--pct),#081a23 var(--pct))}
+.pf-champions i:last-child {bottom:2px;background:linear-gradient(to right,#6fbcff var(--pct),#081a23 var(--pct))}
+.pf-guide,.pf-notice,.pf-pause-strip {position:absolute;left:50%;translate:-50% 0;text-align:center;
+  padding:6px 14px;background:#0a1721d9;color:#ffedbc;box-shadow:0 2px 7px #0004;
+  font-size:13px;pointer-events:none;max-width:calc(100% - 108px);width:max-content}
+.pf-guide {bottom:10px}
+.pf-notice {top:62px}
+.pf-notice.locate {cursor:pointer;pointer-events:auto}
+.pf-notice.warn {background:#5b2721f2;color:#ffd8a7}
+.pf-pause-strip {top:12px;display:flex;gap:2px;pointer-events:auto;padding:0}
+#pine-field .pf-pause-strip button {height:34px;background:#17222cf2;border:1px solid #c8a464;
+  color:#ffdb8f;padding:0 15px;box-shadow:none}
+#pine-field .pf-pause-strip .pf-undo {color:#bbdbea;border-color:#8eb9c7}
+.pf-deck {display:grid;grid-template-columns:calc(2 * var(--depth)) minmax(0,1fr) minmax(380px,37vw);
+  height:var(--deck);padding:7px 12px;gap:clamp(9px,1.55vw,28px);
+  box-shadow:inset 0 1px #a58553,inset 0 3px #0c1319,inset 0 4px #354c53,0 -3px 8px #0e161c5c}
+.pf-map {display:block;width:100%;aspect-ratio:2;cursor:crosshair;touch-action:none;
+  border:1px solid #849594;box-shadow:0 0 0 2px #091318}
+.pf-team,.pf-groups,.pf-line {display:flex;gap:3px;align-items:center}
+.pf-team {margin-top:5px}
+.pf-team button,.pf-groups button {padding:0 5px;height:25px;font-size:12px;flex:1}
+.pf-command {min-width:0;display:flex;flex-direction:column;justify-content:space-between;align-self:stretch;padding:3px 0 0}
+.pf-readout {display:flex;align-items:center;gap:4%;flex:1;min-height:0}
+.pf-portrait {width:min(30%,var(--depth));max-height:100%;aspect-ratio:1;object-fit:contain;
+  background:radial-gradient(#455155,#1b272e 77%);border:1px solid #b89a68;box-shadow:0 0 0 3px #09141c}
+.pf-description {min-width:0;max-height:100%;overflow:auto;flex:1}
+.pf-label {color:#ffeab0;font-size:17px;letter-spacing:1px;font-weight:bold}
+.pf-vitals {font-size:13px;color:#d6e9e4;margin-top:3px}
+.pf-detail {font-size:12px;color:#a9c0c6;min-height:16px}
+.pf-line {overflow:auto;margin-top:4px}
+.pf-line button {height:clamp(25px,3.8dvh,39px);padding:0;aspect-ratio:1;flex:none}
+.pf-line canvas {width:100%;height:100%;object-fit:contain}
+.pf-groups {margin-top:6px}
+.pf-groups button {font:13px var(--mono);color:#adbdc0}
+.pf-groups button.set {color:#ffdc93}
+.pf-actions {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-content:center;
+  max-height:100%;overflow:auto;padding-right:1px}
+.pf-actions>p {grid-column:1/-1;text-align:center;color:#a6bdc3;font-size:13px}
+.pf-actions button {position:relative;display:flex;flex-direction:column;gap:0;
+  text-align:center;overflow:hidden;height:clamp(30px,5.8dvh,45px);
+  padding:0;font-size:14px;line-height:1.2;background:linear-gradient(#304752,#273742)}
+.pf-actions .pf-special {height:clamp(67px,11dvh,97px);color:#ffe3a0}
+.pf-actions canvas {width:min(95%,5.6dvh);height:clamp(31px,5.6dvh,55px);max-width:100%;object-fit:contain}
+.pf-actions button:only-child,.pf-actions button:nth-child(5):last-child {grid-column:1/-1}
+.pf-actions button small {display:block;color:#c0d3d9;margin-top:2px;letter-spacing:-.3px}
+.pf-actions kbd {font:12px var(--mono);color:#adbec4;position:absolute;left:5px;top:4px}
+.pf-actions button.pf-wait {background:#192731;color:#bdcaca;box-shadow:inset 0 0 0 1px #405059}
+.pf-actions button.pf-wait canvas {opacity:.76}
+.pf-actions button:not(.pf-special) {flex-direction:row;gap:6px}
+.pf-actions .pf-special svg {width:27px;height:27px;margin:3px auto}
+.pf-actions .pf-wait svg {filter:grayscale(.5);opacity:.64}
+.pf-actions.pf-spells {grid-template-columns:repeat(12,minmax(0,1fr))}
+.pf-actions.pf-spells button {grid-column:span 3}
+.pf-actions.pf-spells .pf-special {grid-column:span 4}
+.pf-actions button:hover {color:#fff2c6}
+.pf-shade {position:absolute;inset:0;background:#0a1521a6;display:grid;place-items:center;padding:15px;z-index:6}
+.pf-modal {width:min(100%,440px);padding:25px 32px;background:linear-gradient(#22373f,#192831);
+  box-shadow:0 10px 40px #0007,inset 0 0 0 3px #101c23;line-height:1.7;
+  border:1px solid #c59b5f;max-height:100%;overflow:auto}
+.pf-modal h2 {color:var(--gold);font:700 28px var(--serif)}
+#pine-field .pf-modal p {margin:14px 0;color:#e2e9e6}
+.pf-modal small {display:block;margin-bottom:10px;color:var(--blue)}
+.pf-modal>div {display:flex;gap:8px;margin-top:18px}
+.pf-modal button {flex:1;height:39px}
+@media(max-width:1100px){
+  .pf-live {--deck:148px}
+  .pf-deck {grid-template-columns:199px 1fr minmax(309px,36vw);padding-inline:8px}
+  .pf-command .pf-label {font-size:15px}
+  .pf-actions .pf-special {height:75px;font-size:13px}
+  .pf-actions canvas {height:38px;width:38px}
+  #pine-field .pf-actions small {font-size:11px}
+  .pf-actions kbd {font-size:10px}
+  .pf-team button {padding:0}
+  .pf-funds {gap:12px;margin-right:0}
+  .pf-top {gap:7px}
+}
+@media(max-width:856px){
+  .pf-deck {grid-template-columns:177px minmax(0,1fr) 303px;gap:9px}
+  .pf-portrait,.pf-rival,.pf-sound .sound-toggle span {display:none}
+  .pf-top {justify-content:space-between}
+  .pf-funds {margin:auto;gap:10px}
+  .pf-live .pf-sound .sound-toggle {width:32px;padding:0}
+  .pf-float button {height:30px;width:30px}
+  .pf-actions kbd {display:none}
+}
+@media(max-width:680px) and (orientation:portrait){
+  .pf-live {grid-template-rows:41px minmax(0,1fr) auto}
+  .pf-top {gap:3px;padding:0 5px}
+  .pf-top time,.pf-funds b {font-size:13px}
+  .pf-top time {padding:0 2px}
+  .pf-top button,.pf-top .pf-rate {padding:0 5px;font-size:12px}
+  .pf-funds span:last-child {display:none}
+  .pf-funds {gap:6px;margin:auto}
+  .pf-funds span {gap:2px}
+  .pf-funds svg {width:14px;height:14px}
+  .pf-deck {height:auto;grid-template-columns:42% minmax(0,1fr);grid-template-rows:auto auto;gap:6px 10px;padding:8px 6px}
+  .pf-actions {grid-column:1/-1;gap:3px;max-height:124px;min-height:44px}
+  .pf-actions button {height:36px}
+  .pf-actions .pf-special {height:68px}
+  .pf-actions canvas {height:33px;width:33px}
+  .pf-command {padding:0;display:grid;max-height:clamp(102px,29vw,154px);overflow:auto}
+  .pf-groups {display:none}
+  .pf-team {gap:1px}
+  .pf-team button {height:31px;font-size:11px;min-width:0}
+  .pf-command .pf-label {font-size:14px}
+  .pf-description {font-size:12px}
+  .pf-detail,.pf-vitals {font-size:11px}
+  .pf-line button {height:31px}
+  .pf-champions {top:7px;left:7px}
+  .pf-champions button {width:49px;height:57px}
+  .pf-guide,.pf-notice {max-width:calc(100% - 20px);font-size:12px}
+  .pf-notice {max-width:calc(100% - 114px)}
+  .pf-guide {bottom:5px}
+  .pf-float {right:5px;top:8px}
+}
+@media(max-height:560px) and (orientation:landscape){
+  .pf-live {grid-template-rows:35px minmax(0,1fr) auto;--deck:100px}
+  .pf-deck {grid-template-columns:130px 1fr minmax(280px,38vw);padding:4px 7px;gap:8px}
+  .pf-top {gap:4px}
+  .pf-top button,.pf-top .pf-rate,.pf-top .pf-sound button {height:27px}
+  .pf-top .pf-sound {display:flex}
+  .pf-float {top:5px;right:6px;gap:2px}
+  .pf-float button {height:26px;width:27px}
+  .pf-team {gap:1px;margin-top:3px}
+  .pf-team button {font-size:11px;height:23px}
+  .pf-label {font-size:14px}
+  .pf-vitals,.pf-detail {font-size:11px;margin:0}
+  .pf-detail {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pf-groups,.pf-portrait,.pf-actions kbd {display:none}
+  .pf-guide {font-size:11px;bottom:4px;padding:3px 8px}
+  .pf-actions button {height:27px;font-size:12px}
+  .pf-actions .pf-special {height:58px;font-size:12px}
+  .pf-actions canvas {height:27px;width:27px}
+  .pf-actions .pf-special svg {height:20px;width:20px}
+  .pf-actions button:not(.pf-special) {gap:3px}
+  .pf-actions {gap:2px}
+  .pf-notice {top:44px;padding:4px 7px;font-size:12px}
+  .pf-pause-strip {top:5px}
+  #pine-field .pf-pause-strip button {height:28px;padding:0 10px}
+  .pf-champions button {height:56px;width:46px}
+}
+@media(max-width:630px) and (orientation:landscape){
+  .pf-deck {grid-template-columns:126px minmax(0,1fr) 233px}
+  #pine-field .pf-actions small {font-size:10px}
+}
+
+
+.pf-pick {display:flex;align-items:center;gap:15px;padding:17px 0 8px}
+#pine-field .pf-pick h2 {margin:0;flex:1}
+#pine-field .pf-import {font-size:12px;letter-spacing:.2px;background:#16242c;box-shadow:inset 0 0 0 1px #6f817b;
+  padding:0 10px;color:#c8e5e5;height:27px}
+.pf-import-note {font-size:12px;color:#ffdc9e;margin-bottom:8px;overflow-wrap:anywhere}
+@media (max-width:688px){.pf-pick{padding-top:8px}}
+@media (max-height:630px) and (orientation:landscape){
+  .pf-pick {padding:0 0 6px;justify-content:end}
+  #pine-field .pf-pick h2 {display:flex;font-size:13px}
+  #pine-field .pf-import {height:22px}
+}

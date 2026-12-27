@@ -166,6 +166,8 @@ td [data-top],td:nth-last-child(2){color:var(--gold);font:bold 19px var(--number
 [data-cleared=true]{color:#96dfac}
 .challenge{padding:11px 17px;gap:13px;background:linear-gradient(110deg,#472a32,#27242c 78%);box-shadow:inset 0 0 0 1px #7f574f,inset 0 2px #936859,0 3px #080e14}
 .crest{height:62px;width:62px;filter:drop-shadow(0 3px #261824)}
+#face-kestrel{color:var(--gold);font-size:.9em;white-space:nowrap}
+#face-kestrel:hover{color:#fff}
 #challenge-summary{margin-top:7px;font-size:14px;color:#f9ddc3}
 #challenge{margin-left:auto;color:var(--gold);font-size:14px;padding:10px 0}
 #challenge:hover,#rules:hover{color:white}
@@ -354,18 +356,22 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
 #lab-link { padding:5px 12px; background:#eac075; box-shadow:inset 0 1px #ffe7ab,inset 0 -2px #a56a34;
   color:#241e1a; margin:0 4px; font-weight:700; white-space:nowrap }
 #lab-link:hover { background:#ffe29d }
-#puzzle-link{margin:0 auto 0 24px;padding:8px 16px;white-space:nowrap;background:#ffcf74;color:#362311;
+#command-link,#puzzle-link{margin:0 auto 0 20px;padding:8px 16px;white-space:nowrap;background:#ffcf74;color:#362311;
   font-weight:bold;border:2px solid #271b21;box-shadow:0 2px #241820,inset 0 2px #fff0b4,inset 0 -3px #b97d34}
-#puzzle-link:hover{background:#ffe1a2}
+#command-link {margin-right:0}
+#puzzle-link {color:#ffe0a0;background:#213341;border-color:#536775;box-shadow:inset 0 1px #8da0ac}
+#command-link:hover{background:#ffe1a2}
+#puzzle-link:hover{background:#334757}
 @media(max-width:1010px){
   header:has(#puzzle-link) nav a{padding-inline:9px}
-  #puzzle-link{margin-left:12px;padding:8px}
+  #command-link,#puzzle-link{margin-left:10px;padding:8px}
 }
 @media(max-width:740px){
   header:has(#puzzle-link){height:auto;flex-wrap:wrap;padding:14px 2px 12px;gap:10px}
   header:has(#puzzle-link) nav{width:100%;justify-content:space-evenly}
   header:has(#puzzle-link) nav a{padding-inline:5px;justify-content:center;flex:auto}
-  #puzzle-link{margin-left:auto;margin-right:0;padding:8px 12px;font-size:14px}
+  #command-link,#puzzle-link{margin-left:0;margin-right:0;padding:7px 9px;font-size:13px}
+  #command-link{margin-left:auto}
 }
 @media(max-width:1000px) { #event { display:none } }
 @media(max-width:420px) {

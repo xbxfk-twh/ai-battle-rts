@@ -5,11 +5,12 @@ function renderer(canvas,frames,ruleSet){
  const T=THREE,{teams}=Forge,{min,max,abs,sin,cos,PI}=Math;
  const s=frames[0],W=s.terrain[0].length,H=s.terrain.length;
  const rules=ruleSet||Pine.rulesFor(s.size||'small',s.beacons?7:s.openField?6:s.effects?5:4);
- const r=PineStudio.device(canvas);
+ let r=PineStudio.device(canvas);
  canvas.style.aspectRatio='2 / 1';
- const scene=new T.Scene(),land=PineLand.create(s),lens=PineLens.create(W,H,land.height);
- const signals=PineSignals.overlay(canvas,lens);
- let sample=PineSignals.timeline(frames);
+ const scene=new T.Scene(),land=PineLand.create(s,r.cpu),lens=PineLens.create(W,H,land.height);
+ let signals=PineSignals.overlay(canvas,lens);
+ let sample=PineSignals.timeline(frames,rules);
+ let chosen=new Set();
  const actors=new Map(),owned=new Set(),placements=new Map();
  const own=item=>(owned.add(item),item);
  const sun=new T.DirectionalLight(0xffeac5,2.534),rim=new T.DirectionalLight(0x9cddff,1.906);
@@ -72,18 +73,19 @@ function renderer(canvas,frames,ruleSet){
  function view(rect){
    lens.set(rect);
    const x=rect.x+rect.w/2,z=rect.y+rect.h/2;
-   const margin=max(6,rect.w*.721);
+   const margin=max(6,rect.w*.721,rect.h);
    sun.position.set(x-23,36,z+18);sun.target.position.set(x,0,z);
    const camera=sun.shadow.camera;
    Object.assign(camera,{left:-margin,right:margin,top:margin,bottom:-margin});camera.updateProjectionMatrix();
-   r.shadowMap.enabled=rect.w<42;
+   r.shadowMap.enabled=rect.w<42&&canvas.clientWidth>=640;
  }
  function draw(time,rect=lens.view){
    const s=frames[Math.min(frames.length-1,max(0,Math.floor(time)))];
    if(!s)return;
    const width=canvas.clientWidth||canvas.parentElement.clientWidth||920;
-   const dpr=min(2,window.devicePixelRatio||1,1920/width),w=max(2,Math.round(width*dpr/2)*2);
-   if(canvas.width!==w||canvas.height!==w/2)r.setSize(w,w/2,false);
+   const dpr=min(2,window.devicePixelRatio||1,(r.cpu?1100:1920)/width),w=max(2,Math.round(width*dpr/2)*2);
+   const h=Math.round(w*rect.h/rect.w);
+   if(canvas.width!==w||canvas.height!==h)r.setSize(w,h,false);
    view(rect);
    const t=time/Pine.HZ,far=rect.w>=48,unit=w/rect.w/dpr;
    land.update(t,s,rect.w);
@@ -91,15 +93,16 @@ function renderer(canvas,frames,ruleSet){
    for(const rec of actors.values()){rec.model.visible=false;if(rec.brace)rec.brace.visible=false}
    const state=sample(time),items=[],visible=new Set();
    const all=[...s.buildings,...s.mines,...s.beacons||[],...s.creeps,...s.units];
-   const byId=new Map(all.map(u=>[u.id,u]));
    placements.clear();
    function place(u,fall=0){
-     const [x,z]=PineSignals.position(u,time),k=u.id<0?'beacon':u.kind||'mine';
+     const k=u.id<0?'beacon':u.kind||'mine';
      const mobile=!!PineUnits.actors[k],spec=rules.types[k],size=spec?.r?1.48:.609;
+     const stride=mobile&&state.motion(u,time);
+     const x=mobile?stride.x:u.x+.5,z=mobile?stride.z:u.y+.5;
      const y=land.height(x,z),[cx,cz]=lens.project(x,z,0,y);
      const side=PineStudio.sideFor(k,u.side??u.owner),id=u.id;
      visible.add(id);
-     const offX=max(.034,2/rect.w),offZ=2*offX;
+     const offX=max(.034,2/rect.w),offZ=offX/lens.projection.ratio;
      if(cx<-offX||cx>1+offX||cz<-offZ||cz>1+offZ*2.4)return;
      const tier=u.tier||1,spent=k==='mine'&&u.gold===0;
      const rec=get(id,k,side,tier,spent),o=rec.model;
@@ -119,17 +122,8 @@ function renderer(canvas,frames,ruleSet){
          view.renderOrder=2;rec.outline=view;o.add(view);
        }
        rec.outline.visible=!far;
-       const target=action?.target??byId.get(u.order?.[1]);
-       const dx=u.x-u.fromX,dz=u.y-u.fromY;
-       let fx=dx,fz=dz;
-       if(target&&(action||!u.walk&&['mine','attack','repair','build'].includes(u.order?.[0]))){
-         fx=target.x-u.x;fz=target.y-u.y;
-       }
-       if(!fx&&!fz){fx=side===1?-1:side===2?sin(phase*3):1;fz=side===2?cos(phase*3):.379}
-       facing=Math.atan2(fx,fz);
-       const gait=u.walk?1:0;
-       if(!far||hero||unit>18)PineMotion.pose(o,k,t,gait,action?.phase??-2,work,state.cast.get(id),u.cargo,phase,state.distance(u,time));
-       else PineMotion.pose(o,k,0);
+       facing=stride.yaw;
+       PineMotion.pose(o,k,t,stride.walk,action?.phase??-2,work,state.cast.get(id),u.cargo,phase,stride.cycles,spec.step);
        if(fall){
          lean=-fall*1.411;
          scale*=1-.82*fall**3;
@@ -171,6 +165,11 @@ function renderer(canvas,frames,ruleSet){
        baseColor.set(teams[side].ui);
        decal(discs,x,y+.033,z,.478,.478,baseColor);
      }
+     if(!fall&&chosen.has(id)){
+       const radius=mobile?(hero?1.045:k==='rider'?.774:.561):spec?.r?1.922:.937;
+       baseColor.set(side===1?'#ff9076':side===0?'#a1ffce':'#fff3ac');
+       decal(radius<.8?discs:inlay,x,y+.107,z,radius,radius,baseColor);
+     }
      if(!fall){
        const record={u,x,z,h:above,k,size:h*scale,side};
        items.push(record);
@@ -190,16 +189,26 @@ function renderer(canvas,frames,ruleSet){
    signals.draw(time,s,state,rules,items,dpr);
    return s;
  }
+ // Keep the motion timeline and camera when a lost device is replaced.
+ draw.rebind=next=>{
+   signals.dispose();
+   canvas=next;r=PineStudio.device(canvas);
+   signals=PineSignals.overlay(canvas,lens);
+ };
+ draw.choose=ids=>{
+   if(ids.length===chosen.size&&ids.every(id=>chosen.has(id)))return false;
+   chosen=new Set(ids);return true;
+ };
  draw.icon=PineStudio.icon;
  draw.project=lens.project;draw.world=lens.world;draw.solve=lens.solve;draw.view=view;
- draw.source=list=>{frames=list;sample=PineSignals.timeline(list)};
+ draw.source=list=>{frames=list;sample=PineSignals.timeline(list,rules)};
  draw.pick=([x,y],pad=0)=>{
    const w=lens.projection.span;
    let best=Infinity,picked;
    for(const p of placements.values()){
-     const dx=abs(x-p.x)*w,dz=max(0,p.top-y,y-p.foot)*w*.5;
+     const dx=abs(x-p.x)*w,dz=max(0,p.top-y,y-p.foot)*w*lens.projection.ratio;
      const penalty=PineUnits.actors[p.u.kind]?0:.301;
-     const d=Math.hypot(dx,dz)/p.r+.14*abs(p.foot-y)*w+penalty;
+     const d=Math.hypot(dx,dz)/p.r+.28*abs(p.foot-y)*w*lens.projection.ratio+penalty;
      if(dx<p.r+pad&&dz<p.r*.704+pad&&d<best){picked=p.u;best=d}
    }
    return picked;

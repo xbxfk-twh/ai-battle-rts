@@ -97,7 +97,7 @@ test('published replays reference shared scripts and escape embedded data',()=>{
   assert.ok(html.includes('href="../index.html#large"'));
   assert.match(html,/<option value="1" selected>1×/);
   assert.match(html,/<option value="0.75">0.75×/);
-  assert.doesNotMatch(render(log),/pine\.woff|返回赛场/);
+  assert.doesNotMatch(render(log),/pine\.woff|<a class="brand" title="返回赛场"/);
   assert.match(html,/src="\.\.\/js\/core\/game.js"/);
   assert.match(html,/src="\.\.\/bots\/ember.bot.js"/);
   assert.match(html,/src="\.\.\/bots\/tide.bot.js"/);
@@ -116,10 +116,18 @@ test('each battlefield has a local featured replay and all required viewer files
   const clips={};
   for(const {href,size} of games)
     clips[size]={href,log:{players:['</script><script>bad()</script>','b']}};
-  publish(folder,{repo:'https://github.com/test/rts',season:5,players,games,boards:{},seeds:[51,52,53]},clips);
+  publish(folder,{repo:'https://github.com/test/rts',season:6,players,games,boards:{},seeds:[51,52,53]},clips);
   const html=fs.readFileSync(path.join(folder,'index.html'),'utf8');
   assert.doesNotMatch(html,/<script>bad|battle\.gif/);
   assert.match(html,/<canvas id="screen"/);
+  assert.match(html,/id="command-link" href="play.html"/);
+  assert.match(html,/id="face-kestrel" href="play.html\?bot=kestrel"/);
+  const play=fs.readFileSync(path.join(folder,'play.html'),'utf8');
+  assert.match(play,/<body data-command data-guest="assets\/guest.js">/);
+  assert.ok(fs.statSync(path.join(folder,'assets/guest.js')).size>100000);
+  assert.match(play,/src="js\/ui\/command.js"/);
+  for(const [,src] of play.matchAll(/(?:src|href)="((?:js|assets|bots)\/[^"]+)"/g))
+    assert.ok(fs.statSync(path.join(folder,src)).isFile());
   assert.doesNotMatch(html,/id="archive"/);
   assert.doesNotMatch(html,/<a id="puzzle-link"/);
   assert.equal(fs.existsSync(path.join(folder,'challenge.html')),false);
@@ -133,7 +141,7 @@ test('each battlefield has a local featured replay and all required viewer files
 
 test('one-setting puzzles replay genuine losses and accept only advertised choices',()=>{
   const simulate=({seed,players,size,params})=>bots.demo(seed,players,size,params);
-  const winning={medium:'wave-2',large:'wave-7',small:'workers-5'};
+  const winning={medium:'wave-2',large:'wave-7',small:'workers-7'};
   for(const m of puzzle.missions){
     const original=simulate(puzzle.setup(m));
     assert.equal(original.result.winner,1);
@@ -151,10 +159,11 @@ test('one-setting puzzles replay genuine losses and accept only advertised choic
     assert.equal(attempt.result.winner,0);
     if(m.size==='medium'){
       const before=watch.record(original).frames, after=watch.record(attempt).frames;
-      assert.deepEqual(puzzle.summary(before).buildings,[0,4]);
+      assert.deepEqual(puzzle.summary(before).buildings,[0,3]);
       assert.ok(before.at(-1).buildings.every(b=>b.kind==='camp'));
-      assert.ok(puzzle.summary(after).lastFarm);
-      assert.equal(puzzle.summary(before).march-puzzle.summary(after).march,140);
+      assert.deepEqual(puzzle.summary(after).buildings,[6,0]);
+      assert.equal(after.at(-1).buildings.filter(b=>b.kind==='farm').length,5);
+      assert.equal(puzzle.summary(before).march-puzzle.summary(after).march,160);
     }
   }
   for(const hash of ['#large-__proto__-2','#medium-wave-999','#small-bows-2&wave-2','#other-wave-2'])
@@ -162,14 +171,14 @@ test('one-setting puzzles replay genuine losses and accept only advertised choic
   assert.throws(()=>puzzle.setup(puzzle.missions[0],{id:'gold-999'}),/Invalid tactic/);
 });
 
-test('season 5 publishes a complete puzzle only alongside its three challenge replays',t=>{
+test('season 6 publishes a complete puzzle only alongside its three challenge replays',t=>{
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'pine-puzzle-'));
   t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
   const players=entrants().filter(p=>p.house);
   const games=fixtures(players).filter(g=>puzzle.missions.some(m=>m.href===g.href));
   assert.equal(games.length,3);
   for(const g of games)g.winner=1;
-  const data={repo:'https://github.com/test/rts',season:5,players,games,boards:{},seeds:[51,52,53]};
+  const data={repo:'https://github.com/test/rts',season:6,players,games,boards:{},seeds:[51,52,53]};
   const page=require('./challenge');
   assert.equal(page.render({...data,season:4}),'');
   assert.equal(page.render({...data,games:games.slice(1)}),'');

@@ -3,15 +3,23 @@ const PineMotion=(()=>{
  const {sin,cos,PI,min,max}=Math,tau=PI*2;
  const cap=x=>min(1,max(x,0)),ease=x=>{const f=cap(x);return f*f*(3-2*f)};
  const offsets={worker:2.15,guard:2.33,bow:2.51,giant:2.35,rider:3.13,vanguard:2.57,sage:2.47,wolf:1.28,bear:1.65};
- // A planted foot moves backwards in model space exactly as fast as the
- // root moves forwards. Solve the two links against that point each frame.
+ // A cycle is a complete left/right stride. The referee measures speed in
+ // cells per tick. Gait cadence stays independent of miniature display scale.
+ const cadence={worker:1.84,guard:1.51,bow:1.58,giant:1.24,rider:1.74,vanguard:1.66,sage:1.18,wolf:1.76,bear:1.26};
+ // Match the rearward speed of a planted foot to ground travel. Approximate
+ // the linear centre of each step, then ease into the limit of the limb.
+ function travel(sine,pace,limit){
+   const x=sine*pace*(1+sine*sine*(1/6+.075*sine*sine));
+   return x/Math.pow(1+(x/limit)**8,.125);
+ }
+ // Solve hip and knee towards the point of ground contact.
  function legAngles(upper,lower,forward,down,sign=1){
    const cosKnee=(down*down+forward*forward-upper*upper-lower*lower)/(2*upper*lower);
    const knee=sign*Math.acos(max(-1,min(1,cosKnee)));
    const hip=Math.atan2(-forward,down)-Math.atan2(lower*sin(knee),upper+lower*cos(knee));
    return [hip,knee];
  }
- function pose(obj,k,t,walk=0,strike=-2,work=false,cast=0,cargo=false,phase=0,distance){
+ function pose(obj,k,t,walk=0,strike=-2,work=false,cast=0,cargo=false,phase=0,cycles,stepTicks){
   const b=obj.poseMap;
   if(!b)return;
   const turn=(id,x=0,y=0,z=0)=>b[id].rotation.set(x,y,z,'YXZ');
@@ -26,26 +34,26 @@ const PineMotion=(()=>{
   const ready=attack?ease(strike/.31)*(1-ease((strike-.31)/.182)):0;
   const hit=attack?ease((strike-.301)/.179)*(1-ease((strike-.54)/.454)):0;
   const rider=k==='rider',giant=k==='giant',mage=k==='sage',bow=k==='bow',hero=k==='vanguard',miner=k==='worker';
-  const freq=rider?2.27:k==='bear'?1.41:k==='wolf'?1.91:giant?1.38:miner?2.14:1.79;
-  const reach=rider?.411:k==='wolf'?.257:k==='bear'?.284:.298;
-  const gait=(distance==null?freq*t:distance/(reach*4))*tau+phase,step=sin(gait)*walk;
-  const wave=Math.asin(sin(gait))*2/PI*walk;
-  const lift=-.018*walk-reach*.268*wave*wave;
+  const reach=rider?.371:k==='wolf'?.218:k==='bear'?.21:giant?.226:.253;
+  const gait=(cycles??cadence[k]*t)*tau+phase,step=sin(gait)*walk;
+  const pace=stepTicks?10/(stepTicks*PineUnits.actors[k]*tau*cadence[k]):reach*1.28;
+  const wave=step*(1.08-.08*step*step);
+  const lift=-.012*walk-reach*.122*wave*wave;
   if(rider||k==='wolf'||k==='bear'){
    const stride=gait;
    pos('spine',0,lift+pulse*.42+ready*.024,hit*.052);
-   turn('spine',sin(stride*2)*walk*.042-ready*.111+hit*.066,0,walk*sin(stride)*.024);
-   turn('muzzle',-.064+sine*.038+walk*cos(stride*2)*.073-ready*.46+hit*.215,cos(t*1.67+phase)*.083);
-   turn('tail',sin(t*4.73)*.11-walk*.175,sin(t*3.24+phase)*.31);
+   turn('spine',sin(stride*2)*walk*.022-ready*.111+hit*.066,0,step*.012);
+   turn('muzzle',-.064+sine*.021+walk*cos(stride*2)*.033-ready*.46+hit*.215,cos(t*1.67+phase)*.083);
+   turn('tail',sin(t*1.75)*.032-walk*.105,sin(t*1.73+phase)*.106);
    if(!rider)turn('jaw',.087+hit*.062+ready*.44+.034*sine);
    for(const i of [-1,1])for(const j of [-1,1]){
     const ang=stride+(i<0?PI:0)+(j<0?PI+(rider?.22:0):0);
-    const drag=walk*max(0,cos(ang)),id=i+':'+j;
+    const drag=walk*max(0,cos(ang))**2,id=i+':'+j;
     const h=b['haunch'+id].position.y,offset=b['hock'+id].position.z;
     const pitch=b.spine.rotation.x;
     const down=h+b.spine.position.y-pitch*b['haunch'+id].position.z
-       -drag*(rider?.197:.129)-(j>0?ready*.223:0);
-    const forward=Math.asin(sin(ang))*2/PI*walk*reach+(j>0?ready*.176:0)+pitch*down;
+       -drag*(rider?.153:.103)-(j>0?ready*.223:0);
+    const forward=travel(sin(ang),pace,rider?.444:reach)*walk+(j>0?ready*.176:0)+pitch*down;
     const a=Math.atan2(offset,h*.465),c=Math.atan2(offset,h*.535);
     const [hip,knee]=legAngles(Math.hypot(h*.465,offset),Math.hypot(h*.535,offset),forward,down,j);
     turn('haunch'+id,hip+a);
@@ -55,27 +63,34 @@ const PineMotion=(()=>{
    if(!rider)return;
   }
   const aim=bow&&attack?ease(strike/.27)*(1-ease((strike-.543)/.396)):0;
-  const breathe=pulse*(mage?2.72:1);
+  const breathe=pulse*(mage?1.68:.63);
   const lunge=hit*(giant?.154:.116);
-  const heave=rider?lift-.041:mage?.142:-.039-.096*wave*wave;
+  const heave=rider?lift-.041:mage?.142:-.039-.036*wave*wave;
   const drop=heave-.056*hit-.033*ready+breathe;
-  pos('hips',.026*step,drop,lunge);
-  turn('hips',0,-step*.095,step*.018);
+  pos('hips',.014*step,drop,lunge);
+  turn('hips',0,-step*.053,step*.009);
   const twistBody=bow?-.211-.931*aim:rider?.016+hit*.166-ready*.234:.027-ready*.605+hit*.627;
-  turn('body',.025+walk*.112+(bow?-.046*aim:hit*(mage?.088:rider?.141:.249)-ready*.132)+(miner?.107:giant?.049:0),-step*.274+twistBody,.017*sine+.036*hit);
-  turn('head',-.078+sin(t*2+.4)*.031-walk*.066+hit*.028,step*.162+sin(t*1.48+phase)*.085-twistBody*(bow?.843:.772),-.034*sine);
+  turn('body',.025+walk*(mage?.018:.073)+(bow?-.046*aim:hit*(mage?.088:rider?.141:.249)-ready*.132)+(miner?.107:giant?.049:0),-step*(mage?.017:rider?.036:.095)+twistBody,(hero||mage?0:.006*sine)+.036*hit);
+  turn('head',-.078+sin(t*2+.4)*.031-walk*.066+hit*.028,step*.085+sin(t*1.21+phase)*.052-twistBody*(bow?.843:.772),-.016*sine);
   if(b.eye1){
     const blink=(t+phase*1.546)%4.893;
     const open=.094+.906*ease(Math.abs(blink-3.141)*11.91);
     b.eye1.scale.y=b['eye-1'].scale.y=open;
   }
-  if(b.locks)turn('locks',walk*.281+sin(t*2.087+phase)*.031+cast*.14,step*.185,.067*sine);
+  if(b.locks)turn('locks',walk*.117+cast*.14,step*.031,.012*sine);
   if(hero||mage)invoke(obj,k,t,cast);
-  if(b.cape)turn('cape',.032+.065*sin(3.8*t+phase)+walk*.61+hit*.183,step*.093,step*.132+sin(2.1*t+phase)*.043);
+  // Cloth hangs from the shoulders. Cancel most of the parent bones'
+  // gait twist, leave it at rest when idle and trail only under motion.
+  if(b.cape){
+    const trail=walk*(mage?.104:hero?.226:.17);
+    if(!walk&&!attack)turn('cape',.034);
+    else turn('cape',.034+trail+.059*hit,step*(mage?.061:.121)-.42*(twistBody-(bow?-.211:.027)),
+      -.008*step);
+  }
   if(b.ore)b.ore.scale.setScalar(cargo?1:.0001);
   if(b.star)turn('star',.26*sin(t*1.17),sin(t*1.31)*.56,t*.513);
   for(const s of [-1,1]){
-   const c=s*step,F=max(0,s*cos(gait))*walk;
+   const c=s*step,F=max(0,s*cos(gait))**2*walk;
    if(rider){
     turn('hip'+s,-.878,.02*s,.836*s);
     turn('knee'+s,1.07,.09*s,-.419*s);
@@ -85,14 +100,14 @@ const PineMotion=(()=>{
     turn('knee'+s,.132);b['ankle'+s].scale.setScalar(.76);
    }else{
     const roll=s*(giant?.184:.122);
-    const stride=s*(reach*wave-.041)-lunge+(s===1?.216*hit:0);
-    const down=(.638+drop-.166*F)/cos(roll);
+    const stride=s*(travel(sin(gait),pace,giant?.239:.274)*walk-.041)-lunge+(s===1?.216*hit:0);
+    const down=(.638+drop-.126*F)/cos(roll);
     const [hip,knee]=legAngles(.315,Math.hypot(.311,.019),stride,down);
     turn('hip'+s,hip,.088*s,roll);
     turn('knee'+s,knee-.061);
     turn('ankle'+s,-hip-knee+.061+F*.122,0,-roll);
    }
-   let u=.064+c*.462,d=-.539-Math.abs(c)*.113,out=s*(giant?.313:mage?.312:.224),twist=0;
+   let u=.064+c*(hero||giant?.233:.338),d=-.539-c*c*.069,out=s*(giant?.313:mage?.312:.224),twist=0;
    let weapon=.19,roll=.21,yaw=.05;
    if(s===-1){
     if(bow){
@@ -114,7 +129,7 @@ const PineMotion=(()=>{
       yaw=(hero?.161:.206)-.301*hit;
       if(hero&&cast){u-=.344*cast;weapon-=.266*cast;roll+=.246*cast}
       if(miner){
-        u=.028+c*.485-ready*1.713-hit*1.09;d=-.427-ready*.691+hit*.087;
+        u=.028+c*.322-ready*1.713-hit*1.09;d=-.427-ready*.691+hit*.087;
         weapon=.388-1.416*ready+1.792*hit;roll=.307-.317*hit;
         yaw=hit*.493;
       }
@@ -132,7 +147,7 @@ const PineMotion=(()=>{
    }else if(mage){
       u=-.263-.81*hit-1.12*cast;d=-.638-.029*sine-.326*cast;
       out=.515+.152*sine+.482*cast;twist=-.274;
-   }else if(miner){u=.129+c*.592-.29*ready;d=-.418-hit*.426;}
+   }else if(miner){u=.129+c*.351-.29*ready;d=-.418-hit*.426;}
    else {u=.059+c*.319-1.144*ready+hit*.72;d=-.673+hit*.226;out+=ready*.303;}
    turn('arm'+s,u,twist,out);turn('elbow'+s,d);
    turn('hand'+s,0,0,0);
@@ -198,5 +213,5 @@ const PineMotion=(()=>{
    o.circle.rotation.y=t*(k==='sage'?1.437:-2.169);
    o.circle.scale.set(.547+power*.58,power,.547+power*.58);
  }
- return {pose,offsets};
+ return {pose,offsets,cadence};
 })();

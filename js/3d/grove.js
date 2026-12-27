@@ -87,6 +87,7 @@ const PineGrove=(()=>{
    }
    for(const [id,points] of byKind){
      const mesh=new THREE.InstancedMesh(geometry(id),material,points.length);
+     mesh.userData.tuft=id>=7;
      mesh.castShadow=id<7;mesh.receiveShadow=id<7;
      points.forEach(([,x,y,z,s,a,brightness=1],i)=>{
        dummy.position.set(x,y,z);dummy.rotation.set(0,a,0);

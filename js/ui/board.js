@@ -387,6 +387,8 @@ function start(data) {
 
   function render() {
     document.documentElement.lang=t('zh-CN','en');
+    $('#command-link').href='play.html?map='+size;
+    $('#face-kestrel').href='play.html?map='+size+'&bot=kestrel';
     if($('#puzzle-link'))$('#puzzle-link').href='challenge.html'+t('','?lang=en')+'#'+size;
     $('#enter').hash=t('','english');
     document.title=mapName()+t(' · 松谷前线 AI 公开赛',' · Pinefront AI Open');
@@ -535,6 +537,7 @@ ${puzzle?require('../../competition/challenge').social(false):''}
   <div class="brand"><h1 data-en="Pinefront">松谷前线</h1>
     <div data-en="AI OPEN · SEASON ${no}">AI 公开赛 · 第 ${no} 赛季</div>
   </div>
+  <a id="command-link" href="play.html" data-en="Play vs AI">人机对战</a>
   ${puzzle?'<a id="puzzle-link" href="challenge.html" data-en="Play a puzzle  ▶">一招翻盘　▶</a>':''}
   <nav>
     <a id="enter" href="${enter}"><svg><use href="#book"/></svg><span data-en="Enter">参赛指南</span></a>
@@ -600,7 +603,7 @@ ${puzzle?require('../../competition/challenge').social(false):''}
     </div>
     <div class="challenge">
       <svg class="crest"><use href="#hawk"/></svg>
-      <div><h3 data-en="Kestrel defense">红隼守擂</h3><div id="challenge-summary"></div></div>
+      <div><h3><a id="face-kestrel" href="play.html?bot=kestrel" data-en="Play Kestrel  ▶">亲战红隼　▶</a></h3><div id="challenge-summary"></div></div>
       <button id="challenge"><span data-en="Duels">挑战回放</span> ↓</button>
     </div>
   </aside>

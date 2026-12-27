@@ -34,10 +34,10 @@ function unit(s,side,kind,x,y) {
   return u;
 }
 
-test('v7 starts with two bases and no troops; maps have independent physical bounds',()=>{
+test('v8 starts with two bases and no troops; maps have independent physical bounds',()=>{
   for (const [size,w,h,limit] of [['small',72,36,3000],['medium',112,56,3600],['large',160,80,4800]]) {
     const {state:s,log,rules}=fresh(0,size);
-    assert.deepEqual([log.version,rules.width,rules.height,rules.limit],[7,w,h,limit]);
+    assert.deepEqual([log.version,rules.width,rules.height,rules.limit],[8,w,h,limit]);
     assert.deepEqual(s.units,[]);
     assert.deepEqual(s.buildings.map(b=>[b.kind,b.side,b.left]),[['base',0,0],['base',1,0]]);
     for (const t of s.teams) assert.deepEqual([t.gold,t.pop,t.cap,t.buildings],[rules.initialGold,0,10,1]);
@@ -658,8 +658,9 @@ test('recruitment and tier upgrades share the base queue and unlock one of each 
   assert.deepEqual([t.tier,t.pop,base.training.left],[1,8,types.vanguard.train-10]);
   advance(g,5);
   assert.ok(s.units.some(u=>u.kind==='vanguard'));
-  advance(g,1);
-  assert.ok(t.cap>=14);
+  assert.equal(t.cap,10);
+  advance(g,3);
+  assert.equal(t.cap,18);
   const gold=t.gold;
   g.advance([[sword,staff]]);
   assert.equal(base.training,null);
@@ -863,7 +864,8 @@ test('a foundation needs on-site labour, more workers help up to twice normal sp
     advance(g,2);
     assert.deepEqual([b.builders,b.left,s.teams[0].cap],[0,left,10]);
     g.advance([crew.map(w=>['assist',w.id,b.id])]);
-    advance(g,5);
+    const rate=1+.5*(Math.min(count,3)-1);
+    advance(g,Math.ceil(left/(10*rate))-1);
     assert.deepEqual([b.hp,b.left,b.builders,s.teams[0].cap],[types.farm.hp,0,0,18]);
   }
 });
@@ -1015,7 +1017,7 @@ test('replay director, fog, spatial cues and battle report agree on the featured
   assert.equal(heard.beacon,stats[0].keepers+stats[1].keepers);
   assert.equal(heard.arrival,stats[0].recalls+stats[1].recalls);
   assert.ok(heard.recall>=heard.arrival);
-  assert.deepEqual(stats.map(q=>q.recalls),[1,1]);
+  assert.deepEqual(stats.map(q=>q.recalls),[0,1]);
   assert.deepEqual(stats.map(q=>q.kills),rows.at(-1).kills);
 });
 

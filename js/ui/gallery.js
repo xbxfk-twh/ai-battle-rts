@@ -237,9 +237,9 @@ const PineGallery=(()=>{
    if(event.defaultPrevented||event.repeat||event.altKey||event.ctrlKey||event.metaKey||
       event.key.toLowerCase()!=='g'||event.target.closest('dialog,#workshop,#debrief,.sound-panel,select,textarea,input:not([type=range]),[contenteditable]'))return;
    const button=document.getElementById('models');
-   if(button&&!button.disabled){event.preventDefault();button.click()}
+   if(button&&!button.disabled&&!button.closest('[hidden]')){event.preventDefault();button.click()}
  });
  let launch;
  function open(config){(launch??=mount())(config)}
- return {open};
+ return {open,plinth,fireflies};
 })();

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="js/ui/gallery.css">
 <link rel="stylesheet" href="js/ui/audio.css">
 <link rel="stylesheet" href="js/ui/lab.css">
+<link rel="stylesheet" href="js/ui/command.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -64,6 +65,7 @@
       <span>PINEFRONT</span>
     </div>
     <div id="sizes" role="group" aria-label="按地图尺寸新开内置 AI 对战">
+      <button id="duel" title="亲自指挥蓝方对抗 AI">人机对战</button>
       <button id="models" aria-haspopup="dialog" aria-keyshortcuts="G" title="旋转查看模型和动作（G）">3D 展厅</button>
       <button id="lab" title="设置 AI 的打法，试训并导出参赛程序">AI 试炼</button>
       <button data-size="small" title="在小地图新开一局内置 AI 对战">小<small>72×36</small></button>
@@ -203,6 +205,7 @@
 <script src="js/3d/motion.js"></script>
 <script src="js/3d/towns.js"></script>
 <script src="js/3d/grove.js"></script>
+<script src="js/3d/raster.js"></script>
 <script src="js/3d/studio.js"></script>
 <script src="js/3d/land.js"></script>
 <script src="js/3d/lens.js"></script>
@@ -216,6 +219,9 @@
 <script src="js/ui/audio.js"></script>
 <script src="js/ui/lab.js"></script>
 <script src="js/ui/review.js"></script>
+<script src="js/core/command.js"></script>
+<script src="js/ui/battlefield.js"></script>
+<script src="js/ui/command.js"></script>
 <script src="js/ui/viewer.js"></script>
 </body>
 </html>

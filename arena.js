@@ -103,6 +103,7 @@ function render(log,shared=false) {
     .replace(/<span>PINEFRONT<\/span>\s*<\/div>/,'<span>返回赛场</span></a>'):template
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_,file) => '<style>'+read(file)+'</style>')
     .replace(/<script src="([^"]+)"><\/script>/g, (_,file) => '<script>'+read(file)+'</script>');
+  if(log==null)return page.replace('<!--recording-->','');
   return page.replace('<!--recording-->', () => '<script type="application/json" id="recording">'+
       JSON.stringify(log).replaceAll('<','\\u003c')+'</script>');
 }

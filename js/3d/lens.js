@@ -4,7 +4,7 @@
 const PineLens=(()=>{
  const {max,min,sin,cos,PI}=Math;
  const smooth=x=>(x=min(1,max(0,x)),x*x*(3-2*x));
- function optics(width,w,orbit=0,pitch=0){
+ function optics(width,w,orbit=0,pitch=0,ratio=.5){
    const detail=smooth((width/w-1)/1.346);
    const elevation=min(PI/2,max(.413,1.57+detail*(.636+.422*smooth((w-8)/35)+pitch-1.57)));
    const yaw=detail*(.199+orbit);
@@ -12,18 +12,20 @@ const PineLens=(()=>{
    const span=w*(1+.027*(1-detail));
    const rise=.68*detail;
    function offset([u,v],y=0){
-     const h=(u-.5)*span,l=((v-.5)*span*.5+(y-rise)*d)/c;
+     const h=(u-.5)*span,l=((v-.5)*span*ratio+(y-rise)*d)/c;
      return [a*h+b*l,-b*h+a*l];
    }
-   return {a,b,c,d,rise,span,offset};
+   return {a,b,c,d,rise,span,ratio,offset};
  }
  function create(W,H,heights){
    const camera=new THREE.OrthographicCamera(-1,1,.5,-.5,.1,512);
    let X,Z,opt,view;
    function set(rect){
      view=rect;
-     X=rect.x+rect.w/2;Z=rect.y+rect.w/4;
-     opt=optics(W,rect.w,rect.orbit,rect.pitch);
+     const ratio=rect.h?rect.h/rect.w:.5;
+     X=rect.x+rect.w/2;Z=rect.y+rect.w*ratio/2;
+     opt=optics(W,rect.w,rect.orbit,rect.pitch,ratio);
+     camera.top=ratio;camera.bottom=-ratio;
      const {a,b,c,d,rise,span}=opt;
      camera.position.set(X+b*d*221,rise+c*221,Z+a*d*221);
      camera.up.set(-b*c,d,-a*c);
@@ -32,7 +34,7 @@ const PineLens=(()=>{
    }
    function project(x,z,above=0,ground=heights(x,z)){
      const {a,b,c,d,rise,span}=opt;
-     return [.5+((x-X)*a-(z-Z)*b)/span,.5+(((x-X)*b+(z-Z)*a)*c+(rise-ground-above)*d)*2/span];
+     return [.5+((x-X)*a-(z-Z)*b)/span,.5+(((x-X)*b+(z-Z)*a)*c+(rise-ground-above)*d)/(span*opt.ratio)];
    }
    function world(uv){
      const [u,v]=opt.offset(uv);
@@ -42,9 +44,9 @@ const PineLens=(()=>{
      }
      return [x,z];
    }
-   function solve(anchor,uv,span,orbit,pitch){
-     const [x,z]=optics(W,span,orbit,pitch).offset(uv,heights(...anchor));
-     return [anchor[0]-x-span/2,anchor[1]-z-span/4];
+   function solve(anchor,uv,span,orbit,pitch,ratio=.5){
+     const [x,z]=optics(W,span,orbit,pitch,ratio).offset(uv,heights(...anchor));
+     return [anchor[0]-x-span/2,anchor[1]-z-span*ratio/2];
    }
    set({x:0,y:0,w:W,h:H});
    return {camera,set,project,world,solve,get view(){return view},get projection(){return opt}};

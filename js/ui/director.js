@@ -6,18 +6,18 @@ const PineWatch=(()=>{
   const game=typeof module==='undefined'?Pine:require('../core/game.js');
   const hz=game.HZ;
   const copy=u=>({...u});
-  function record(log) {
-    const frames=[];
-    const {result}=game.replay(log,(s,hits)=>{
-      const prev=frames.at(-1);
-      frames.push({tick:s.tick,seed:s.seed,size:s.size,terrain:s.terrain,openField:s.openField,hits,
+  function frame(s,hits,prev) {
+    return {tick:s.tick,seed:s.seed,size:s.size,terrain:s.terrain,openField:s.openField,hits,
         effects:s.effects,portals:s.portals,recon:s.recon,beacons:s.beacons?.map((f,i)=>{
           const p=prev?.beacons[i];
           return p&&p.owner===f.owner&&p.taking===f.taking&&p.progress===f.progress&&p.contested===f.contested?p:copy(f);
         }),teams:s.teams.map(copy),units:s.units.map(copy),creeps:(s.creeps||[]).map(copy),
         mines:s.mines.map((m,i)=>prev?.mines[i].gold===m.gold?prev.mines[i]:copy(m)),
-        buildings:s.buildings.map(b=>({...b,training:b.training&&copy(b.training)}))});
-    });
+        buildings:s.buildings.map(b=>({...b,training:b.training&&copy(b.training)}))};
+  }
+  function record(log) {
+    const frames=[];
+    const {result}=game.replay(log,(s,hits)=>frames.push(frame(s,hits,frames.at(-1))));
     return {frames,result};
   }
   function find(s,id) {
@@ -28,9 +28,12 @@ const PineWatch=(()=>{
   function perspective(all,side) {
     if(side<0||!all[0].beacons)return all;
     const frames=[];
-    const contact=o=>({...o,contact:true,order:['unknown']});
-    for(const source of all) {
-      const s=game.observe(source,side),prev=frames.at(-1);
+    for(const source of all)frames.push(project(source,side,frames.at(-1)));
+    return frames;
+  }
+  function project(source,side,prev) {
+      const contact=o=>({...o,contact:true,order:['unknown']});
+      const s=game.observe(source,side);
       s.perspective=side;
       s.units=s.units.map(o=>o.side===side?o:contact(o));
       s.portals=s.portals.filter(e=>e.side===side||e.outcome!=='arrived'||game.Sight.sees(s.lights,{x:e.toX,y:e.toY}));
@@ -44,9 +47,7 @@ const PineWatch=(()=>{
       if(prev) for(const o of [...prev.units,...prev.creeps]) {
         if(o.contact&&!find(s,o.id)&&find(source,o.id)) (s.lost??=[]).push(o.id);
       }
-      frames.push(s);
-    }
-    return frames;
+      return s;
   }
   const near=(a,b,w,h)=>Math.abs(a.x-b.x)<=w&&Math.abs(a.y-b.y)<=h;
   function direct(frames) {
@@ -177,6 +178,6 @@ const PineWatch=(()=>{
     if(!/^\d{1,3}(?:\.\d)?$/.test(seconds))return;
     return {tick:Math.round(Number(seconds)*hz),side:['blue','red'].indexOf(q.get('view'))};
   }
-  return {record,perspective,direct,bookmark,timestamp};
+  return {record,perspective,frame,project,direct,bookmark,timestamp};
 })();
 if(typeof module!=='undefined')module.exports=PineWatch;

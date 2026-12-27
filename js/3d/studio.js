@@ -35,21 +35,51 @@ const PineStudio=(()=>{
    o.removeFromParent();
    o.skeleton?.dispose();
  }
- function device(canvas){
+ let compatible=typeof location!=='undefined'&&new URLSearchParams(location.search).get('render')==='cpu';
+ function device(canvas,software=false){
    if(devices.has(canvas))return devices.get(canvas);
-   const opts={alpha:true,antialias:true,powerPreference:'high-performance'};
-   const context=canvas.getContext('webgl2',opts);
+   const opts={alpha:true,antialias:true};
+   const context=!software&&!compatible&&canvas.getContext('webgl2',opts);
    if(!context){
-     const tip=document.createElement('p');
-     tip.setAttribute('role','alert');
-     tip.textContent='3D 观战需要 WebGL 2。请在浏览器开启硬件加速后刷新。 / WebGL 2 is required for the 3D viewer.';
-     Object.assign(tip.style,{position:'fixed',inset:'30% 5% auto',padding:'24px',zIndex:9999,background:'#17232e',color:'#fff5df'});
-     document.body.append(tip);
-     throw Error('WebGL 2 unavailable');
+     compatible=true;
+     const r=PineRaster.create(canvas);
+     canvas.dataset.render='cpu';
+     devices.set(canvas,r);
+     return r;
    }
    const r=new T.WebGLRenderer({canvas,context,...opts});
    r.shadowMap.type=T.PCFShadowMap;
    r.setClearColor(0,0);
+   // A spectator may be paused on an imported recording. Keep the original
+   // event target and draw beneath the HUD without navigating away.
+   const render=r.render.bind(r);
+   let last,backup;
+   r.render=(scene,camera)=>{
+     if(canvas.isConnected&&!canvas.closest('#pine-field'))last={scene,camera};
+     if(backup){
+       if(backup.domElement.width!==canvas.width||backup.domElement.height!==canvas.height)
+         backup.setSize(canvas.width,canvas.height);
+       backup.render(scene,camera);
+     }else if(!context.isContextLost())render(scene,camera);
+   };
+   canvas.addEventListener('webglcontextlost',()=>{
+     if(!last||!canvas.isConnected||canvas.closest('#pine-field'))return;
+     const target=document.createElement('canvas');
+     Object.assign(target.style,{position:'absolute',inset:0,pointerEvents:'none',width:'100%',height:'100%'});
+     target.setAttribute('aria-hidden','true');
+     canvas.after(target);canvas.style.opacity=0;
+     compatible=true;
+     backup=PineRaster.create(target);
+     r.render(last.scene,last.camera);
+   });
+   canvas.addEventListener('webglcontextrestored',()=>{
+     icons.clear();
+     if(backup){
+       backup.domElement.remove();backup.dispose();backup=null;
+       canvas.style.opacity='';
+       r.render(last.scene,last.camera);
+     }
+   });
    devices.set(canvas,r);
    return r;
  }
@@ -87,13 +117,21 @@ const PineStudio=(()=>{
    barracks:[1.101,3.447],farm:[.832,2.146],camp:[.897,2.966]
  };
  let booth;
- function photo(k,side,tier){
+ function resetPhotos(){
+   if(!compatible&&!booth?.r?.getContext().isContextLost())return;
+   booth?.r?.dispose();booth=null;icons.clear();
+ }
+ function photo(k,side,tier,preview){
    if(!booth){
-     const r=device(document.createElement('canvas')),scene=new T.Scene();
-     r.setSize(208,208,false);lights(scene);
-     booth={r,scene,camera:new T.OrthographicCamera(-1,1,1,-1,.1,30)};
+     const scene=new T.Scene();lights(scene);
+     booth={scene,camera:new T.OrthographicCamera(-1,1,1,-1,.1,30)};
    }
-   const {scene,camera,r}=booth,obj=make(k,side,tier),actor=PineUnits.actors[k];
+   // During setup the stage is still empty. Use that context for the
+   // portraits before the first frame instead of opening two devices at once.
+   const r=preview||(booth.r??=device(document.createElement('canvas')));
+   if(r.getContext().isContextLost())return;
+   if(r.domElement.width!==208||r.domElement.height!==208)r.setSize(208,208,false);
+   const {scene,camera}=booth,obj=make(k,side,tier),actor=PineUnits.actors[k];
    let [cy,size,cz=0]=portrait[k];
    if(k==='base'&&tier===2){size=4.915;cy=1.964}
    obj.rotation.y=k==='rider'?.589:k==='giant'?-.237:.387;
@@ -109,16 +147,20 @@ const PineStudio=(()=>{
    const g=image.getContext('2d');g.imageSmoothingQuality='high';
    g.drawImage(r.domElement,0,0,176,176);
    disposeActor(obj);
-   return image;
+   if(!r.getContext().isContextLost())return image;
  }
- function icon(dest,k,s=0,tier=1){
+ function icon(dest,k,s=0,tier=1,preview){
    if(!portrait[k])return;
    const id=key(k,s,tier);
-   if(!icons.has(id))icons.set(id,photo(k,s,tier));
+   if(!icons.has(id)){
+     const image=photo(k,s,tier,preview);
+     if(!image)return;
+     icons.set(id,image);
+   }
    const g=dest.getContext('2d');
    g.clearRect(0,0,dest.width,dest.height);
    g.imageSmoothingQuality='high';
    g.drawImage(icons.get(id),0,0,dest.width,dest.height);
  }
- return {make,device,lights,spot,icon,disposeActor,sideFor};
+ return {make,device,lights,spot,icon,disposeActor,sideFor,resetPhotos};
 })();

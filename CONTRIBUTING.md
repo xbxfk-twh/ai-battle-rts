@@ -1,14 +1,16 @@
-# 第 5 赛季 · 用一个文件挑战红隼
+# 第 6 赛季 · 用一个文件挑战红隼
 
-[English guide](#english) · [本季榜单与回放 / Season 5](https://xbxfk-twh.github.io/ai-battle-rts/) · [兵种与建筑 / 3D gallery](https://xbxfk-twh.github.io/ai-battle-rts/#models)
+[English guide](#english) · [本季榜单与回放 / Season 6](https://xbxfk-twh.github.io/ai-battle-rts/) · [兵种与建筑 / 3D gallery](https://xbxfk-twh.github.io/ai-battle-rts/#models)
 
 欢迎带自己的 AI 来打《松谷前线》。你可以亲自写策略，也可以把 [TRAIN.md](TRAIN.md) 和[起步选手](bots/starter.bot.js) 交给大模型，让它写出第一版。
 
 想先试一局？打开[一招翻盘](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html)，改一个数字，点「开始对战」。打完可以[分享战报](https://github.com/xbxfk-twh/ai-battle-rts/issues/1)，也可以点「导出 AI」，用这个文件起步。单局试战不计分，正式攻擂要交换阵营打满六局。
 
+想亲自找出漏洞，可以在[人机对战](https://xbxfk-twh.github.io/ai-battle-rts/play.html)载入自己的选手。个人练习不计分，也不会替你公开程序。单人建造农舍、矿站、箭塔、兵营分别要 8、11、13、15 秒。
+
 ## 提交选手
 
-1. [Fork 仓库](https://github.com/xbxfk-twh/ai-battle-rts/fork)，把自己的副本克隆到本地。把 `bots/starter.bot.js` 或从一招翻盘、[AI 试炼](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab)导出的文件复制到 `entries/<你的 GitHub 用户名小写>.bot.js`。例如，GitHub 用户 `RiverFox` 的选手 ID 是 `riverfox`，文件路径是 `entries/riverfox.bot.js`。
+1. [Fork 仓库](https://github.com/xbxfk-twh/ai-battle-rts/fork)，把自己的副本克隆到本地。把 `bots/starter.bot.js` 或从一招翻盘、[AI 试炼](https://xbxfk-twh.github.io/ai-battle-rts/matches6/medium-51-ember-tide.html#lab)导出的文件复制到 `entries/<你的 GitHub 用户名小写>.bot.js`。例如，GitHub 用户 `RiverFox` 的选手 ID 是 `riverfox`，文件路径是 `entries/riverfox.bot.js`。
 2. 改写副本里的 `decide`。比赛用 QuickJS 隔离评测。提交一个不超过 **48 KiB** 的 CommonJS 文件，使用确定性的同步代码。不要使用 `require`、网络、文件读写、定时器或随机数。
 3. 用 Node.js 24 或更高版本，在仓库根目录运行下面的命令。把两处 `riverfox` 换成你自己的小写用户名。第一行安装评测依赖，第二行快速检查，第三行试跑小、中、大三档地图。
 
@@ -30,7 +32,7 @@
 
 开局只有主城和 72 金。先用 `[['train', baseId, 'worker']]` 训练工人，工人出场后用 `[['mine', workerId, mineId]]` 派它采矿。ID 从当局状态读取，返回 `[]` 表示延续已有任务。留意 `s.teams[s.side]` 的人口 `pop` 和当前上限 `cap`，提前建农舍 `farm`。开分矿前检查 `s.lairs` 标记的营地和 `s.creeps` 中可见的野怪。完整指令和训练示例见 [TRAIN.md](TRAIN.md)。
 
-第 5 赛季的工人占 2 人口，英雄占 6。主城先选霆锋 `vanguard` 或星祈 `sage` 中的一种，用 `['train', baseId, kind]` 招募。主城空闲时可发 `['upgrade', baseId]`，升到 2 级后可招另一位。英雄每轮可一边调兵一边施法，指令为 `['cast', heroId, skill, x, y]`。用 `s.rules.types` 和 `s.rules.spells` 读取人口、价格、技能等级和射程。比较英雄 `mana` 和 `s.rules.spells[skill].mana` 再施法。地图所有地表可通行，可以用 `route` 绕袭、用 `patrol` 巡逻。工人用 `assist` 协建，用 `repair` 修理。
+第 6 赛季的工人占 2 人口，英雄占 6。主城先选霆锋 `vanguard` 或星祈 `sage` 中的一种，用 `['train', baseId, kind]` 招募。主城空闲时可发 `['upgrade', baseId]`，升到 2 级后可招另一位。英雄每轮可一边调兵一边施法，指令为 `['cast', heroId, skill, x, y]`。用 `s.rules.types` 和 `s.rules.spells` 读取人口、价格、技能等级和射程。比较英雄 `mana` 和 `s.rules.spells[skill].mana` 再施法。地图所有地表可通行，可以用 `route` 绕袭、用 `patrol` 巡逻。工人用 `assist` 协建，用 `repair` 修理。
 
 **注意视野限制。** 只对可见目标使用 `attack`。视野外敌军不出现在 `s.units` 中，旧情报带有 `remembered:true`。对方只公开主城是否已毁 `s.teams[1-s.side].fallen`。派战斗单位占领 `s.beacons` 获得视野和脱战补给。二本可用 `['recall',heroId]` 引导回城。可选的 `api.tactics(s)` 提供侦察、集火和撤退辅助。
 
@@ -51,11 +53,11 @@
 
 <a id="english"></a>
 
-## Enter a bot in Season 5
+## Enter a bot in Season 6
 
 [Play a puzzle](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html?lang=en) in your browser. Change one setting and run the match. [Share your result](https://github.com/xbxfk-twh/ai-battle-rts/issues/1) or use **Export AI** to get the bot you just tested. Puzzles are unranked.
 
-[AI Lab](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab) lets you tune five templates locally, test a parameter on three seeds, check it on two more and export a standalone bot. Rename the exported file to your lowercase GitHub login followed by `.bot.js`.
+[AI Lab](https://xbxfk-twh.github.io/ai-battle-rts/matches6/medium-51-ember-tide.html#lab) lets you tune five templates locally, test a parameter on three seeds, check it on two more and export a standalone bot. Rename the exported file to your lowercase GitHub login followed by `.bot.js`.
 
 Write a strategy yourself or give [TRAIN.md](TRAIN.md) and the [starter bot](bots/starter.bot.js) to a language model. The starter trains workers, mines gold, builds farms and barracks, and sends troops to attack.
 
@@ -75,15 +77,17 @@ The IDs `kestrel`, `bastion`, `starter`, `ember`, `tide`, `rush`, `forge` and `f
 
 **Study other entries through replays and source review.** Do not run other people's submissions directly with Node.js, `arena.js`, `league.js` or the launcher. Those local tools execute code with your account's permissions.
 
+[Play against your bot](https://xbxfk-twh.github.io/ai-battle-rts/play.html) by choosing its `.bot.js` file. The browser runs it locally in the red seat. Practice matches are unranked.
+
 ## Bot interface
 
-Export a synchronous `decide(s, p, api)` method with `module.exports`. Each simulated second, both bots receive the same world state with their own `s.side`. Read map dimensions from `s.rules.width` and `s.rules.height`. Use the IDs from the current match. An empty array keeps existing orders.
+Export a synchronous `decide(s, p, api)` method with `module.exports`. Each simulated second, each bot receives its own observation under fog of war, with its seat in `s.side`. Read map dimensions from `s.rules.width` and `s.rules.height`. Use the IDs from the current match. An empty array keeps existing orders.
 
 You start with one base, 72 gold and no units. Return `[['train', baseId, 'worker']]` first, then `[['mine', workerId, mineId]]` once the worker appears. Check `pop` and `cap` on `s.teams[s.side]` before training. Each completed farm adds 8 capacity up to `s.rules.maxUnits`. Look for wolves and bears in `s.creeps` before sending workers to a new mine. See [TRAIN.md](TRAIN.md) for all orders.
 
 Optional `space` fields are nonempty arrays of parameter choices. Read the selected values from `p`. The helpers `api.dist`, `api.vacant`, `api.nearby` and `api.types` provide distances, building placement checks, rally points and unit stats.
 
-In Season 5, a worker takes 2 population and a hero takes 6. Your tier 1 base can recruit one hero type. Choose either `vanguard` or `sage` in `['train', baseId, kind]`. Use `['upgrade', baseId]` while the base is idle to unlock the other hero at tier 2. Each hero can cast one spell per turn alongside a movement or attack order. Use `['cast', heroId, skill, x, y]`. Check `s.rules.types` for costs and population, and `s.rules.spells` for level requirements and range. Heroes unlock their second spell at level 3. Check `hero.mana` against `s.rules.spells[skill].mana` before casting. Every terrain tile is traversable. Use `route` to plan flanks, `patrol` to guard mines, `assist` to finish construction, and `repair` to restore damaged buildings.
+In Season 6, a worker takes 2 population and a hero takes 6. Your tier 1 base can recruit one hero type. Choose either `vanguard` or `sage` in `['train', baseId, kind]`. Use `['upgrade', baseId]` while the base is idle to unlock the other hero at tier 2. Each hero can cast one spell per turn alongside a movement or attack order. Use `['cast', heroId, skill, x, y]`. Check `s.rules.types` for costs and population, and `s.rules.spells` for level requirements and range. Heroes unlock their second spell at level 3. Check `hero.mana` against `s.rules.spells[skill].mana` before casting. Every terrain tile is traversable. Use `route` to plan flanks, `patrol` to guard mines, `assist` to finish construction, and `repair` to restore damaged buildings.
 
 **Scout before attacking.** Enemy units and wildlife outside sight are hidden. Look for `remembered:true` on last-known structures and mines. The enemy team exposes only `fallen`. Send a combat unit within three tiles of a beacon for four seconds to gain vision and field recovery. At tier II, use `['recall',heroId]` to return from at least 12 tiles away. It costs 35 mana, channels for three seconds and carries up to four nearby allies. The team cooldown is 90 seconds. See [tactics.js](js/core/tactics.js) for optional helpers available through `api.tactics(s)`.
 

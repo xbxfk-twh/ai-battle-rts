@@ -9,7 +9,7 @@ const PineLand=(()=>{
    medium:['537443','a9b751','376143','b5a06a','e3ba76','61c0ae','287a89'],
    large:['477652','8ca659','366353','939077','cfb785','66c1c5','297391']
  };
- function create(s){
+ function create(s,cpu=false){
    const map=s.terrain,H=map.length,W=map[0].length,pad=10,dx=W+2*pad,dz=H+2*pad;
    const random=PineGrove.rng(s.seed^178869);
    const field=new Float32Array(65536);
@@ -63,7 +63,7 @@ const PineLand=(()=>{
      image.data[index++]=255;
    }
    low.putImageData(image,0,0);
-   const px=W>=150?22:28,c=document.createElement('canvas'),g=c.getContext('2d',{alpha:false});
+   const px=cpu?14:W>=150?22:28,c=document.createElement('canvas'),g=c.getContext('2d',{alpha:false});
    c.width=dx*px;c.height=dz*px;g.drawImage(coarse,0,0,c.width,c.height);
    g.scale(px,px);g.translate(pad,pad);
    function ellipse(x,z,w,h,color,rotation=0){
@@ -176,6 +176,7 @@ const PineLand=(()=>{
    const grass=decorate(new T.MeshLambertMaterial({map:texture}),true);
    const foliage=decorate(new T.MeshLambertMaterial({vertexColors:true}),false);
    const ground=new T.Mesh(floorGeometry,grass);ground.receiveShadow=true;group.add(ground);
+   const surface=ground.userData.ground={map:c,W,H,pad,visibility:mask};
    const chunks=new Map(),small=new T.Group(),trees=new T.Group();
    group.add(small,trees);
    for(const item of items){
@@ -189,7 +190,7 @@ const PineLand=(()=>{
    for(const a of [small,trees])for(const m of a.children)m.castShadow=false;
    let previous=null;
    function update(t,s,span){
-     glimmer.value=t;small.visible=span<57;
+     glimmer.value=t;small.visible=span<57;surface.lights=s.lights;
      if(previous===s.lights)return;
      previous=s.lights;
      mask.fill(s.lights?0:255);

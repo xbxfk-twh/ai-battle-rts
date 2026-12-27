@@ -5,10 +5,10 @@
 const PinePuzzle=(()=>{
   const bots=typeof module==='undefined'?Bots:require('../core/bots');
   const missions=[
-    {size:'medium',seed:53,bot:'starter',zh:'双湖',en:'Lakes',biome:1},
+    {size:'medium',seed:52,bot:'starter',zh:'双湖',en:'Lakes',biome:1},
     {size:'large',seed:52,bot:'starter',zh:'河谷',en:'Valley',biome:2},
-    {size:'small',seed:53,bot:'bastion',zh:'林地',en:'Woods',biome:0}
-  ].map(m=>({...m,href:'matches5/'+[m.size,m.seed,m.bot,'kestrel'].join('-')+'.html'}));
+    {size:'small',seed:51,bot:'starter',zh:'林地',en:'Woods',biome:0}
+  ].map(m=>({...m,href:'matches6/'+[m.size,m.seed,m.bot,'kestrel'].join('-')+'.html'}));
   function options(m) {
     const base=bots.parameters(m.bot);
     return Object.entries(bots.duellists[m.bot].space).flatMap(([key,choices])=>
@@ -140,8 +140,8 @@ function startPuzzle(){
     $('tally').textContent=t('剩余建筑','Buildings left')+'　'+stats.buildings.join(' : ');
     const note=$('insight');
     if(!applied)note.textContent=mission.size==='medium'?
-      t('两边的主城都被攻破了。红隼还剩四座矿站，新兵的最后一座建筑却先倒了。',
-        'Both keeps fell. Kestrel still had four mining camps when Starter lost its last building.'):
+      t('两边的主城都被攻破了。红隼还剩三座矿站，新兵的最后一座建筑却先倒了。',
+        'Both keeps fell. Kestrel still had three mining camps when Starter lost its last building.'):
       t('蓝方的建筑全被拆毁了。换个打法，看看能不能保住最后一座。',
         'Blue lost every building. Try a different tactic to save the last one.');
     else{
@@ -172,6 +172,7 @@ function startPuzzle(){
       a.href='index.html'+t('','?lang=en')+'#'+mission.size;
     audio.language(english);
     controls();if(clip)report();
+    $('duel').href='play.html?map='+mission.size+'&seed='+mission.seed+'&bot=kestrel';
     if(web&&clip)history.replaceState(null,'',address());
   }
   function reveal(){

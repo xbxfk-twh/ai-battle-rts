@@ -9,12 +9,38 @@ const PineSignals=(()=>{
    const f=u.walk?max(0,u.walk-tick%1)/u.span:0;
    return [u.x+.5+(f?(u.fromX-u.x)*f:0),u.y+.5+(f?(u.fromY-u.y)*f:0)];
  }
- function timeline(frames){
-   const buckets=new Map(),paths=new Map(),footsteps=new WeakMap();
-   function distance(u,tick){
-     if(!u.walk)return;
-     const stride=Math.hypot(u.x-u.fromX,u.y-u.fromY);
-     return ((footsteps.get(u)||0)-stride*(u.walk-tick%1)/u.span)/PineUnits.actors[u.kind];
+ function timeline(frames,rules){
+   const buckets=new Map(),poses=new WeakMap();
+   const wrap=a=>Math.atan2(sin(a),cos(a));
+   // Keep a continuous heading and stride clock for each visible track.
+   // One small cubic rounds corners between cell centres. All samples use
+   // simulation time, so pausing, jumping and streaming give identical poses.
+   function key(u,prev,aim,i){
+     const [x,z]=position(u,i),moving=!!u.walk;
+     const vx=moving?(u.x-u.fromX)/u.span:0,vz=moving?(u.y-u.fromY)/u.span:0;
+     const prior=poses.get(prev);
+     let p=prior?.point;
+     if(p&&Math.hypot(x-p.x,z-p.z)>1.4)p=null; // recall or a new contact
+     const fx=vx||vz?vx:aim?aim.x-u.x:0,fz=vx||vz?vz:aim?aim.y-u.y:0;
+     const desired=fx||fz?Math.atan2(fx,fz):p?.yaw??(u.side===2?u.id*1.449:u.side===1?-1.935:1.206);
+     const yaw=p?p.yaw+min(.695,max(-.695,wrap(desired-p.yaw)*.54)):desired;
+     const walk=clamp((p?.walk||0)+(moving?.36:-.4));
+     const speed=Math.hypot(vx,vz)*(rules?.types[u.kind].step||u.span||1);
+     const rate=moving?min(1.06,speed)*PineMotion.cadence[u.kind]/10:0;
+     const k={x,z,vx,vz,dx:p?(vx+p.vx)*.5:vx,dz:p?(vz+p.vz)*.5:vz,yaw,walk,rate,cycles:p?p.cycles+p.rate:0};
+     // Store only the neighbouring points. A visible actor retained for
+     // an effect must not keep its entire future track alive.
+     if(p)prior.next=k;
+     poses.set(u,{point:k});
+   }
+   function motion(u,tick){
+     const {point:p,next:q}=poses.get(u),f=tick%1;
+     if(!q)return p;
+     const t=f*f*(3-2*f),linear=(a,b)=>a+(b-a)*f;
+     const blend=(a,b,da,db)=>a+(b-a)*t+f*(1-f)*(da*(1-f)-db*f);
+     return {x:blend(p.x,q.x,p.dx,q.dx),
+       z:blend(p.z,q.z,p.dz,q.dz),
+       walk:linear(p.walk,q.walk),yaw:linear(p.yaw,q.yaw),cycles:linear(p.cycles,q.cycles)};
    }
    function add(event,before,after){
      for(let j=floor((event.tick-before)/10);j<=floor((event.tick+after)/10);j++){
@@ -23,13 +49,16 @@ const PineSignals=(()=>{
      }
    }
    const list=s=>[...s.units,...s.creeps,...s.buildings];
-   let prev=new Map(list(frames[0]).map(u=>[u.id,u]));
-   for(let i=1;i<frames.length;i++){
-     const f=frames[i],current=new Map(list(f).map(u=>[u.id,u]));
-     for(const u of current.values())if(u.walk){
-       if(!prev.get(u.id)?.walk||u.walk===u.span)
-         paths.set(u.id,(paths.get(u.id)||0)+Math.hypot(u.x-u.fromX,u.y-u.fromY));
-       footsteps.set(u,paths.get(u.id));
+   let prev=new Map(),cursor=0;
+   function extend(){
+    while(cursor<frames.length){
+     const i=cursor++,f=frames[i],current=new Map(list(f).map(u=>[u.id,u]));
+     const targets=new Map(f.hits);
+     for(const u of [...f.units,...f.creeps]){
+       const [op,id]=u.order||[];
+       const aim=current.get(targets.get(u.id))||
+         (op==='mine'?f.mines.find(m=>m.id===id):['attack','repair','build'].includes(op)?current.get(id):null);
+       key(u,prev.get(u.id),aim,i);
      }
      for(const [from,to] of f.hits){
        const a=prev.get(from),b=prev.get(to);
@@ -43,8 +72,17 @@ const PineSignals=(()=>{
          add({type:'fall',u,tick:i},0,7);
      }
      prev=current;
+    }
    }
+   extend();
+   let oldest=-1;
    return tick=>{
+     extend();
+     // Live matches explicitly release old observation frames. Recordings
+     // keep theirs, so every effect stays seekable in either direction.
+     if(tick>40&&frames[floor(tick)-40]===null){
+       while(oldest<floor(tick/10)-2)buckets.delete(oldest++);
+     }
      const events=[],fallen=[],actions=new Map(),hurt=new Map(),cast=new Map();
      for(const e of buckets.get(floor(tick/10))||[]){
        const age=tick-e.tick;
@@ -64,7 +102,7 @@ const PineSignals=(()=>{
          if(age>=-1.6&&age<13.5)events.push(e);
        }
      }
-     return {events,fallen,actions,hurt,cast,distance};
+     return {events,fallen,actions,hurt,cast,motion};
    };
  }
  function overlay(canvas,lens){

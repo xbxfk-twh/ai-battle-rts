@@ -8,7 +8,7 @@ const {getQuickJS,DefaultIntrinsics}=require('quickjs-emscripten');
 const {types,dist,vacant}=require('../js/core/game.js');
 const {nearby}=require('../agent.js');
 const tactics=require('../js/core/tactics.js');
-const MAX_BOT=48*1024, MAX_REPLY=64*1024, TURN_MS=100;
+const {runGuest,MAX_BOT,MAX_REPLY}=require('./guest.js');
 
 // Evaluated entirely in QuickJS. Only trusted helper source is interpolated.
 // Entrant text is passed separately as a string. No Node callbacks or handles
@@ -51,59 +51,9 @@ const bootstrap=`
   };
 })`;
 
-// Never inspect a thrown guest object: it may have arbitrary JS getters.
-function checked(result) {
-  if (result.error) {
-    result.error.dispose();
-    throw Error('Guest failed or exceeded its resource budget');
-  }
-  return result.value;
-}
-
 async function run(source,input,send) {
-  if (Buffer.byteLength(source)>MAX_BOT) throw Error('Bot exceeds 48 KiB');
-  const QuickJS=await getQuickJS();
-  using rt=QuickJS.newRuntime();
-  rt.removeModuleLoader();
-  rt.setMemoryLimit(16*1024*1024);
-  rt.setMaxStackSize(512*1024);
-  using vm=rt.newContext({intrinsics:{...DefaultIntrinsics,Date:false}});
-  let deadline,checks;
-  function begin() { deadline=performance.now()+TURN_MS; checks=0; }
-  const interrupted=()=>++checks>1024 || performance.now()>deadline;
-  rt.setInterruptHandler(interrupted);
-  function drain() {
-    while (rt.hasPendingJob()) {
-      if (interrupted()) throw Error('Guest exceeded its resource budget');
-      checked(rt.executePendingJobs(32));
-    }
-    if (interrupted()) throw Error('Guest exceeded its resource budget');
-  }
-
-  begin();
-  using init=checked(vm.evalCode(bootstrap,'competition.js',{type:'global'}));
-  using code=vm.newString(source);
-  using decide=checked(vm.callFunction(init,vm.undefined,code));
-  drain();
-  // Attach readline only after Wasm initialization so the first turn cannot be lost.
-  const lines=createInterface({input,crlfDelay:Infinity});
-  for await (const line of lines) {
-    begin();
-    using state=vm.newString(line);
-    using reply=checked(vm.callFunction(decide,vm.undefined,state));
-    drain();
-    const result=vm.getPromiseState(reply);
-    if (result.type!=='fulfilled') {
-      if (result.type==='rejected') result.error.dispose();
-      throw Error('Guest decision failed, exceeded limits or did not settle');
-    }
-    using value=result.value;
-    if (vm.typeof(value)!=='string') throw Error('Invalid reply');
-    const out=vm.getString(value);
-    if (Buffer.byteLength(out)>=MAX_REPLY||/[\r\n]/.test(out)||!Array.isArray(JSON.parse(out)))
-      throw Error('Expected one JSON order array within 64 KiB');
-    send(out+'\n');
-  }
+  const start=()=>createInterface({input,crlfDelay:Infinity});
+  await runGuest(await getQuickJS(),DefaultIntrinsics,bootstrap,source,start,text=>send(text+'\n'));
 }
 
 async function main(file) {
@@ -116,4 +66,4 @@ if (require.main===module) main(process.argv[2]).catch(error=>{
   console.error('Competition runner:',String(error.message).slice(0,180));
   process.exit(1);
 });
-module.exports={run};
+module.exports={run,bootstrap};

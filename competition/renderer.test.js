@@ -146,3 +146,118 @@ test('the gallery keeps weapon tips inside the default phone and desktop frames 
     model.geometry.dispose();model.skeleton.dispose();
   }
 });
+
+test('idle hero cloaks stay down, including after a strike or teleport',()=>{
+  for(const k of ['vanguard','sage']){
+    const model=forge.create(units.build(k,0)),b=model.poseMap.cape;
+    const angles=()=>[b.rotation.x,b.rotation.y,b.rotation.z];
+    motion.pose(model,k,0);
+    const rest=angles();
+    motion.pose(model,k,.65,1,.42);
+    assert.notDeepEqual(angles(),rest);
+    for(let i=0;i<=120;i++){
+      motion.pose(model,k,i/20,0,-2,false,0,false,1.5);
+      assert.deepEqual(angles(),rest);
+    }
+    model.skeleton.dispose();model.geometry.dispose();
+  }
+});
+
+test('turns, footfalls and stops are continuous while streaming and reversible when seeking',()=>{
+  for(const [k,rate] of Object.entries(motion.cadence)){
+    assert.ok(rate>=1&&rate<2);
+    const span=types[k].step,frames=[];
+    for(let i=0;i<4*span+10;i++){
+      const leg=Math.floor(i/span),head=[1,1,-1,-1][leg]||0;
+      const x=[7,8,9,8][leg]||7;
+      const unit={id:1,kind:k,side:0,x:x+head,y:4,span,fromX:x,fromY:4,walk:head?span-i%span:0};
+      frames.push({tick:i,units:[unit],creeps:[],buildings:[],hits:[]});
+    }
+    const stream=frames.slice(0,span+1),live=signals.timeline(stream,{types});
+    const sample=signals.timeline(frames,{types});
+    stream.push(...frames.slice(span+1));
+    function pose(t,source=sample){return source(t).motion(frames[Math.floor(t)].units[0],t)}
+    const mid=pose(span+.25);
+    let old=pose(0);
+    for(let i=1;i<=(frames.length-2)*10;i++){
+      const t=i/10,p=pose(t);
+      assert.ok(Math.abs(p.yaw-old.yaw)<.071,k+' angular speed');
+      assert.ok(Math.abs(p.x-old.x)<.08,k+' translation');
+      assert.ok(Math.abs(p.walk-old.walk)<=.041,k+' gait envelope');
+      assert.ok(p.cycles>=old.cycles&&p.cycles-old.cycles<=.021);
+      assert.deepEqual(p,pose(t,live));
+      old=p;
+    }
+    assert.equal(old.walk,0);
+    assert.equal(old.x,7.5);
+    assert.ok(Math.abs(old.cycles-rate*4*span/10)<1e-9);
+    assert.deepEqual(pose(span+.25),mid);
+  }
+});
+
+test('touch projection respects the live viewport in portrait and landscape',()=>{
+  const v=lens.create(112,56,()=>.26);
+  for(const ratio of [.32,.61,1.67]){
+    const w=22,h=w*ratio,x=19,y=11;
+    v.set({x,y,w,h,orbit:.79,pitch:.1});
+    v.camera.updateMatrixWorld(true);
+    const uv=[.43,.08],anchor=v.world(uv);
+    const screen=new T.Vector3(anchor[0],.26,anchor[1]).project(v.camera);
+    assert.ok(Math.hypot((screen.x+1)/2-uv[0],(1-screen.y)/2-uv[1])<1e-8);
+    const [u,z]=v.solve(anchor,uv,w,.79,.1,ratio);
+    assert.ok(Math.hypot(u-x,z-y)<1e-8);
+  }
+});
+
+test('at normal speed the planted boot or hoof stays close to its ground contact',()=>{
+  for(const [k,rate] of Object.entries(motion.cadence)){
+    if(k==='sage')continue; // hovering
+    const model=forge.create(units.build(k,0)),span=types[k].step;
+    model.scale.setScalar(units.actors[k]);
+    const foot=model.poseMap.ankle1&&!model.poseMap.spine?model.poseMap.ankle1:model.poseMap['paw1:1'];
+    const z=[],y=[];
+    for(let i=-6;i<=6;i++){
+      const cycles=(Math.PI+.1*i)/(2*Math.PI),time=cycles/rate;
+      motion.pose(model,k,time,1,-2,false,0,false,0,cycles,span);
+      model.position.z=time*10/span;
+      model.updateMatrixWorld(true);
+      const p=foot.getWorldPosition(new T.Vector3());
+      z.push(p.z);y.push(p.y);
+    }
+    assert.ok(Math.max(...z)-Math.min(...z)<(k==='rider'?.08:.033),k+' sliding');
+    assert.ok(Math.max(...y)-Math.min(...y)<.045,k+' lifting');
+    model.skeleton.dispose();model.geometry.dispose();
+  }
+});
+
+test('software fallback renders the same moving rig, with depth independent of draw order',()=>{
+  const out={};
+  const ctx={
+    resetTransform(){},clearRect(){},drawImage(){},
+    createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}},
+    putImageData(image){out.pixels=Buffer.from(image.data)}
+  };
+  const fake=()=>({getContext:()=>ctx});
+  const cpu=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../js/3d/raster.js'),'utf8')+
+    '\nPineRaster',{THREE:T,Forge:forge,document:{createElement:fake}});
+  const backend=cpu.create(fake()),scene=new T.Scene();
+  const camera=new T.OrthographicCamera(-2,2,3.5,-.5,.1,40);
+  camera.position.z=9;
+  const hero=forge.create(units.build('vanguard',0)),foe=forge.create(units.build('guard',1));
+  hero.position.z=1;foe.position.set(.4,0,-1);
+  scene.add(hero,foe);
+  const render=walk=>{
+    motion.pose(hero,'vanguard',.3,walk);
+    backend.render(scene,camera);
+    return out.pixels;
+  };
+  backend.setSize(128,128);
+  const idle=render(0);
+  assert.ok(idle.filter((c,i)=>i%4===3&&c).length>750);
+  assert.equal(render(1).equals(idle),false);
+  scene.children.reverse();
+  assert.ok(render(0).equals(idle));
+  backend.setSize(90,180);
+  assert.equal(render(1).length,90*180*4);
+  backend.dispose();
+});

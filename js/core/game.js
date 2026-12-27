@@ -64,16 +64,21 @@ const Pine = (() => {
     cleave:{...legacySpells.cleave,mana:24}, storm:{...legacySpells.storm,mana:55},
     mend:{...legacySpells.mend,mana:30}, sanctuary:{...legacySpells.sanctuary,mana:65}
   };
-  const types={
+  const v7Types={
     ...v5Types,
     farm:{...v5Types.farm,build:60}, camp:{...v5Types.camp,build:80},
     barracks:{...v5Types.barracks,build:110}, tower:{...v5Types.tower,build:95},
     vanguard:{...v5Types.vanguard,mana:90,manaGrowth:10,regen:3},
     sage:{...v5Types.sage,mana:110,manaGrowth:12,regen:4}
   };
+  const types={
+    ...v7Types,
+    farm:{...v7Types.farm,build:80}, camp:{...v7Types.camp,build:110},
+    barracks:{...v7Types.barracks,build:150}, tower:{...v7Types.tower,build:130}
+  };
   const construction={maxBuilders:3,assistRate:.5,repairHp:8,repairGold:1,repairTime:HZ};
   const recall={mana:35,cd:90*HZ,channel:3*HZ,radius:4,allies:4,minRange:12};
-  function rulesFor(size=DEFAULT_SIZE,version=7) {
+  function rulesFor(size=DEFAULT_SIZE,version=8) {
     if (typeof size!=='string'||!Object.hasOwn(sizes,size)) throw Error('Invalid size: use small, medium or large');
     if (version===true||version===2||version===3)
       return {types:classicTypes,size,...classicSizes[size],hz:HZ,harvest:14,load:5};
@@ -81,7 +86,7 @@ const Pine = (() => {
     if (version<7&&size==='small') economy.limit=2400;
     if (version===4) return {...economy,types:v4Types};
     if (version===5) return {...economy,types:v5Types,levels,spells:legacySpells,upgrade};
-    const open={...economy,types,levels,spells,upgrade,openField:true,construction,maxWaypoints:12};
+    const open={...economy,types:version<8?v7Types:types,levels,spells,upgrade,openField:true,construction,maxWaypoints:12};
     return version===6?open:{...open,vision:Sight.rules,recall};
   }
   const rules=rulesFor();
@@ -110,8 +115,8 @@ const Pine = (() => {
     s.units.push(u);
   }
 
-  function structure(s,side,kind,x,y) {
-    const spec=(s.openField?types:v5Types)[kind];
+  function structure(s,side,kind,x,y,table=types) {
+    const spec=(s.openField?table:v5Types)[kind];
     const b={id:s.nextId++,kind,side,x,y,hp:kind==='base'?HP:Math.ceil(spec.hp/4),
       left:spec.build||0,cd:0,training:null,rally:null,produced:0};
     if (s.effects && kind==='base') Object.assign(b,{tier:1,upgrade:0});
@@ -936,7 +941,7 @@ const Pine = (() => {
         s.teams[u.side].gold+=spec.cost;
         u.order=idle();
       } else {
-        const b=structure(s,u.side,kind,x,y);
+        const b=structure(s,u.side,kind,x,y,types);
         u.order=['build',b.id];
       }
       u.work=0;
@@ -995,7 +1000,7 @@ const Pine = (() => {
   }
 
   class Match {
-    constructor(seed,players,size=DEFAULT_SIZE,version=7) {
+    constructor(seed,players,size=DEFAULT_SIZE,version=8) {
       this.rules=rulesFor(size,version);
       const {state,nav}=world(seed,this.rules);
       this.state=state;
@@ -1019,7 +1024,7 @@ const Pine = (() => {
 
   function replay(log,frame) {
     const size=log?.version===2?'small':log?.size;
-    if (![2,3,4,5,6,7].includes(log?.version) || typeof size!=='string' || !Object.hasOwn(sizes,size) ||
+    if (![2,3,4,5,6,7,8].includes(log?.version) || typeof size!=='string' || !Object.hasOwn(sizes,size) ||
         !Array.isArray(log.players) || log.players.length!==2 ||
         !log.players.every(p=>typeof p==='string' && p.length<=64) ||
         !Array.isArray(log.orders) || log.orders.length>(log.version<4?classicSizes:sizes)[size].limit/HZ) throw Error('Invalid replay');

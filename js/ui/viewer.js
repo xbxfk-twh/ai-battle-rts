@@ -4,8 +4,12 @@
   window.setPineIcon?.();
   const $ = selector => document.querySelector(selector);
   const audio=typeof PineAudio==='undefined'?null:PineAudio.mount($('.pine-audio'),$('#seek'));
+  if(document.body.hasAttribute('data-command')||new URLSearchParams(location.search).has('play'))
+    PineCommand.mount(audio,start);
+  else start();
+  function start(custom){
   const teams = [...document.querySelectorAll('.team')];
-  const names = new Map([['rush','疾风'],['forge','铁砧'],['flank','游隼'],
+  const names = new Map([['player','我方'],['guest','自选 AI'],['rush','疾风'],['forge','铁砧'],['flank','游隼'],
     ['kestrel','红隼'],['bastion','堡垒'],['starter','新兵'],['ember','赤矛'],['tide','潮汐']]);
   const kinds = {worker:'工人',guard:'近卫',bow:'弓手',giant:'重装兵',rider:'骑兵',
     vanguard:'霆锋',sage:'星祈',base:'主城',barracks:'兵营',tower:'箭塔',camp:'矿站',farm:'农舍',wolf:'野狼',bear:'棕熊'};
@@ -854,6 +858,12 @@
       } finally { main.inert=false; main.removeAttribute('aria-busy'); }
     },0));
   }
+  $('#duel').onclick=()=>{
+    const target=document.querySelector('a.brand')?new URL('../play.html',location.href):new URL(location.href);
+    target.hash='';target.search=new URLSearchParams({play:1,map:frames[0].size,seed:log.seed});
+    if(Object.hasOwn(Bots.duellists,log.players[1]))target.searchParams.set('bot',log.players[1]);
+    location.assign(target);
+  };
   $('#sizes').onclick=e=>{
     const choice=e.target.closest('button[data-size]');
     if (!choice) return;
@@ -941,10 +951,10 @@
   document.ondragover=e=>e.preventDefault();
   document.ondrop=e=>{ e.preventDefault(); open(e.dataTransfer.files[0]); };
   const embedded=$('#recording');
-  lastMatch=PineLab.parse(location.hash);
-  load(lastMatch?Bots.demo(lastMatch.seed,lastMatch.players,lastMatch.size,lastMatch.params):
-    embedded?JSON.parse(embedded.textContent):Bots.demo(51,['ember','tide'],'medium'));
-  shareable(true);
+  lastMatch=custom?null:PineLab.parse(location.hash);
+  load(custom||(lastMatch?Bots.demo(lastMatch.seed,lastMatch.players,lastMatch.size,lastMatch.params):
+    embedded?JSON.parse(embedded.textContent):Bots.demo(51,['ember','tide'],'medium')));
+  shareable(!custom);
   const stamp=PineWatch.timestamp(location.hash);
   if(stamp&&stamp.tick<=end) {
     if(stamp.side>=0&&allFrames[0].beacons)lens(stamp.side);
@@ -955,4 +965,5 @@
   if(/^#models(\/\w+)?$/.test(location.hash))gallery({kind:location.hash.split('/')[1]});
   if(location.hash==='#highlight'&&director.feature)show(Math.max(0,director.feature.tick-5*Pine.HZ));
   requestAnimationFrame(advance);
+  }
 })();
