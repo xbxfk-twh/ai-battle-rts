@@ -17,7 +17,8 @@ function start(data) {
     ['ember',['赤矛','Ember']],['tide',['潮汐','Tide']]
   ]);
   const exhibitions=data.games.filter(g=>g.exhibition);
-  let english=false, size=maps.includes(location.hash.slice(1))?location.hash.slice(1):'medium';
+  let english=new URLSearchParams(location.search).get('lang')==='en';
+  let size=maps.includes(location.hash.slice(1))?location.hash.slice(1):'medium';
   let type='', player='', seed='', exhibitionMap='', page=0, matches=[];
   const t=(zh,en)=>english?en:zh;
   const name=id=>{
@@ -33,6 +34,7 @@ function start(data) {
   let previous=0,raf=0,loading=0,visible=true,heroTick=-1;
   const stage=$('#screen'),field=$('#focus'),seek=$('#scrub');
   const audio=typeof PineAudio==='undefined'?null:PineAudio.mount($('.pine-audio'),seek);
+  audio?.language(english);
   const sides=[...document.querySelectorAll('.fixture>div')].map((el,i)=>({
     bar:el.querySelector('meter'),pop:el.querySelector('.population'),count:el.querySelector('.build-count'),
     roster:$('#heroes').children[i*2],cast:$('#focus .'+el.className)
@@ -376,6 +378,8 @@ function start(data) {
 
   function render() {
     document.documentElement.lang=t('zh-CN','en');
+    if($('#puzzle-link'))$('#puzzle-link').href='challenge.html'+t('','?lang=en')+'#'+size;
+    $('#enter').hash=t('','english');
     document.title=mapName()+t(' · 松谷前线 AI 公开赛',' · Pinefront AI Open');
     for (const el of document.querySelectorAll('[data-en]')) {
       el.dataset.zh??=el.textContent;
@@ -493,7 +497,7 @@ const art=`<svg width="0" height="0" style="position:absolute" aria-hidden="true
 <symbol id="fort" viewBox="0 0 16 16" fill="currentColor"><path d="M1 2h3v3h2V2h4v3h2V2h3v6h-1v7h-4v-5H6v5H2V8H1z"/></symbol>
 </svg>`;
 
-module.exports=function renderBoard({repo,season,seeds,players,games,boards,archive},clips) {
+module.exports=function renderBoard({repo,season,seeds,players,games,boards,archive},clips,puzzle=false) {
   const url=String(repo).replace(/\/$/,'');
   if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(url)) throw Error('Expected a GitHub project URL');
   if (games.some(g=>! /^(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.html(?:#.*)?$/i.test(g.href)))
@@ -512,8 +516,9 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
     <svg aria-label="建筑 · Buildings"><use href="#fort"/></svg><span class="build-count"></span></span>`;
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>松谷前线 · AI 公开赛</title>
-<meta name="description" content="Pinefront AI Open · 提交一个 .bot.js，向红隼发起挑战。查看分图排名和每局完整回放。">
+<title>松谷前线 · AI 大战 RTS | Pinefront AI Open</title>
+<meta name="description" content="观看两支 AI 采矿、扩张、交战。用浏览器调战术，或写一个 JavaScript 选手挑战红隼。Pinefront is an open-source RTS bot competition with replays and leaderboards.">
+${puzzle?require('../../competition/challenge').social(false):''}
 <style>${css}</style><link rel="stylesheet" href="js/ui/codex.css"><link rel="stylesheet" href="js/ui/audio.css"></head>
 <body>${art}
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -522,6 +527,7 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
   <div class="brand"><h1 data-en="Pinefront">松谷前线</h1>
     <div data-en="AI OPEN · SEASON ${no}">AI 公开赛 · 第 ${no} 赛季</div>
   </div>
+  ${puzzle?'<a id="puzzle-link" href="challenge.html" data-en="Play a puzzle  ▶">一招翻盘　▶</a>':''}
   <nav>${archives}
     <a id="enter" href="${enter}"><svg><use href="#book"/></svg><span data-en="Enter">参赛指南</span></a>
     <button id="language" data-en="中文">EN</button></nav>

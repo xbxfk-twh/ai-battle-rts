@@ -4,6 +4,9 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {entry,entrants,fixtures,standings,features,publish,selectFeatures,addArchive,loadLog,judge}=require('./season');
 const {render}=require('../arena');
 const {collect}=require('./submission');
+const puzzle=require('../js/ui/challenge');
+const bots=require('../js/core/bots');
+const watch=require('../js/ui/director');
 
 test('PR check accepts only the author’s one file at the recorded revision',async()=>{
   const pr={user:{login:'RiverFox'},number:9,changed_files:1,head:{sha:'abc'}};
@@ -92,6 +95,8 @@ test('published replays reference shared scripts and escape embedded data',()=>{
   const log={size:'large',players:['</script><script>bad()</script>','abc']};
   const html=render(log,true);
   assert.ok(html.includes('href="../index.html#large"'));
+  assert.match(html,/<option value="1" selected>1×/);
+  assert.match(html,/<option value="0.75">0.75×/);
   assert.doesNotMatch(render(log),/pine\.woff|返回赛场/);
   assert.match(html,/src="\.\.\/js\/core\/game.js"/);
   assert.match(html,/src="\.\.\/bots\/ember.bot.js"/);
@@ -116,6 +121,8 @@ test('each battlefield has a local featured replay and all required viewer files
   assert.doesNotMatch(html,/<script>bad|battle\.gif/);
   assert.match(html,/<canvas id="screen"/);
   assert.doesNotMatch(html,/id="archive"/);
+  assert.doesNotMatch(html,/<a id="puzzle-link"/);
+  assert.equal(fs.existsSync(path.join(folder,'challenge.html')),false);
   assert.match(html,/src="js\/ui\/preview\.js"/);
   assert.match(html,/src="js\/ui\/audio\.js"/);
   assert.ok(fs.statSync(path.join(folder,'js/ui/audio.css')).isFile());
@@ -123,6 +130,61 @@ test('each battlefield has a local featured replay and all required viewer files
     assert.ok(fs.statSync(path.join(folder,src)).isFile());
   for(const asset of ['pine.woff','font-licenses.txt'])
     assert.ok(fs.statSync(path.join(folder,'assets',asset)).isFile());
+});
+
+test('one-setting puzzles replay genuine losses and accept only advertised choices',()=>{
+  const simulate=({seed,players,size,params})=>bots.demo(seed,players,size,params);
+  const winning={medium:'wave-2',large:'wave-7',small:'workers-5'};
+  for(const m of puzzle.missions){
+    const original=simulate(puzzle.setup(m));
+    assert.equal(original.result.winner,1);
+    const options=puzzle.options(m);
+    assert.equal(options.length,6);
+    for(const option of options){
+      const {choice,m:scenario}=puzzle.parse('#'+m.size+'-'+option.id);
+      assert.equal(scenario,m);
+      assert.deepEqual(choice,option);
+      assert.deepEqual(puzzle.setup(m,choice).params,[{[choice.key]:choice.value},{}]);
+      assert.notEqual(choice.old,choice.value);
+    }
+    const answer=puzzle.parse('#'+m.size+'-'+winning[m.size]);
+    const attempt=simulate(puzzle.setup(m,answer.choice));
+    assert.equal(attempt.result.winner,0);
+    if(m.size==='medium'){
+      const before=watch.record(original).frames, after=watch.record(attempt).frames;
+      assert.deepEqual(puzzle.summary(before).buildings,[0,4]);
+      assert.ok(before.at(-1).buildings.every(b=>b.kind==='camp'));
+      assert.ok(puzzle.summary(after).lastFarm);
+      assert.equal(puzzle.summary(before).march-puzzle.summary(after).march,140);
+    }
+  }
+  for(const hash of ['#large-__proto__-2','#medium-wave-999','#small-bows-2&wave-2','#other-wave-2'])
+    assert.equal(puzzle.parse(hash).choice,undefined);
+  assert.throws(()=>puzzle.setup(puzzle.missions[0],{id:'gold-999'}),/Invalid tactic/);
+});
+
+test('season 5 publishes a complete puzzle only alongside its three challenge replays',t=>{
+  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'pine-puzzle-'));
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+  const players=entrants().filter(p=>p.house);
+  const games=fixtures(players).filter(g=>puzzle.missions.some(m=>m.href===g.href));
+  assert.equal(games.length,3);
+  for(const g of games)g.winner=1;
+  const data={repo:'https://github.com/test/rts',season:5,players,games,boards:{},seeds:[51,52,53]};
+  const page=require('./challenge');
+  assert.equal(page.render({...data,season:4}),'');
+  assert.equal(page.render({...data,games:games.slice(1)}),'');
+  assert.equal(page.render({...data,games:games.map(g=>({...g,winner:0}))}),'');
+  publish(folder,data,{});
+  const home=fs.readFileSync(path.join(folder,'index.html'),'utf8');
+  assert.match(home,/<a id="puzzle-link" href="challenge.html"/);
+  const html=fs.readFileSync(path.join(folder,'challenge.html'),'utf8');
+  assert.match(html,/test\/rts\/issues\/1/);
+  for(const name of ['assets/duel.png','assets/pine.woff','js/ui/audio.css','js/ui/challenge.js'])
+    assert.ok(fs.statSync(path.join(folder,name)).isFile());
+  for(const [,src] of html.matchAll(/<script src="([^"]+)"/g))
+    assert.ok(fs.statSync(path.join(folder,src)).isFile());
+  for(const text of [home,html])assert.match(text,/property="og:image" content="https:[^"]+\/assets\/duel.png"/);
 });
 
 test('a single entrant can preview a real game on each map without house fixtures',()=>{

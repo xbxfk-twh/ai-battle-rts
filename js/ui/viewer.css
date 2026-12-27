@@ -441,7 +441,7 @@ body:has(#stage.expanded) { overflow:hidden }
   #inspect small { font-size:11px }
   #inspect { font-size:11px; padding:4px 5px }
 }
-@media (max-width:360px) {
+@media (max-width:372px) {
   #magnification { min-width:33px }
   .zoom button { min-width:33px }
   #fit,#pan { min-width:45px }

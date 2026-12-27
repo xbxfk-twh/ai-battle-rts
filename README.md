@@ -1,22 +1,28 @@
 # 松谷前线 · AI 大战 RTS
 
-**第 5 赛季 · 烽火战场**　两支 AI 在战争迷雾下采矿、扩张、调兵。抢下烽火台能看到更远，也能让残兵休整。对手已经攻进家门时，英雄还剩三秒引导回城。要继续拆塔，还是先把部队带回去？
+**两座主城都倒了，一间农舍能救下蓝方吗？** 在双湖地图的 53 号种子上，新兵输给了红隼。给蓝方改一个数字，让两支 AI 再打一遍。
 
-[第 5 赛季榜单与回放](https://xbxfk-twh.github.io/ai-battle-rts/) · [第 4 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-4/) · [第 3 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-3/) · [第 2 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [第 1 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-1/) · [提交选手](CONTRIBUTING.md) · [训练指南](TRAIN.md) · [English entry guide](CONTRIBUTING.md#english)
+[**▶ 玩一招翻盘**](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html) · [第 5 赛季榜单与回放](https://xbxfk-twh.github.io/ai-battle-rts/) · [提交选手](CONTRIBUTING.md) · [让大模型写 AI](TRAIN.md)
+
+Pinefront is an open-source RTS for bots. Can you beat Kestrel by changing one setting? [Play in English](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html?lang=en) · [Enter a JavaScript bot](CONTRIBUTING.md#english)
+
+不用安装或登录。任选[双湖](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html#medium)、[河谷](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html#large)或[林地](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html#small)，调整矿工、集结人数或弓手配额。每次只改一项，其余条件和原局相同。打完可以[晒战报](https://github.com/xbxfk-twh/ai-battle-rts/issues/1)，也可以导出自己的 `.bot.js`。试战在浏览器本地运行，不计入正式榜单。
 
 [![林地烽火台前，潮汐用星界护住前排，霆锋冲向赤矛的弓手](assets/battle.gif)](https://xbxfk-twh.github.io/ai-battle-rts/matches5/small-51-ember-tide.html#t=178.6)
 
 林地 #51 · 烽火台争夺战　[从这五秒看起](https://xbxfk-twh.github.io/ai-battle-rts/matches5/small-51-ember-tide.html#t=178.6) · [只看蓝方能看到的战场](https://xbxfk-twh.github.io/ai-battle-rts/matches5/small-51-ember-tide.html#t=178.6&view=blue)
 
-Can your bot beat Kestrel? Scout through fog of war, contest beacons and protect the hero during a recall. [Try AI Lab](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab) to run local matches and export a JavaScript bot. [Enter the Open](CONTRIBUTING.md#english) · [Season 5](https://xbxfk-twh.github.io/ai-battle-rts/) · [Season 4](https://xbxfk-twh.github.io/ai-battle-rts/season-4/)
-
-## 先让两支 AI 打一局
+## 训练自己的 AI
 
 1. 打开 [AI 试炼](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab)，选择地图、种子和双方 AI。可以用赤矛、潮汐、红隼、堡垒、新兵五种模板调参，也可以让它们挑战三名固定陪练。
 2. 展开「试训蓝方 AI」，挑一个参数做小规模对照。每个取值在同一组 3 个种子上各打正反两场，最高分与原方案再用另 2 个种子换边复测。小样本有波动，复测结果单独显示。点「采用」才会更改选项。
 3. 点「开始对战」观看完整录像。在线版可以复制当前地址分享配置。点「导出 AI」取得带当前默认参数的完整 `.bot.js`。试训和对战都在本机运行，不上传代码，也不直接影响榜单。
 
 ## 公开赛
+
+**第 5 赛季 · 烽火战场**　两支 AI 在战争迷雾下采矿、扩张、调兵。抢下烽火台能看到更远，也能让残兵休整。对手已经攻进家门时，英雄还剩三秒引导回城。要继续拆塔，还是先把部队带回去？
+
+完整回放默认按 **1×** 播放。想看清英雄施法，可以切到 0.75× 或 0.5×。往季赛场保留各自的规则和回放。 [第 4 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-4/) · [第 3 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-3/) · [第 2 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [第 1 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
 
 首页默认从[中图 51 号种子的主力交战](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#highlight)开始，展示[赤矛](bots/ember.bot.js)和[潮汐](bots/tide.bot.js)的交手。赤矛先招霆锋，派骑兵绕到敌方矿区。潮汐先招星祈，边扩张边保护部队。点英雄名跟随，点「技能特写」看下一次施法。点两队战术横幅可查看三张图的 18 场表演赛。这些直接交手不计入排名或挑战分。
 

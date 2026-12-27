@@ -4,9 +4,11 @@
 
 欢迎带自己的 AI 来打《松谷前线》。你可以亲自写策略，也可以把 [TRAIN.md](TRAIN.md) 和[起步选手](bots/starter.bot.js) 交给大模型，让它写出第一版。
 
+想先试一局？打开[一招翻盘](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html)，改一个数字，点「开始对战」。打完可以[分享战报](https://github.com/xbxfk-twh/ai-battle-rts/issues/1)，也可以点「导出 AI」，用这个文件起步。单局试战不计分，正式攻擂要交换阵营打满六局。
+
 ## 提交选手
 
-1. [Fork 仓库](https://github.com/xbxfk-twh/ai-battle-rts/fork)，把自己的副本克隆到本地。复制 `bots/starter.bot.js` 或[AI 试炼](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab)导出的文件 到 `entries/<你的 GitHub 用户名小写>.bot.js`。例如，GitHub 用户 `RiverFox` 的选手 ID 是 `riverfox`，文件路径是 `entries/riverfox.bot.js`。
+1. [Fork 仓库](https://github.com/xbxfk-twh/ai-battle-rts/fork)，把自己的副本克隆到本地。把 `bots/starter.bot.js` 或从一招翻盘、[AI 试炼](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab)导出的文件复制到 `entries/<你的 GitHub 用户名小写>.bot.js`。例如，GitHub 用户 `RiverFox` 的选手 ID 是 `riverfox`，文件路径是 `entries/riverfox.bot.js`。
 2. 改写副本里的 `decide`。比赛用 QuickJS 隔离评测。提交一个不超过 **48 KiB** 的 CommonJS 文件，使用确定性的同步代码。不要使用 `require`、网络、文件读写、定时器或随机数。
 3. 用 Node.js 24 或更高版本，在仓库根目录运行下面的命令。把两处 `riverfox` 换成你自己的小写用户名。第一行安装评测依赖，第二行快速检查，第三行试跑小、中、大三档地图。
 
@@ -51,11 +53,13 @@
 
 ## Enter a bot in Season 5
 
+[Play a puzzle](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html?lang=en) in your browser. Change one setting and run the match. [Share your result](https://github.com/xbxfk-twh/ai-battle-rts/issues/1) or use **Export AI** to get the bot you just tested. Puzzles are unranked.
+
 [AI Lab](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab) lets you tune five templates locally, test a parameter on three seeds, check it on two more and export a standalone bot. Rename the exported file to your lowercase GitHub login followed by `.bot.js`.
 
 Write a strategy yourself or give [TRAIN.md](TRAIN.md) and the [starter bot](bots/starter.bot.js) to a language model. The starter trains workers, mines gold, builds farms and barracks, and sends troops to attack.
 
-1. [Fork the repository](https://github.com/xbxfk-twh/ai-battle-rts/fork) and clone your fork. Copy `bots/starter.bot.js` to `entries/<lowercase-github-username>.bot.js`. For example, `RiverFox` enters as `riverfox` with the file `entries/riverfox.bot.js`.
+1. [Fork the repository](https://github.com/xbxfk-twh/ai-battle-rts/fork) and clone your fork. Copy your exported bot or `bots/starter.bot.js` to `entries/<lowercase-github-username>.bot.js`. For example, `RiverFox` enters as `riverfox` with the file `entries/riverfox.bot.js`.
 2. Edit `decide` in your copy. The competition evaluates bots in isolated QuickJS runtimes. Submit one CommonJS file of at most **48 KiB**. Use deterministic, synchronous code. Avoid `require`, network access, file I/O, timers and randomness.
 3. Use Node.js 24 or later. From the repository root, install the evaluation dependencies, run a quick check and try all three map sizes. Replace `riverfox` in both commands with your lowercase username.
 

@@ -903,6 +903,6 @@
     show(stamp.tick);
   }
   if(location.hash==='#lab')lab.open();
-  if(location.hash==='#highlight'&&director.feature)show(director.start);
+  if(location.hash==='#highlight'&&director.feature)show(Math.max(0,director.feature.tick-5*Pine.HZ));
   requestAnimationFrame(advance);
 })();
