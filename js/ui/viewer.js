@@ -16,9 +16,10 @@
   const clock = t => [Math.floor(t/600), Math.floor(t/10)%60].map(n => String(n).padStart(2,'0')).join(':');
   const seek=$('#seek'), play=$('#play'), alert=$('[role=alert]');
   const canvas=$('canvas'), info=$('#inspect'), marker=$('#marker'), events=$('#events');
-  const radar=$('#radar'), windowRect=$('#radar rect'), scales=[1,1.5,2,3,4,5,6,8,10,12];
+  const radar=$('#radar'), windowRect=$('#radar polygon'), scales=[1,1.5,2,3,4,5,6,8,10,12,15,18,22,26];
   let log, rules, frames, draw, time, end, playing, last, shown, hover, pinned, reports, shots, casts, lastShot;
-  let allFrames, directing=false, perspective=-1, director, titles, maps;
+  let allFrames, directing=false, perspective=-1, director, titles;
+  let orbit=0,pitch=0,turning,dirty=false;
   let W,H,z=1,ox=0,oy=0,drag,following,lastTap,codex;
   const findEntity=(s,id)=>id==null?null:
     s.units.find(u=>u.id===id) || s.buildings.find(u=>u.id===id) ||
@@ -112,7 +113,7 @@
     // Include the caster and the edge of the impact area in a 2:1 viewport.
     const r=Pine.spells?.[shot.skill]?.radius||0;
     const dx=(shot.fromX??shot.x)-shot.x, dy=(shot.fromY??shot.y)-shot.y;
-    const width=Math.max(shot.span||23,Math.abs(dx)+2*r+4,2*Math.abs(dy)+4*r+6);
+    const width=Math.max(shot.span?shot.span*.574:14,Math.abs(dx)+2*r+4,1.56*Math.abs(dy)+3.17*r+4);
     scale(W/width,[shot.x+.5+dx/2,shot.y+.5+dy/2]);
     if (Number($('#speed').value)>1) $('#speed').value='1';
     lastShot=shot;
@@ -146,7 +147,7 @@
         journal(false);
         if (r.skill) return watch(r);
         select(r.id);
-        if (r.id) scale(Math.max(z,Math.ceil(W/48)),[r.x+.5,r.y+.5]);
+        if (r.id) scale(Math.max(z,Math.ceil(W/20)),[r.x+.5,r.y+.5]);
         else scale(1);
         show(r.tick);
         $('#news').textContent=button.firstChild.textContent+'　'+r.text;
@@ -156,10 +157,7 @@
     events.scrollTop=events.querySelector('[aria-current]').offsetTop-events.clientHeight/2;
   }
 
-  function position(u) {
-    const t=u.walk ? (u.walk-time%1)/u.span : 0;
-    return [u.x+.5+(t?(u.fromX-u.x)*t:0),u.y+.5+(t?(u.fromY-u.y)*t:0)];
-  }
+  const position=u=>PineSignals.position(u,time);
 
   // All input paths use tile coordinates relative to the untransformed viewport.
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -169,16 +167,28 @@
     const r=viewport.getBoundingClientRect();
     return [(x-r.left)/r.width,(y-r.top)/r.height];
   }
-  const world=([x,y])=>[ox+x*W/z,oy+y*H/z];
+  const world=uv=>draw.world(uv);
+  const view=()=>({x:ox,y:oy,w:W/z,h:H/z,orbit,pitch});
   const point=e=>world(fraction(e.clientX,e.clientY));
   function pan(x,y) {
     ox=clamp(x,0,W-W/z);
     oy=clamp(y,0,H-H/z);
-    canvas.style.transform='translate('+(-100*ox*z/W)+'%,'+(-100*oy*z/H)+'%) scale('+z+')';
-    overlay.setAttribute('viewBox',[ox,oy,W/z,H/z].join(' '));
-    windowRect.setAttribute('x',ox);
-    windowRect.setAttribute('y',oy);
+    draw.view(view());
+    if(z>1)windowRect.setAttribute('points',[[0,0],[1,0],[1,1],[0,1]].map(p=>world(p).join(',')).join(' '));
+    dirty=true;
   }
+  new ResizeObserver(()=>{dirty=true}).observe(viewport);
+  function rotate(dir) {
+    if(z===1)scale(W/19);
+    if(dir)orbit+=dir*Math.PI/6;
+    else orbit=pitch=0;
+    pan(ox,oy);
+  }
+  $('#orbit').onclick=e=>{
+    const b=e.target.closest('[data-turn]');
+    if(b)rotate(Number(b.dataset.turn));
+  };
+  canvas.oncontextmenu=e=>e.preventDefault();
   function overview(s) {
     if (z===1) return;
     const dots=['','','',''], marks=['',''];
@@ -197,12 +207,13 @@
     radar.querySelectorAll('g path').forEach((p,i)=>p.setAttribute('d',dots[i]));
   }
   // Put a world point under a given cursor, pinch midpoint or screen centre.
-  function scale(next,anchor=world([.5,.5]),focus=[.5,.5]) {
-    const max=W/12, wasFull=z===1;
+  function scale(next,anchor=[ox+W/(2*z),oy+H/(2*z)],focus) {
+    const max=W/6, wasFull=z===1;
     z=clamp(next,1,max);
-    pan(anchor[0]-focus[0]*W/z,anchor[1]-focus[1]*H/z);
-    windowRect.setAttribute('width',W/z);
-    windowRect.setAttribute('height',H/z);
+    if(z===1)orbit=pitch=0;
+    if(focus)pan(...draw.solve(anchor,focus,W/z,orbit,pitch));
+    else pan(anchor[0]-W/(2*z),anchor[1]-H/(2*z));
+    $('#orbit').hidden=z===1;
     radar.style.display=z===1?'none':'block';
     canvas.classList.toggle('zoomed',z>1);
     $('#minus').disabled=z===1;
@@ -227,7 +238,7 @@
   function zoom(dir) {
     lastTap=null;
     select(null);
-    const next=dir>0 ? (scales.find(n=>n>z+.001)??W/12) : (scales.findLast(n=>n<z-.001)??1);
+    const next=dir>0 ? (scales.find(n=>n>z+.001)??W/6) : (scales.findLast(n=>n<z-.001)??1);
     scale(dir?next:1);
   }
   function aim(e) {
@@ -246,7 +257,7 @@
   $('#fit').onclick=()=>zoom(0);
   $('#pan').onclick=()=>{
     select(null);
-    if (z===1) scale(Math.max(2,W/40));
+    if (z===1) scale(Math.max(2,W/21));
   };
   viewport.addEventListener('wheel',e=>{
     if (e.target.closest('#events') || !e.deltaY) return;
@@ -261,7 +272,10 @@
     scale(z*Math.exp(-clamp(delta*(e.ctrlKey ? .012 : .004),-.55,.55)),world(focus),focus);
   },{passive:false});
 
-  function at(s,p,padding=0) {
+  function at(s,uv,padding=0) {
+    const pick=draw.pick(uv,padding);
+    if(pick)return pick;
+    const p=world(uv);
     // Prefer the closest footprint, then offer a small touch target around
     // tiny units when viewing an entire large map on a phone.
     let best=.58+padding, target;
@@ -363,10 +377,16 @@
     const r=u.id<0?rules.vision.beacon.radius:u.left||u.remembered?0:spec?.range||0;
     overlay.style.display=r>1||points.length?'block':'none';
     const [reach,line,flags]=overlay.children;
-    reach.setAttribute('d',r>1?'M'+(u.x-r)+' '+(u.y-r)+'h'+(r*2+1)+'v'+(r*2+1)+'h-'+(r*2+1)+'Z':'');
-    line.setAttribute('d',points.length?'M'+x+' '+y+'L'+points.join(' '):'');
-    const d=clamp(.08*W/z,.16,.44);
-    flags.setAttribute('d',points.map(([a,b])=>'M'+a+' '+(b-d)+'l'+d+' '+d+' -'+d+' '+d+' -'+d+' -'+d+'Z').join(''));
+    const project=([x,y])=>{
+      const [a,b]=draw.project(x,y);return [a*W,b*H];
+    };
+    const x0=u.x-r,x1=u.x+r+1,y0=u.y-r,y1=u.y+r+1;
+    const area=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(project);
+    reach.setAttribute('d',r>1?'M'+area.join('L')+'Z':'');
+    const projected=points.map(project);
+    line.setAttribute('d',points.length?'M'+project([x,y])+'L'+projected.join('L'):'');
+    const d=W*.0064;
+    flags.setAttribute('d',projected.map(([a,b])=>'M'+a+' '+(b-d)+'l'+d+' '+d+' -'+d+' '+d+' -'+d+' -'+d+'Z').join(''));
   }
   function inspect(s,center=false) {
     const u=pinned ? findEntity(s,pinned) : hover && at(s,hover);
@@ -388,7 +408,7 @@
       const nx=clamp(ox,x-b*W/z,x-a*W/z), ny=clamp(oy,y-b*H/z,y-a*H/z);
       if (nx!==ox || ny!==oy) pan(nx,ny);
     }
-    const sx=(x-ox)*z/W, sy=(y-oy)*z/H;
+    const [sx,sy]=draw.project(x,y);
     if (sx<0 || sx>1 || sy<0 || sy>1) return select(null);
     if (pinned) showOrders(s,u,x,y);
     Object.assign(marker.style,{left:sx*100+'%',top:sy*100+'%',width:2*r*z/W*100+'%'});
@@ -422,7 +442,7 @@
   follow.onclick=()=>{
     following=!following;
     markHero(following?pinned:null);
-    if (following && z===1) scale(Math.max(2,W/36));
+    if (following && z===1) scale(Math.max(2,W/14));
     $('#pan').setAttribute('aria-pressed',z>1 && !following && !directing);
     inspect(shown,true);
   };
@@ -440,14 +460,24 @@
     if (moved) { lastTap=null; select(null); }
   }
   canvas.onpointerdown=e=>{
-    if (e.button!==0 || pointers.size>=2) return;
+    if(e.button===2&&z>1){
+      turning={id:e.pointerId,x:e.clientX,y:e.clientY,orbit,pitch};
+      canvas.setPointerCapture(e.pointerId);hover=null;
+      return;
+    }
+    if (turning||e.button!==0 || pointers.size>=2) return;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,e);
     beginDrag(pointers.size===2);
   };
   canvas.onpointermove=e=>{
+    if(turning){
+      orbit=turning.orbit-(e.clientX-turning.x)*.009;
+      pitch=clamp(turning.pitch+(e.clientY-turning.y)*.005,-.241,.721);
+      pan(ox,oy);return;
+    }
     if (!pointers.has(e.pointerId)) {
-      if (!drag && e.pointerType!=='touch') { hover=point(e); inspect(shown); }
+      if (!drag && e.pointerType!=='touch') { hover=fraction(e.clientX,e.clientY); inspect(shown); }
       return;
     }
     pointers.set(e.pointerId,e);
@@ -455,21 +485,22 @@
     if (!drag.moved) { select(null); drag.moved=true; lastTap=null; }
     const {focus,span}=gesture();
     if (pointers.size===2) scale(drag.z*span/drag.span,drag.anchor,focus);
-    else pan(drag.anchor[0]-focus[0]*W/z,drag.anchor[1]-focus[1]*H/z);
+    else pan(...draw.solve(drag.anchor,focus,W/z,orbit,pitch));
   };
   canvas.onpointerleave=()=>{ hover=null; inspect(shown); };
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+    if(turning?.id===e.pointerId){turning=null;return}
     if (!pointers.delete(e.pointerId)) return;
     if (pointers.size) return beginDrag(true);
     if (!drag.moved && e.type==='pointerup') {
       const p=point(e), pad=e.pointerType==='touch'?Math.min(2,7*W/z/viewport.clientWidth):0;
       const twice=lastTap && e.timeStamp-lastTap.time<350 &&
         Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<(pad?24:8);
-      const u=(twice && findEntity(shown,lastTap.id)) || at(shown,p,pad);
+      const u=(twice && findEntity(shown,lastTap.id)) || at(shown,fraction(e.clientX,e.clientY),pad);
       lastTap=twice?null:{x:e.clientX,y:e.clientY,id:u?.id,time:e.timeStamp};
       if (twice && u && rules.types[u.kind]?.step && time<end) track(u);
       else {
-        if (twice) scale(!u && z>1?1:Math.max(z,W/24),u?position(u):p);
+        if (twice) scale(!u && z>1?1:Math.max(z,W/11),u?position(u):p);
         select(!twice && pinned===u?.id?null:u?.id);
         inspect(shown);
       }
@@ -487,7 +518,7 @@
     select(u.id);
     following=true;
     markHero(pinned);
-    scale(Math.max(z,W/24),position(u));
+    scale(Math.max(z,W/11),position(u));
     inspect(shown,true);
   }
   function locate(id) {
@@ -495,7 +526,7 @@
     if (!u) return select(null);
     returnToMap();
     select(u.id);
-    scale(Math.max(z,W/32),position(u));
+    scale(Math.max(z,W/16),position(u));
     inspect(shown,true);
   }
   function createRoster(team,side) {
@@ -558,7 +589,11 @@
     time=Math.max(0,Math.min(t,end));
     const s=frames[Math.floor(time)];
     if (directing) direct();
-    draw(time);
+    if(following&&pinned){
+      const u=findEntity(s,pinned);
+      if(u){const [x,y]=position(u);pan(x-W/(2*z),y-H/(2*z))}
+    }
+    draw(time,view());dirty=false;
     audio?.frame(frames,time,{x:ox,y:oy,w:W/z,h:H/z},continuous,Number($('#speed').value));
     if (hover || pinned || !info.hidden) inspect(s);
     if (shown===s) return;
@@ -609,8 +644,8 @@
   }
   function direct() {
     const q=director.camera(time);
-    const x=q.x+.5,y=q.y-.25;
-    if(Math.abs(W/z-q.span)>.025)scale(W/q.span,[x,y]);
+    const x=q.x+.5,y=q.y+.5,span=q.span*.617;
+    if(Math.abs(W/z-span)>.025)scale(W/span,[x,y]);
     else pan(x-W/(2*z),y-H/(2*z));
   }
   function setDirector(on) {
@@ -664,7 +699,8 @@
       b.onclick=()=>watch(shot);
       return b;
     }));
-    draw=renderer(canvas,frames,maps);
+    if(draw)draw.source(frames);
+    else draw=renderer(canvas,frames,rules);
     last=performance.now();
   }
   $('#sight').onclick=()=>{
@@ -704,12 +740,11 @@
     const terrain=frames[0].terrain;
     W=terrain[0].length;
     H=terrain.length;
-    canvas.width=W*16;
-    canvas.height=H*16;
-    maps=makeField(list[0]);
+    draw?.dispose();draw=null;
+    overlay.setAttribute('viewBox',[0,0,W,H].join(' '));
     lens(-1);
     codex=window.PineCodex?.mount($('#codex'),{
-      rules,version:record.version,select:locate,icon:draw.icon,returnToMap
+      rules,version:record.version,select:locate,icon:draw.icon,returnToMap,gallery
     });
     $('#guide').hidden=$('#side-guide').hidden=!codex;
     $('main').classList.toggle('has-mana',log.version>=6);
@@ -751,6 +786,7 @@
   }
 
   function advance(now) {
+    if (!playing&&dirty&&draw)show(time);
     if (playing) {
       show(time+Math.min(250,Math.max(0,now-last))*Pine.HZ*Number($('#speed').value)/1000,true);
       last=now;
@@ -838,6 +874,8 @@
     else if (e.key==='+' || e.key==='=') zoom(1);
     else if (e.key==='-') zoom(-1);
     else if (e.key==='0') zoom(0);
+    else if (e.key.toLowerCase()==='q') rotate(-1);
+    else if (e.key.toLowerCase()==='e') rotate(1);
     else if (e.key.toLowerCase()==='c') setDirector(!directing);
     else if (e.key.toLowerCase()==='v' && rules.vision) $('#sight').click();
     else if (e.key.toLowerCase()==='x' && casts.length) nextShot(casts);
@@ -845,7 +883,7 @@
       select(null);
       if (z===1) scale(2);
       const key=e.key.toLowerCase();
-      pan(ox+((key==='d')-(key==='a'))*W/z/8,oy+((key==='s')-(key==='w'))*H/z/8);
+      pan(...draw.solve(world([.5+((key==='d')-(key==='a'))/8,.5+((key==='s')-(key==='w'))/8]),[.5,.5],W/z,orbit,pitch));
     }
     else if (e.key==='ArrowLeft') show(time-50);
     else if (e.key==='ArrowRight') show(time+50);
@@ -853,6 +891,17 @@
     else return;
     e.preventDefault();
   });
+  function gallery(config={}){
+    const was=playing;
+    setPlaying(false);
+    PineGallery.open({rules,...config,onClose:()=>{
+      if(was&&time<end)setPlaying(true);
+    }});
+  }
+  $('#models').onclick=()=>{
+    const u=findEntity(shown,pinned);
+    gallery({kind:u?.id<0?'beacon':u?.kind,side:u?.side??u?.owner,tier:u?.tier});
+  };
   function save(name,content,type) {
     const a=document.createElement('a');
     a.download=name;
@@ -903,6 +952,7 @@
     show(stamp.tick);
   }
   if(location.hash==='#lab')lab.open();
+  if(/^#models(\/\w+)?$/.test(location.hash))gallery({kind:location.hash.split('/')[1]});
   if(location.hash==='#highlight'&&director.feature)show(Math.max(0,director.feature.tick-5*Pine.HZ));
   requestAnimationFrame(advance);
 })();

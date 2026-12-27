@@ -6,14 +6,14 @@ const files=git('ls-files','--stage','-z').toString().split('\0').filter(Boolean
 if (!files.length) throw Error('Nothing staged or tracked');
 const roots=new Set(['.gitignore','.gitattributes','README.md','LICENSE','TRAIN.md','CONTRIBUTING.md',
   'THIRD_PARTY_NOTICES.md','index.html','example.py','AI大战.cmd','agent.js','arena.js','arena.test.js',
-  'league.js','league.test.js','assets/battle.gif','assets/duel.png','assets/pine.woff','assets/font-licenses.txt',
-  'scripts/audit-public.cjs','entries/.gitkeep',
+  'league.js','league.test.js','assets/three.js','assets/duel.png',
+  'scripts/audit-public.cjs','scripts/three.cjs','entries/.gitkeep',
   'competition/package.json','competition/package-lock.json','.github/pull_request_template.md']);
 for (const row of files) {
   const [meta,name]=row.split('\t');
   if (!meta.startsWith('100') || !(roots.has(name) ||
     /^(?:bots|entries)\/[a-z0-9-]+\.bot\.js$/.test(name) ||
-    /^(?:js\/(?:ui|core)|competition)\/[a-z0-9.-]+\.(?:js|css)$/.test(name) ||
+    /^(?:js\/(?:ui|core|3d)|competition)\/[a-z0-9.-]+\.(?:js|css)$/.test(name) ||
     /^\.github\/workflows\/[a-z-]+\.yml$/.test(name))) throw Error('Review file: '+name);
   const data=git('show',':'+name);
   if (data.length>1024*1024) throw Error('Oversized: '+name);
@@ -22,7 +22,6 @@ for (const row of files) {
       throw Error('Expected a 1200 × 630 PNG preview');
     continue;
   }
-  if (name.endsWith('.gif')||name==='assets/pine.woff') continue;
   if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{25,}|AKIA[A-Z\d]{16}|sk-[A-Za-z0-9_-]{24,}|[a-z]:[\\/]Users[\\/]/i.test(data.toString('utf8')))
     throw Error('Review potential private data in '+name);
 }

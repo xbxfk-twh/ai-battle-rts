@@ -97,8 +97,7 @@ async function play(seed, specs, timeout=5000, size=Pine.rules.size, options={})
 function render(log,shared=false) {
   const read = file => fs.readFileSync(path.join(__dirname,file),'utf8');
   const template=read('index.html');
-  const page=shared?template.replaceAll('="js/','="../js/').replaceAll('="bots/','="../bots/')
-    .replace('</head>','<style>@font-face{font-family:Pine;src:url(../assets/pine.woff)}</style></head>')
+  const page=shared?template.replaceAll('="assets/','="../assets/').replaceAll('="js/','="../js/').replaceAll('="bots/','="../bots/')
     .replace('<div class="brand">','<a class="brand" title="返回赛场" href="../index.html#'+
       (['small','medium','large'].includes(log.size)?log.size:'small')+'">')
     .replace(/<span>PINEFRONT<\/span>\s*<\/div>/,'<span>返回赛场</span></a>'):template

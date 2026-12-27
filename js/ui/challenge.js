@@ -244,7 +244,7 @@ function startPuzzle(){
   };
   for(const [i,b] of document.querySelectorAll('[data-map]').entries()){
     const m=missions[i];
-    drawAtlas(b.querySelector('canvas'),m.biome);
+    drawValley(b.querySelector('canvas'),false,m.biome);
     b.onclick=()=>run(m);
   }
   const sky=()=>drawValley($('sky'));

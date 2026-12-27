@@ -105,7 +105,17 @@ const PineWatch=(()=>{
       if(end-h.tick<60&&ranked.some(e=>e.score>=floor&&end-e.tick>=60))continue;
       if(highlights.every(s=>Math.abs(s.tick-h.tick)>15*hz))highlights.push(h);
     }
-    const feature=highlights.find(h=>h.battle&&end-h.tick>20*hz)||highlights[0];
+    // Prefer a readable clash in the close camera, with different silhouettes
+    // and at least one visible front line, over distant ranged exchanges.
+    const candidates=highlights.filter(h=>h.battle&&end-h.tick>20*hz);
+    function opening(h){
+      const group=frames[h.tick].units.filter(u=>u.kind!=='worker'&&near(h,u,h.span*.246,h.span*.151));
+      const kinds=new Set(group.map(u=>u.kind));
+      const contact=group.some(u=>['rider','guard','giant','vanguard'].includes(u.kind));
+      const casting=casts.some(c=>Math.abs(c.tick-h.tick)<16&&near(c,h,8,5));
+      return h.score+6*kinds.size+3*group.filter(u=>u.level).length+(contact?10:0)+(casting?12:0);
+    }
+    const feature=candidates.sort((a,b)=>opening(b)-opening(a))[0]||highlights[0];
     const start=Math.max(0,(feature?.tick||0)-25);
     highlights.sort((a,b)=>a.tick-b.tick);
 

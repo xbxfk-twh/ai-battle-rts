@@ -19,7 +19,7 @@
 .pine-codex :is(button,select):enabled:hover{color:#fff7d7;background:#344651}
 .pine-codex :is(button,select):focus-visible{outline:2px solid #fff3ce;outline-offset:-3px}
 .pine-codex svg {width:18px;height:18px;fill:none;stroke:none;shape-rendering:crispEdges;flex:none}
-.pine-codex canvas {display:block;image-rendering:pixelated;pointer-events:none}
+.pine-codex canvas {display:block;image-rendering:auto;pointer-events:none}
 .pc-top,.pc-top label,.pc-top strong,.pc-level,.pc-track,.pc-row,.pc-row>div:first-child,.pc-heading,.pc-stats>div{
   display:flex;align-items:center;gap:8px
 }
@@ -48,13 +48,14 @@
 .pc-body>div+div{border-left:1px solid #3c4c55}
 .pc-card{display:flex;flex-direction:column;gap:9px}
 .pc-id{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:12px}
-.pc-portrait{
-  position:relative;border:2px solid #72644a;box-shadow:0 0 0 1px #0b1017,inset 0 0 0 2px #0b151ec2;
+.pine-codex button.pc-portrait{
+  width:100%;height:auto;padding:0;cursor:zoom-in;position:relative;border:2px solid #72644a;box-shadow:0 0 0 1px #0b1017,inset 0 0 0 2px #0b151ec2;
   background:radial-gradient(ellipse at 50% 40%,#446477,#29344a 62%,#162531);
   aspect-ratio:1;display:grid;place-items:center
 }
 [data-team="1"] .pc-portrait{background:radial-gradient(ellipse at 50% 40%,#885850,#4c3437 62%,#291e26)}
 [data-team="2"] .pc-portrait{background:radial-gradient(ellipse at 50% 40%,#577067,#323f3d 62%,#172b2d)}
+.pc-portrait span{position:absolute;bottom:1px;right:2px;z-index:1;font:10px/1.1 Arial;background:#101c2aaf;color:#f6d298;padding:2px}
 .pc-portrait:before{content:"";position:absolute;inset:0;background:#080f1c77;clip-path:polygon(8% 74%,18% 74%,18% 71%,81% 71%,81% 74%,92% 74%,92% 82%,81% 82%,81% 86%,19% 86%,19% 82%,8% 82%)}
 .pc-portrait:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#ffcf7d 0 4px,transparent 4px calc(100% - 4px),#ffcf7d 0) top/100% 4px no-repeat,linear-gradient(90deg,#ffcf7d 0 4px,transparent 4px calc(100% - 4px),#ffcf7d 0) bottom/100% 4px no-repeat}
 .pc-portrait canvas{position:absolute;width:100%;height:100%;filter:drop-shadow(0 2px #0b152184)}

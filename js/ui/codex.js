@@ -41,7 +41,7 @@ window.PineCodex=(()=>{
   const value=(el,v)=>{if(el.textContent!==String(v))el.textContent=v;};
   const scale=n=>Math.round(n*100)/100;
 
-  function mount(root,{rules,version,icon,select,returnToMap}) {
+  function mount(root,{rules,version,icon,select,returnToMap,gallery}) {
     const {types,hz,levels,spells,construction}=rules;
     const kinds=Object.keys(names).filter(k=>types[k]||k==='mine'||k==='beacon'&&rules.vision);
     let english=false, kind=types.vanguard?'vanguard':'worker', compare='', level=0;
@@ -69,7 +69,7 @@ window.PineCodex=(()=>{
       <div class="pc-body">
         <div class="pc-card">
           <div class="pc-id">
-            <div class="pc-portrait">${canvas}</div>
+            <button type="button" class="pc-portrait" data-sculpt title="${t('在展厅查看模型','Inspect 3D model')}">${canvas}<span>3D</span></button>
             <div><div class="pc-title"></div>
               <div class="pc-life"><i></i><b></b></div>
               <div class="pc-power"><i></i><b></b></div>
@@ -353,6 +353,7 @@ window.PineCodex=(()=>{
       const b=e.target.closest('button');
       if (!b) return;
       const d=b.dataset;
+      if (d.sculpt!=null) gallery?.({kind,english,rules,side:actor?.side??actor?.owner,tier:actor?.tier});
       if (d.page) choose(d.page);
       if (d.level!=null) { level=Number(d.level);refresh(); }
       if (d.locate!=null&&actor) { level=0;refresh();select?.(actor.id); }
@@ -384,5 +385,5 @@ window.PineCodex=(()=>{
       }
     };
   }
-  return {mount};
+  return {mount,names};
 })();

@@ -1,5 +1,5 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
-*.gif binary
-*.woff binary
 *.png binary
+# Vendored shaders contain whitespace inside JavaScript string literals.
+assets/three.js -diff linguist-vendored

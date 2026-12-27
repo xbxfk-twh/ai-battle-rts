@@ -15,7 +15,7 @@ function social(puzzle) {
 <meta property="og:url" content="${site}${puzzle?'challenge.html':''}">
 <meta property="og:image" content="${site}assets/duel.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="松谷前线的双湖战场和蓝方战术选项 · Twin Lakes, Pinefront RTS">
+<meta property="og:image:alt" content="松谷前线的星祈、霆锋和重装兵 · Pinefront RTS in 3D">
 <meta name="twitter:card" content="summary_large_image">`;
 }
 
@@ -24,9 +24,8 @@ function render({games,repo,season}) {
   if(season!==5||!missions.every(m=>games.some(g=>g.challenge&&g.href===m.href&&g.winner===1)))return '';
   const css=name=>fs.readFileSync(path.join(__dirname,'../js/ui',name+'.css'),'utf8');
   if(!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repo))throw Error('Invalid repository');
-  const scripts=['js/core/rng','js/core/sight','js/core/game','js/core/tactics',
-    ...['ember','tide','starter','bastion','kestrel'].map(name=>'bots/'+name+'.bot'),'js/core/bots',
-    ...['director','field','draw','valley','atlas','preview','lab','foley','score','audio','challenge'].map(x=>'js/ui/'+x)];
+  const {scripts,replay}=require('./runtime');
+  const client=replay.filter(file=>file.endsWith('.js')&&!/\/(?:gallery|codex|review|viewer)\.js$/.test(file));
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -85,7 +84,7 @@ ${social(true)}
 <span data-en="Local practice · Unranked">本地试战 · 不计入榜单</span></footer>
 <noscript>启用 JavaScript 后即可对战。Enable JavaScript to play.</noscript>
 </main>
-${scripts.map(src=>'<script src="'+src+'.js"></script>').join('\n')}
+${scripts([...client,'js/ui/preview.js','js/ui/challenge.js'])}
 </body></html>`;
 }
 module.exports={render,social};

@@ -166,7 +166,15 @@ function start(data) {
       count.title=t('建筑（含地基）','Buildings including foundations');
     }
   }
+  function gallery(config={}){
+    if(!clip)return;
+    const was=running;
+    running=false;updatePlayback();
+    PineGallery.open({rules:clip.rules,english,...config,onClose(){running=was;updatePlayback()}});
+  }
+  $('#models').onclick=()=>gallery();
   function loadGame() {
+    $('#models').disabled=true;
     pointers.clear();
     field.classList.remove('dragging');
     clip?.destroy();
@@ -194,12 +202,14 @@ function start(data) {
       try {
         const {log}=data.clips[size];
         clip=preview(stage,log);
+        $('#models').disabled=false;
         book=window.PineCodex.mount($('#codex'),{
-          version:log.version,rules:Pine.rulesFor(size,log.version),icon:clip.icon,
+          version:log.version,rules:clip.rules,icon:clip.icon,gallery,
           select(id){focus(id);returnToMap();},returnToMap
         });
         $('#codex').inert=false;
         tick=clip.start;
+        if(/^#models(\/\w+)?$/.test(location.hash)&&!document.querySelector('dialog.sculpture[open]'))gallery({kind:location.hash.split('/')[1]});
         clip.follow(tick);
         seek.max=clip.end;
         seek.disabled=$('#toggle').disabled=false;
@@ -271,7 +281,6 @@ function start(data) {
     $('#plus').disabled=!clip||zoom>=clip.limit;
     $('#zoom').textContent=Number(zoom.toFixed(1))+'×';
     field.classList.toggle('zoomed',zoom>1);
-    stage.style.imageRendering=field.clientWidth*zoom<stage.width?'auto':'pixelated';
   }
   function move(factor,from,to) {
     if (!clip) return;
@@ -454,12 +463,12 @@ function start(data) {
     cancelAnimationFrame(resizing);
     resizing=requestAnimationFrame(()=>{drawValley($('#sky'));camera();});
   });
-  document.querySelectorAll('#maps canvas').forEach(drawAtlas);
+  document.querySelectorAll('#maps canvas').forEach((c,i)=>drawValley(c,false,i));
   render();
   loadGame();
 }
 
-// Tiles and crests use the same pixel grid as the spectator client.
+// Compact icons for the league table.
 const art=`<svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="hawk" viewBox="0 0 32 32">
 <path fill="#efb45d" d="M4 3h5V2h5V1h4v1h5v1h5v16h-2v4h-3v3h-3v2h-2v2h-4v-2h-2v-2H9v-3H6v-4H4Z"/>
@@ -497,17 +506,16 @@ const art=`<svg width="0" height="0" style="position:absolute" aria-hidden="true
 <symbol id="fort" viewBox="0 0 16 16" fill="currentColor"><path d="M1 2h3v3h2V2h4v3h2V2h3v6h-1v7h-4v-5H6v5H2V8H1z"/></symbol>
 </svg>`;
 
-module.exports=function renderBoard({repo,season,seeds,players,games,boards,archive},clips,puzzle=false) {
+module.exports=function renderBoard({repo,season,seeds,players,games,boards},clips,puzzle=false) {
   const url=String(repo).replace(/\/$/,'');
   if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(url)) throw Error('Expected a GitHub project URL');
   if (games.some(g=>! /^(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.html(?:#.*)?$/i.test(g.href)))
     throw Error('Expected a local replay link');
   const css=readFileSync(join(__dirname,'board.css'),'utf8');
+  const {scripts,stage}=require('../../competition/runtime');
   const payload=JSON.stringify({players,games,boards,seeds,clips}).replaceAll('<','\\u003c');
   const enter=url+'/blob/main/CONTRIBUTING.md';
   const no=String(Number(season)).padStart(2,'0');
-  const archives=archive?[1,2,3,4].filter(n=>n<season).map(n=>
-    `<a id="archive${n===1?'':n}" class="archive" href="season-${n}/index.html" title="第 ${n} 赛季 · Season ${n}"><span data-en="Season ${n}">第${'一二三四'[n-1]}赛季</span><small>S${n}</small></a>`).join(''):'';
   const exhibitionCount=games.filter(g=>g.exhibition).length;
   const roster=`<div><strong title="主城等级 · Base tier"></strong><small data-en="No hero">暂无英雄</small>
     <button data-kind="vanguard" hidden><span data-en="Vanguard">霆锋</span><em>Lv.</em><b></b><i></i></button>
@@ -519,7 +527,7 @@ module.exports=function renderBoard({repo,season,seeds,players,games,boards,arch
 <title>松谷前线 · AI 大战 RTS | Pinefront AI Open</title>
 <meta name="description" content="观看两支 AI 采矿、扩张、交战。用浏览器调战术，或写一个 JavaScript 选手挑战红隼。Pinefront is an open-source RTS bot competition with replays and leaderboards.">
 ${puzzle?require('../../competition/challenge').social(false):''}
-<style>${css}</style><link rel="stylesheet" href="js/ui/codex.css"><link rel="stylesheet" href="js/ui/audio.css"></head>
+<style>${css}</style><link rel="stylesheet" href="js/ui/codex.css"><link rel="stylesheet" href="js/ui/gallery.css"><link rel="stylesheet" href="js/ui/audio.css"></head>
 <body>${art}
 <canvas id="sky" aria-hidden="true"></canvas>
 <main id="top">
@@ -528,7 +536,7 @@ ${puzzle?require('../../competition/challenge').social(false):''}
     <div data-en="AI OPEN · SEASON ${no}">AI 公开赛 · 第 ${no} 赛季</div>
   </div>
   ${puzzle?'<a id="puzzle-link" href="challenge.html" data-en="Play a puzzle  ▶">一招翻盘　▶</a>':''}
-  <nav>${archives}
+  <nav>
     <a id="enter" href="${enter}"><svg><use href="#book"/></svg><span data-en="Enter">参赛指南</span></a>
     <button id="language" data-en="中文">EN</button></nav>
 </header>
@@ -551,7 +559,7 @@ ${puzzle?require('../../competition/challenge').social(false):''}
       <div id="loading" data-en="Drawing the battlefield…">正在绘制战场…</div>
     </div>
     <div id="camera">
-      <span id="event"></span><button id="guide" aria-controls="codex" data-en="Guide ↓">图鉴 ↓</button><a id="lab-link" data-en="AI Lab" title="搭配策略、试训与导出 AI · Spar and export a bot">AI 试炼</a>
+      <span id="event"></span><button id="models" aria-haspopup="dialog" aria-keyshortcuts="G" title="3D 展厅 · Gallery (G)" data-en="3D gallery" disabled>3D 展厅</button><button id="guide" aria-controls="codex" data-en="Guide ↓">图鉴 ↓</button><a id="lab-link" data-en="AI Lab" title="搭配策略、试训与导出 AI · Spar and export a bot">AI 试炼</a>
       <button id="fit" data-en="Full map" aria-pressed="true">全图</button>
       <button id="follow" data-en="Follow" aria-pressed="false">战术导播</button>
       <button id="minus" aria-label="缩小 · Zoom out">−</button><output id="zoom">1×</output>
@@ -575,9 +583,9 @@ ${puzzle?require('../../competition/challenge').social(false):''}
   </button>`:''}
   <aside>
     <div id="maps" role="group" aria-label="地图 · Maps">
-      <button data-map="small" title="${season>1?'72 × 36':'48 × 24'}"><canvas aria-hidden="true"></canvas><b data-en="Woods">林地</b><small data-en="S">小</small></button>
-      <button data-map="medium" title="${season>1?'112 × 56':'80 × 40'}"><canvas aria-hidden="true"></canvas><b data-en="Lakes">双湖</b><small data-en="M">中</small></button>
-      <button data-map="large" title="${season>1?'160 × 80':'128 × 64'}"><canvas aria-hidden="true"></canvas><b data-en="Valley">河谷</b><small data-en="L">大</small></button>
+      <button data-map="small" title="72 × 36"><canvas aria-hidden="true"></canvas><b data-en="Woods">林地</b><small data-en="S">小</small></button>
+      <button data-map="medium" title="112 × 56"><canvas aria-hidden="true"></canvas><b data-en="Lakes">双湖</b><small data-en="M">中</small></button>
+      <button data-map="large" title="160 × 80"><canvas aria-hidden="true"></canvas><b data-en="Valley">河谷</b><small data-en="L">大</small></button>
     </div>
     <div class="ranking">
       <div class="heading">
@@ -620,25 +628,25 @@ ${puzzle?require('../../competition/challenge').social(false):''}
 
 </section>
 <footer><a href="${url}">GitHub ↗</a><a href="${url}/archive/refs/heads/main.zip" data-en="Download ZIP">下载源码</a>
-  <a href="assets/font-licenses.txt" data-en="Font credits">字体许可</a>
   <span>PINEFRONT · S${no}</span></footer>
 </main>
 <dialog id="scoring">
   <form method="dialog"><button aria-label="关闭 · Close">×</button></form>
   <h2 data-en="Scoring">计分规则</h2>
-  ${season>1?'<p data-en="Destroy every enemy building, including construction sites. A time limit or simultaneous elimination ends in a draw.">摧毁敌方全部建筑（含地基）获胜。时限到或双方同时失去全部建筑，判为平局。</p>':''}
+  <p data-en="Destroy every enemy building, including construction sites. A time limit or simultaneous elimination ends in a draw.">摧毁敌方全部建筑（含地基）获胜。时限到或双方同时失去全部建筑，判为平局。</p>
   <h3 data-en="Ranked · 18 games per map">排位赛 · 每图 18 局</h3>
   <p data-en="Face Rush, Forge and Flank twice per seed, swapping sides. A win earns 1 point and a draw earns ½. Tied players share a rank.">与疾风、铁砧、游隼对战，三个种子各交换红蓝方打一轮。胜得 1 分，平得 0.5 分，同分并列。</p>
   <h3 data-en="Challenge Kestrel · 6 games per map">挑战红隼 · 每图 6 局</h3>
   <p data-en="Score more than 3 points against Kestrel to earn a ✓. Challenge points are separate from ranked scores.">与红隼交手 6 局，超过 3 分即攻擂成功，榜上标记 ✓。挑战分不计入排名。</p>
   ${exhibitionCount?'<h3 data-en="Showcase · Ember vs Tide">表演赛 · 赤矛 vs 潮汐</h3><p data-en="These head-to-head games do not count toward standings or duels.">两队直接交手，不计入排名或挑战分。</p>':''}
-  <p data-en="Kestrel, Bastion${season>2?', Starter, Ember and Tide':' and Starter'} are house bots. Submit a .bot.js to enter.">红隼、堡垒${season>2?'、新兵、赤矛和潮汐':'和新兵'}是官方选手。提交一个 .bot.js 文件就能参赛。</p>
+  <p data-en="Kestrel, Bastion, Starter, Ember and Tide are house bots. Submit a .bot.js to enter.">红隼、堡垒、新兵、赤矛和潮汐是官方选手。提交一个 .bot.js 文件就能参赛。</p>
   <a href="${enter}" data-en="How to enter ↗">查看参赛指南 ↗</a>
 </dialog>
 <script src="js/core/rng.js"></script><script src="js/core/sight.js"></script><script src="js/core/game.js"></script>
-<script src="js/ui/director.js"></script><script src="js/ui/field.js"></script><script src="js/ui/draw.js"></script>
+<script src="js/ui/director.js"></script>${scripts(stage)}
+<script src="js/ui/gallery.js"></script>
 <script src="js/ui/codex.js"></script>
 <script src="js/ui/foley.js"></script><script src="js/ui/score.js"></script><script src="js/ui/audio.js"></script>
-<script src="js/ui/valley.js"></script><script src="js/ui/atlas.js"></script><script src="js/ui/preview.js"></script>
+<script src="js/ui/valley.js"></script><script src="js/ui/preview.js"></script>
 <script>(${start.toString()})(${payload})</script></body></html>`;
 };

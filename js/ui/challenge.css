@@ -1,4 +1,4 @@
-/* Match the tournament's native pixel grid, including a single column on phones. */
+/* Match the championship layout, including a single column on phones. */
 header{height:108px}
 header .brand:hover{color:#fff3c6}
 header nav a{font-size:14px}
@@ -6,7 +6,7 @@ header nav a{font-size:14px}
 .desk{align-items:stretch}
 .left,.right{display:flex;flex-direction:column;gap:12px}
 .theater{width:100%}
-.fixture span{font:24px/1.25 var(--pixel);text-shadow:0 2px #11131e}
+.fixture span{font:700 21px/1.25 var(--display);text-shadow:0 2px #11131e}
 .fixture i{font:italic bold 19px var(--number);color:var(--gold)}
 #focus{touch-action:pan-y}
 #caption{position:absolute;top:9px;left:9px;font:600 13px/1.4 var(--number),"Microsoft YaHei";
@@ -18,12 +18,12 @@ header nav a{font-size:14px}
 #backbrief{flex:1;background:linear-gradient(110deg,#37242a,#1f2a32 80%);display:flex;flex-direction:column;justify-content:center}
 #backbrief.won{background:linear-gradient(110deg,#153834,#1f2a32 80%)}
 #backbrief>div,#actions{display:flex;align-items:center;justify-content:space-between;gap:6px}
-#verdict{color:#ffaf98;font:24px/1.25 var(--pixel)}
+#verdict{color:#ffaf98;font:700 21px/1.25 var(--display)}
 .won #verdict{color:#92e4b7}
 #tally{font:600 15px/1.35 var(--number),"Microsoft YaHei";color:var(--gold);white-space:nowrap}
 #insight{font-size:14px;margin-top:6px;color:#e0e7e5}
 .tactics{flex:1;display:flex;flex-direction:column;justify-content:center;position:relative;padding-bottom:22px}
-.tactics h2{color:#ffe1a2;font:30px/1.15 var(--pixel);margin:0 0 7px;text-shadow:0 2px #110e20}
+.tactics h2{color:#ffe1a2;font:30px/1.15 var(--display);margin:0 0 7px;text-shadow:0 2px #110e20}
 #settings{margin:13px 0 10px;border-top:1px solid #435461}
 #settings>div{display:grid;grid-template-columns:minmax(74px,1.5fr) 58px 1fr 1fr;align-items:center;
   padding:8px 0;gap:7px;border-bottom:1px solid #384953}

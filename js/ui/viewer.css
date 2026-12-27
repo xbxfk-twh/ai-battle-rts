@@ -39,7 +39,7 @@ header { justify-content:space-between; margin:0 0 12px; gap:10px }
 .brand svg { width:38px; height:34px; filter:drop-shadow(0 2px var(--ink)) }
 h1 { margin:0; font-size:23px; letter-spacing:2px; text-shadow:0 2px var(--ink) }
 .brand span { color:#9baab1; font:bold 13px var(--mono); letter-spacing:2px }
-a.brand h1 { font:24px/1 Pine,"Microsoft YaHei UI",sans-serif; color:#fff3c6; text-shadow:0 2px #a55a29,0 3px #351e27 }
+a.brand h1 { font:700 24px/1 Georgia,"Songti SC",SimSun,serif; color:#fff3c6; text-shadow:0 2px #a55a29,0 3px #351e27 }
 a.brand span { display:flex; align-items:center; gap:7px; color:var(--gold); font:13px/1.2 "Microsoft YaHei UI",system-ui,sans-serif; letter-spacing:1px }
 a.brand span::before {
   content:""; width:12px; height:10px; background:currentColor;
@@ -114,7 +114,7 @@ main[aria-busy] .map::after {
   content:"AI 正在对战…"; position:absolute; inset:0; display:grid; place-items:center; z-index:3;
   background:#10181ecc; color:var(--gold); font-size:18px; font-weight:bold;
 }
-.map canvas { display:block; width:100%; image-rendering:pixelated; cursor:crosshair; transform-origin:0 0; touch-action:pan-y }
+.map canvas { display:block; width:100%; image-rendering:auto; cursor:crosshair; touch-action:pan-y }
 .map canvas.zoomed { cursor:grab; touch-action:none }
 .map canvas.zoomed:active { cursor:grabbing }
 #orders { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; fill:none; filter:drop-shadow(0 1px 1px #131c21a8) }
@@ -123,6 +123,7 @@ main[aria-busy] .map::after {
 #orders .destination { stroke:#fff2b8; stroke-width:2; stroke-dasharray:4 5; stroke-linecap:round }
 #orders .flags { fill:#ffce59; stroke:#4c3319; stroke-width:1.5 }
 #radar {
+  shape-rendering:crispEdges;
   position:absolute; right:1%; bottom:2%; width:clamp(96px,17%,172px); height:auto;
   background:#537849eb; border:2px solid #dabe85; box-shadow:0 0 0 2px var(--ink);
   cursor:crosshair; touch-action:none; z-index:1;
@@ -140,7 +141,7 @@ main[aria-busy] .map::after {
 #inspect small { display:block; font-size:12px; color:#9fdcff; margin-top:3px }
 #inspect small:empty { display:none }
 #inspect.selected span { white-space:normal; line-height:1.35 }
-#marker { position:absolute; aspect-ratio:1; transform:translate(-50%,-50%); border:2px solid #ffeaa2; box-shadow:0 0 0 1px #0007 }
+#marker { position:absolute; border-radius:50%;aspect-ratio:1/.66; transform:translate(-50%,-50%); border:2px solid #ffeaa2; box-shadow:0 0 0 1px #0007 }
 #events { left:1%; bottom:2%; width:min(320px,96%); max-height:72%; padding:5px; overflow:auto; overscroll-behavior:contain; z-index:2; scrollbar-color:var(--bright) var(--ink) }
 #events button { width:100%; justify-content:flex-start; height:34px; border:0; background:none; box-shadow:none; font-size:inherit; padding:0 8px }
 #events button:hover,#events [aria-current] { background:#304453; box-shadow:inset 3px 0 var(--gold) }
@@ -512,3 +513,12 @@ body:has(#stage.expanded) { overflow:hidden }
   #radar { width:20%; min-width:63px; border-width:1px; opacity:.87 }
   #radar:active { opacity:1 }
 }
+#models {color:#ffdb97;background:#334449}
+#orbit {position:absolute;bottom:2%;left:1%;display:flex;gap:1px;opacity:.84}
+#orbit:hover,#orbit:focus-within{opacity:1}
+#orbit button{font:20px/1 Georgia,serif;min-width:31px;padding:0 5px;height:30px;color:#fff1d5;border:1px solid #c1ab804f;clip-path:none;background:#0c1a27df;box-shadow:none}
+#orbit [data-turn="0"]{font:12px/1 "Microsoft YaHei UI",sans-serif}
+#orbit button:hover{background:#34515c}
+@media(max-width:1120px){#sizes small{display:none}}
+@media(max-width:615px){#orbit button{min-width:25px;height:25px}#sizes button{font-size:12px}}
+@media(max-height:520px) and (orientation:landscape){#sizes{gap:0}#sizes button{height:25px}#sizes small{display:none}}

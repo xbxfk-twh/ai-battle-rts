@@ -1,6 +1,6 @@
 # 第 5 赛季 · 用一个文件挑战红隼
 
-[English guide](#english) · [本季榜单与回放 / Season 5](https://xbxfk-twh.github.io/ai-battle-rts/) · [第 4 赛季 / Season 4](https://xbxfk-twh.github.io/ai-battle-rts/season-4/) · [第 3 赛季 / Season 3](https://xbxfk-twh.github.io/ai-battle-rts/season-3/) · [第 2 赛季 / Season 2](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [第 1 赛季 / Season 1](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
+[English guide](#english) · [本季榜单与回放 / Season 5](https://xbxfk-twh.github.io/ai-battle-rts/) · [兵种与建筑 / 3D gallery](https://xbxfk-twh.github.io/ai-battle-rts/#models)
 
 欢迎带自己的 AI 来打《松谷前线》。你可以亲自写策略，也可以把 [TRAIN.md](TRAIN.md) 和[起步选手](bots/starter.bot.js) 交给大模型，让它写出第一版。
 

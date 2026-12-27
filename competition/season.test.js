@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {entry,entrants,fixtures,standings,features,publish,selectFeatures,addArchive,loadLog,judge}=require('./season');
+const {entry,entrants,fixtures,standings,features,publish,selectFeatures,loadLog,judge}=require('./season');
 const {render}=require('../arena');
 const {collect}=require('./submission');
 const puzzle=require('../js/ui/challenge');
@@ -128,8 +128,7 @@ test('each battlefield has a local featured replay and all required viewer files
   assert.ok(fs.statSync(path.join(folder,'js/ui/audio.css')).isFile());
   for(const [,src] of html.matchAll(/<script src="([^"]+)"/g))
     assert.ok(fs.statSync(path.join(folder,src)).isFile());
-  for(const asset of ['pine.woff','font-licenses.txt'])
-    assert.ok(fs.statSync(path.join(folder,'assets',asset)).isFile());
+  assert.ok(fs.statSync(path.join(folder,'assets','three.js')).isFile());
 });
 
 test('one-setting puzzles replay genuine losses and accept only advertised choices',()=>{
@@ -180,7 +179,7 @@ test('season 5 publishes a complete puzzle only alongside its three challenge re
   assert.match(home,/<a id="puzzle-link" href="challenge.html"/);
   const html=fs.readFileSync(path.join(folder,'challenge.html'),'utf8');
   assert.match(html,/test\/rts\/issues\/1/);
-  for(const name of ['assets/duel.png','assets/pine.woff','js/ui/audio.css','js/ui/challenge.js'])
+  for(const name of ['assets/duel.png','assets/three.js','js/ui/audio.css','js/ui/challenge.js'])
     assert.ok(fs.statSync(path.join(folder,name)).isFile());
   for(const [,src] of html.matchAll(/<script src="([^"]+)"/g))
     assert.ok(fs.statSync(path.join(folder,src)).isFile());
@@ -196,41 +195,15 @@ test('a single entrant can preview a real game on each map without house fixture
   }
 });
 
-test('first-season links keep pointing to the old rules after a season change',t=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'pine-archive-'));
-  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
-  const folder=path.join(tmp,'new'), old=path.join(tmp,'old'), href='games/small-51-a-b.html';
-  fs.mkdirSync(path.join(old,'games'),{recursive:true});
-  fs.writeFileSync(path.join(old,'scores.json'),JSON.stringify({season:1,games:[{href}]}));
-  fs.writeFileSync(path.join(old,href),'original');
-  addArchive(folder,old);
-  assert.equal(fs.readFileSync(path.join(folder,'season-1',href),'utf8'),'original');
-  assert.ok(fs.readFileSync(path.join(folder,href),'utf8').includes('../season-1/'+href));
-  const prev=path.join(tmp,'prev'), second='matches/small-51-a-b.html';
-  fs.mkdirSync(path.join(prev,'matches'),{recursive:true});
-  fs.writeFileSync(path.join(prev,'scores.json'),JSON.stringify({season:2,games:[{href:second}]}));
-  fs.writeFileSync(path.join(prev,second),'original v4');
-  addArchive(folder,prev,2);
-  assert.equal(fs.readFileSync(path.join(folder,'season-2',second),'utf8'),'original v4');
-  assert.ok(fs.readFileSync(path.join(folder,second),'utf8').includes('../season-2/'+second));
-  const v5=path.join(tmp,'s3'), third='matches3/small-51-ember-tide.html';
-  fs.mkdirSync(path.join(v5,'matches3'),{recursive:true});
-  fs.writeFileSync(path.join(v5,'scores.json'),JSON.stringify({season:3,archive:true,games:[{href:third}]}));
-  fs.writeFileSync(path.join(v5,'index.html'),'<a href="season-2/index.html">S2</a>');
-  fs.writeFileSync(path.join(v5,third),'original v5');
-  addArchive(folder,v5,3);
-  assert.equal(fs.readFileSync(path.join(folder,'season-3',third),'utf8'),'original v5');
-  assert.match(fs.readFileSync(path.join(folder,'season-3/index.html'),'utf8'),/href="\.\.\/season-2\//);
-  assert.ok(fs.readFileSync(path.join(folder,third),'utf8').includes('../season-3/'+third));
-  const v6=path.join(tmp,'s4'), fourth='matches4/medium-52-ember-tide.html';
-  fs.mkdirSync(path.join(v6,'matches4'),{recursive:true});
-  fs.writeFileSync(path.join(v6,'scores.json'),JSON.stringify({season:4,archive:true,games:[{href:fourth}]}));
-  fs.writeFileSync(path.join(v6,'index.html'),'<a href="season-3/index.html">S3</a>');
-  fs.writeFileSync(path.join(v6,fourth),'original v6');
-  addArchive(folder,v6,4);
-  assert.equal(fs.readFileSync(path.join(folder,'season-4',fourth),'utf8'),'original v6');
-  assert.ok(fs.readFileSync(path.join(folder,fourth),'utf8').includes('../season-4/'+fourth));
-  assert.ok(fixtures(entrants()).every(g=>g.href.startsWith('matches5/')));
+test('the site and standalone viewer use the same 3D runtime',()=>{
+  const {replay,stage}=require('./runtime');
+  assert.equal(new Set(replay).size,replay.length);
+  assert.equal(stage[0],'assets/three.js');
+  assert.equal(stage.at(-1),'js/3d/stage.js');
+  const html=render({size:'medium',players:['a','b']},true);
+  for(const asset of stage)assert.ok(html.includes('src="../'+asset+'"'));
+  assert.doesNotMatch(html,/js\/ui\/(?:field|draw)\.js/);
+  assert.ok(html.includes('id="models"'));
 });
 
 test('the AI Lab export reproduces every order when evaluated by the competition referee',async t=>{

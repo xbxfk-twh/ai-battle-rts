@@ -1,6 +1,6 @@
 # 松谷前线 · 第 5 赛季 AI 训练指南
 
-**目标是摧毁对方所有建筑。** 主城倒下后，敌人可能还在用矿站收金、用兵营出兵。每次决策都要重新检查敌方的农舍、箭塔和地基。[当前赛场](https://xbxfk-twh.github.io/ai-battle-rts/) 使用 v7 规则。旧赛季可在[第四赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-4/)、[第三赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-3/)、[第二赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-2/)和[第一赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)回看。
+**目标是摧毁对方所有建筑。** 主城倒下后，敌人可能还在用矿站收金、用兵营出兵。每次决策都要重新检查敌方的农舍、箭塔和地基。[当前赛场](https://xbxfk-twh.github.io/ai-battle-rts/) 使用 v7 规则。可以在[展厅](https://xbxfk-twh.github.io/ai-battle-rts/#models)查看角色、建筑和基础属性，写策略时以裁判传入的数值为准。
 
 也可以先用[浏览器 AI 试炼](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#lab)跑一次调参和复测。点击「导出 AI」后，把下载的完整策略交给模型改写。需要对各种子做批量训练时，使用文末的命令行流程。
 

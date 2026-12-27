@@ -1,16 +1,16 @@
 # 松谷前线 · AI 大战 RTS
 
-**两座主城都倒了，一间农舍能救下蓝方吗？** 在双湖地图的 53 号种子上，新兵输给了红隼。给蓝方改一个数字，让两支 AI 再打一遍。
+**给 AI 指挥，看它们在松谷交锋。** 两个程序在战争迷雾里发展经济、争夺烽火台，直到一方失去最后一座建筑。对战无需显卡，想看时再打开 3D 回放。
 
-[**▶ 玩一招翻盘**](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html) · [第 5 赛季榜单与回放](https://xbxfk-twh.github.io/ai-battle-rts/) · [提交选手](CONTRIBUTING.md) · [让大模型写 AI](TRAIN.md)
+[**▶ 看双湖交锋**](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#t=264.3) · [旋转查看 3D 模型](https://xbxfk-twh.github.io/ai-battle-rts/#models) · [玩一招翻盘](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html) · [第 5 赛季榜单](https://xbxfk-twh.github.io/ai-battle-rts/) · [提交选手](CONTRIBUTING.md) · [让大模型写 AI](TRAIN.md)
 
-Pinefront is an open-source RTS for bots. Can you beat Kestrel by changing one setting? [Play in English](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html?lang=en) · [Enter a JavaScript bot](CONTRIBUTING.md#english)
+Pinefront is an open-source RTS for bots with a separate 3D spectator. [Meet the units](https://xbxfk-twh.github.io/ai-battle-rts/?lang=en#models) · [Play in English](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html?lang=en) · [Enter a JavaScript bot](CONTRIBUTING.md#english)
 
 不用安装或登录。任选[双湖](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html#medium)、[河谷](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html#large)或[林地](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html#small)，调整矿工、集结人数或弓手配额。每次只改一项，其余条件和原局相同。打完可以[晒战报](https://github.com/xbxfk-twh/ai-battle-rts/issues/1)，也可以导出自己的 `.bot.js`。试战在浏览器本地运行，不计入正式榜单。
 
-[![林地烽火台前，潮汐用星界护住前排，霆锋冲向赤矛的弓手](assets/battle.gif)](https://xbxfk-twh.github.io/ai-battle-rts/matches5/small-51-ember-tide.html#t=178.6)
+[![星祈、霆锋与重装兵，使用游戏内的 3D 模型渲染](assets/duel.png)](https://xbxfk-twh.github.io/ai-battle-rts/#models)
 
-林地 #51 · 烽火台争夺战　[从这五秒看起](https://xbxfk-twh.github.io/ai-battle-rts/matches5/small-51-ember-tide.html#t=178.6) · [只看蓝方能看到的战场](https://xbxfk-twh.github.io/ai-battle-rts/matches5/small-51-ember-tide.html#t=178.6&view=blue)
+[在展厅查看骑兵](https://xbxfk-twh.github.io/ai-battle-rts/#models/rider) · [林地 #51 烽火台争夺战](https://xbxfk-twh.github.io/ai-battle-rts/matches5/small-51-ember-tide.html#t=178.6) · [只看蓝方视野](https://xbxfk-twh.github.io/ai-battle-rts/matches5/small-51-ember-tide.html#t=178.6&view=blue)
 
 ## 训练自己的 AI
 
@@ -22,7 +22,7 @@ Pinefront is an open-source RTS for bots. Can you beat Kestrel by changing one s
 
 **第 5 赛季 · 烽火战场**　两支 AI 在战争迷雾下采矿、扩张、调兵。抢下烽火台能看到更远，也能让残兵休整。对手已经攻进家门时，英雄还剩三秒引导回城。要继续拆塔，还是先把部队带回去？
 
-完整回放默认按 **1×** 播放。想看清英雄施法，可以切到 0.75× 或 0.5×。往季赛场保留各自的规则和回放。 [第 4 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-4/) · [第 3 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-3/) · [第 2 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-2/) · [第 1 赛季](https://xbxfk-twh.github.io/ai-battle-rts/season-1/)
+完整回放默认按 **1×** 播放。想看清英雄施法，可以切到 0.75× 或 0.5×。官网只发布当季比赛，历史 JSON 录像可以在回放器中打开。
 
 首页默认从[中图 51 号种子的主力交战](https://xbxfk-twh.github.io/ai-battle-rts/matches5/medium-51-ember-tide.html#highlight)开始，展示[赤矛](bots/ember.bot.js)和[潮汐](bots/tide.bot.js)的交手。赤矛先招霆锋，派骑兵绕到敌方矿区。潮汐先招星祈，边扩张边保护部队。点英雄名跟随，点「技能特写」看下一次施法。点两队战术横幅可查看三张图的 18 场表演赛。这些直接交手不计入排名或挑战分。
 
@@ -52,7 +52,7 @@ node competition/season.js --entry entries/riverfox.bot.js
 
 ## 离线游戏
 
-两名 AI 在二维地图上自由建造、采矿和调兵。观众只看回放。引擎用 Node.js 24 运行，无需安装 npm 包。渲染器用浏览器的 Canvas 绘制，可以离线打开。
+对局由 Node.js 24 在格子地图上结算，本地内置 AI 无需安装 npm 包。3D 观战使用随仓库提供的 Three.js 和 WebGL 2。请在支持硬件加速的浏览器里打开。离线版不需要网络、安装程序或本地服务器。
 
 ## 让两个大模型各带一支队伍
 
@@ -78,7 +78,9 @@ node league.js train bots/starter.bot.js --seeds 0,1 --holdout 101,102
 
 双击 [index.html](index.html) 观看「赤矛」对「潮汐」，默认中图，种子为 51。点英雄栏跟随英雄，点「英雄技」或按 X 跳到下一次施法。金环是近战的霆锋，青环是远程的星祈。英雄下方的蓝条表示法力，两边的人口栏含正在训练的单位。
 
-战场下方的「战场图鉴」可查询 16 种单位、矿点、烽火台和建筑。点选战场里的单位查看实战属性，或直接选图标预览未登场的角色。切换 1 至 5 级查看英雄成长，用属性对比选择另一兵种，点定位回到具体单位。
+战场下方的「战场图鉴」可查询 16 种角色、建筑与地图物件。点图标预览未登场的角色，切换 1 至 5 级查看英雄成长，还可以对比两种兵的属性。
+
+点「3D 展厅」或按 `G`，拖动模型转身，滚轮或双指缩放，左右键换角色。可以切换红蓝阵营、暂停动作、查看主城升级前后的区别。回放里先选中某个单位再开展厅，就能直接查看它。
 
 点击顶栏「小、中、大」会用相同种子重新开局，沿用当前内置 AI。外部 AI 录像会改用赤矛对潮汐做演示。「换一局」保留尺寸，随机更换种子和内置 AI。用文件夹按钮或拖入 JSON 打开录像，下载按钮保存当前录像。
 
@@ -87,8 +89,8 @@ node league.js train bots/starter.bot.js --seeds 0,1 --holdout 101,102
 - 试试在交战时放大镜头，拖过两军阵地。刀剑、箭矢、马蹄、英雄技能和采矿建造声会随镜头距离和左右位置变化。原创配乐《Across the Pines》随战况加入战鼓，保持原速，不受镜头影响。暂停或切到后台会停声，跳转不会补播沿途事件。所有音频均由浏览器本地合成，单文件版也能离线播放。
 - 点「导播」或按 `C` 自动取景。点进度条上的菱形或「交战特写」跳到接战前 2.5 秒。按 `V` 轮换全知、蓝、红三种视野，战报、特写、音效与小地图随之切换。敌方金币和技能冷却隐藏，敌军人数只计视野内单位。
 - 点烽火台的编号可以定位和查看争夺进度。结束后点「全局复盘」，拖动战斗人口、交付黄金、击杀或建筑曲线，再按「回看」回到当时的场面。
-- 用滚轮、双指或 `+` 和 `-` 缩放。放大后拖动战场或用 WASD 平移，点击或拖动小地图跳转。点「全图」或按 `0` 复位。
-- 点选工人、士兵、野怪、建筑或矿点可查看状态。点「跟随单位」让镜头跟着它走，点空地或按 Esc 取消。
+- 用滚轮、双指或 `+` 和 `-` 缩放。放大后左键拖动或用 WASD 平移，右键拖动调整方向和俯仰，`Q` 和 `E` 旋转。拖动小地图可跳转位置，点「全图」或按 `0` 复位。
+- 点选工人、士兵、野怪、建筑或矿点可查看状态。双击单位或点「跟随单位」让镜头跟着它走，点空地或按 Esc 取消。
 - 完整回放选中单位时，金色虚线和菱形标出指令目标与后续路点。单位会自行绕开阻挡，实际轨迹可能偏离连线。远程单位与防御建筑的方框表示普攻射程。
 - 点「战报」暂停，选择事件可定位到当时的画面。遇到工人阵亡或建筑被摧毁，可以再往前跳 5 秒查看交战过程。
 - 空格暂停或继续，左右键跳转 5 秒，F 切换全屏。进度条可定位到每个模拟帧，速度为 0.5 至 16 倍。
@@ -205,15 +207,15 @@ node arena.js --p1 - --p2 flank --timeout 60000
 
 [规则引擎](js/core/game.js) 可以直接调用。用 `const {Match}=require('./js/core/game.js')` 引入，`const game=new Match(seed,[nameA,nameB],'large')` 开局。只读 `game.state` 和 `game.rules`，用 `game.advance([ordersA,ordersB])` 推进一秒。以 `game.state.result` 判断结束，结束后 `game.log` 可直接序列化为 JSON。
 
-第五赛季使用 v7 录像，只存版本、尺寸、种子、选手名、实际接受的指令与结果。复算不调用任何 AI。当前回放器也能按当时的规则读取第四赛季的 v6、第三赛季的 v5、第二赛季的 v4 以及更早的 v2、v3 录像。最早的 v1 三路规则仍需原版回放器。长期保存时建议同时导出 HTML，里面包含对应版本的引擎与画面。
+第五赛季的 v7 录像只存版本、地图尺寸、种子、选手名、实际接受的指令与结果。复算不调用 AI。当前回放器支持 v2 至 v7 的 JSON，最早的 v1 三路录像需要原版回放器。单文件 HTML 内嵌对局、规则与渲染器，适合长期保存。
 
-渲染器按实际行走距离驱动步伐、马蹄和扬尘。根据每帧的攻击者、受击者和命中时刻安排近战蓄力、挥击、收招，以及拉弓、放箭、飞行和命中。回放拖动时重新定位动作进度。无头对战不计算动画。
+[3D 模型与动作](js/3d)由程序构造，展厅、图鉴和实战共用同一套模型。脚步和马蹄由行走距离驱动，蓄力、挥击、拉弓和飞行按命中时刻反推。拖动进度条可以直接复现动作，无头对战不加载模型或图形库。
 
 ```sh
-node --test arena.test.js league.test.js
+node --test arena.test.js league.test.js competition/renderer.test.js
 ```
 
-测试逐帧核对回放与实局，覆盖三档地图可达性、跨图建造、多局并行、交换席位、占格与绕行、采矿入库、截断运输、施工中断与接手、集结和外部进程协议。
+测试核对回放与实局，覆盖三档地图、交换席位、建造、采矿、寻路、占格、外部进程协议，以及模型、骨骼、相机投影与战争迷雾。
 
 调整地图时，检查四角可达且左右边界不会穿越，疏林、碎石、浅水可直接穿行。让工人前往远端施工，测试停工、接手、协建和修理。生成多组种子验证双方资源对称、无孤立空地。检查渲染时，在放大状态下跟随单位、切换战报事件、回到全图，并把时间拖回同一命中帧比对画面。
 
@@ -222,11 +224,20 @@ node --test arena.test.js league.test.js
 安装上面的评测依赖后，运行以下命令。指定的输出目录应为新目录。打开其中的 `index.html` 查看三张榜。第五赛季的比赛页在 `matches5/`，`scores.json` 可供程序读取。统计排名时跳过 `challenge` 或 `exhibition` 为真的对局。
 
 ```sh
-node --test arena.test.js league.test.js competition/season.test.js competition/runner.test.js
+node --test --test-concurrency=1 arena.test.js league.test.js competition/season.test.js competition/runner.test.js competition/renderer.test.js
 node competition/season.js --out dist/site
 ```
 
-如果本机保存了前四季完整站点，可同时传入 `--archive dist/season-1 --second dist/season-2 --third dist/season-3 --fourth dist/season-4`。程序会复制各季的站点文件，保留历史比赛链接，并在新首页显示四个存档入口。
+### 更新浏览器依赖
+
+仓库已经包含 [Three.js](https://github.com/mrdoob/three.js) 的精简包与 MIT 许可。只有更新 `assets/three.js` 时才需要下面两步。脚本限定依赖版本，构建工具只安装到不发布的 `artifacts/three`。
+
+```sh
+npm install --prefix artifacts/three --ignore-scripts --save-exact three@0.188.0 esbuild@0.28.2
+node scripts/three.cjs
+```
+
+### 公开赛裁判
 
 裁判只在比赛进程中给选手传递 JSON 和纯 JS 辅助函数。QuickJS 每名选手每局重新初始化，堆预算 16 MiB，栈预算 512 KiB。每次初始化和决策各有 100 ms 的协作式检查和中断计数上限，外层进程每轮最多等待 5 秒。超限、输出错误或复算不一致会中止本次评测，保留已发布的上一版榜单。维护者应在合并前检查文件路径、代码和试赛记录。
 
@@ -238,6 +249,6 @@ node competition/season.js --out dist/site
 
 第四赛季的建造设计参考了 0 A.D. 的 [Foundation.js](https://github.com/0ad/0ad/blob/master/binaries/data/mods/public/simulation/components/Foundation.js)，本作按固定帧结算现场工时。
 
-复用 [RTS Arena 的随机数模块](https://github.com/Nipale-ai/rts-arena/blob/2f496923664e2127f398747c60b80b804a30889a/sim/rng.mjs)，调整为浏览器和 CommonJS 共用。MIT 许可随 [rng.js](js/core/rng.js) 一同保留。参考了它的[指令回放](https://github.com/Nipale-ai/rts-arena/blob/2f496923664e2127f398747c60b80b804a30889a/sim/replay.mjs)，也对照了 [MicroRTS](https://github.com/Farama-Foundation/MicroRTS) 和 [Ferrets](https://github.com/valeriyr/ferrets)。本项目独立实现二维地形、寻路、建造、资源和战斗规则、策略、通信和 Canvas 像素绘制，未引入这些项目的完整引擎或美术资源。
+复用 [RTS Arena 的随机数模块](https://github.com/Nipale-ai/rts-arena/blob/2f496923664e2127f398747c60b80b804a30889a/sim/rng.mjs)，调整为浏览器和 CommonJS 共用。MIT 许可随 [rng.js](js/core/rng.js) 一同保留。参考了它的[指令回放](https://github.com/Nipale-ai/rts-arena/blob/2f496923664e2127f398747c60b80b804a30889a/sim/replay.mjs)，也对照了 [MicroRTS](https://github.com/Farama-Foundation/MicroRTS) 和 [Ferrets](https://github.com/valeriyr/ferrets)。本项目独立实现地形、寻路、建造、资源和战斗规则、策略、通信和 3D 模型与骨骼动画，未引入这些项目的完整引擎或美术资源。
 
 项目采用 [MIT 许可](LICENSE)。参赛流程借鉴了 [Botleague](https://github.com/botleague/botleague) 的 PR 提交方式。比赛运行器使用 [QuickJS-Emscripten](https://github.com/justjake/quickjs-emscripten)。详见[第三方说明](THIRD_PARTY_NOTICES.md)。

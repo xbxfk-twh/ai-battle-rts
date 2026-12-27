@@ -117,11 +117,7 @@ function publish(folder,data,clips) {
     }
     fs.writeFileSync(path.join(folder,'challenge.html'),puzzle);
   }
-  for (const name of ['assets/pine.woff','assets/font-licenses.txt','js/core/rng.js','js/core/sight.js','js/core/game.js','js/core/tactics.js','js/core/bots.js',
-    'bots/ember.bot.js','bots/tide.bot.js','bots/kestrel.bot.js','bots/bastion.bot.js','bots/starter.bot.js',
-    'js/ui/review.js','js/ui/lab.js','js/ui/lab.css','js/ui/director.js','js/ui/preview.js','js/ui/valley.js','js/ui/atlas.js',
-    'js/ui/audio.js','js/ui/foley.js','js/ui/score.js','js/ui/audio.css',
-    'js/ui/viewer.js','js/ui/viewer.css','js/ui/field.js','js/ui/draw.js','js/ui/codex.js','js/ui/codex.css']) {
+  for (const name of ['js/ui/preview.js',...require('./runtime').replay]) {
     const dest=path.join(folder,name);
     fs.mkdirSync(path.dirname(dest),{recursive:true});
     fs.copyFileSync(path.join(root,name),dest);
@@ -132,12 +128,12 @@ function publish(folder,data,clips) {
 
 async function main(args) {
   const str={type:'string'};
-  const {values:v}=parseArgs({args,options:{entry:str,check:str,out:str,jobs:str,archive:str,second:str,third:str,fourth:str,
+  const {values:v}=parseArgs({args,options:{entry:str,check:str,out:str,jobs:str,
     part:str,merge:str,help:{type:'boolean',short:'h'}}});
   if (v.help) return console.log([
     'node competition/season.js --check entries/login.bot.js   (one match)',
     'node competition/season.js --entry entries/login.bot.js   (practice season)',
-    'node competition/season.js [--out NEW_FOLDER] [--jobs 2] [--archive S1 --second S2 --third S3 --fourth S4]',
+    'node competition/season.js [--out NEW_FOLDER] [--jobs 2]',
     'CI: --part small --out parts/small (repeat per map), then --merge parts --out site'
   ].join('\n'));
   if (v.entry!==undefined && v.check!==undefined) throw Error('Choose either --entry or --check');
@@ -179,37 +175,9 @@ async function main(args) {
   await Promise.all(Array.from({length:jobs},run));
   if (v.part) return;
   const boards=standings(players,games);
-  if (v.archive) addArchive(folder,path.resolve(v.archive));
-  if (v.second) addArchive(folder,path.resolve(v.second),2);
-  if (v.third) addArchive(folder,path.resolve(v.third),3);
-  if (v.fourth) addArchive(folder,path.resolve(v.fourth),4);
-  publish(folder,{repo,season:5,seeds,players:players.map(({file,...p})=>p),boards,games,archive:!!(v.archive&&v.second&&v.third&&v.fourth)},clips);
+  publish(folder,{repo,season:5,seeds,players:players.map(({file,...p})=>p),boards,games},clips);
   console.log('Report:',path.join(folder,'index.html'));
   for (const size of maps) console.log(size,boards[size].map(r=>r.id+' '+r.points+'/18').join(', '));
 }
 if (require.main===module) main(process.argv.slice(2)).catch(err=>{console.error(err.message);process.exitCode=1;});
-// Keep old links stable with the rules and renderer shipped in that season.
-function addArchive(folder,archive,season=1) {
-  const old=JSON.parse(fs.readFileSync(path.join(archive,'scores.json'),'utf8'));
-  const dir=[null,'games','matches','matches3','matches4'][season],pattern=new RegExp('^'+dir+'/[a-z0-9-]+\\.html$');
-  if (![1,2,3,4].includes(season)||old.season!==season||!old.games.every(g=>pattern.test(g.href)))
-    throw Error('Expected the season '+season+' site');
-  const dest=path.join(folder,'season-'+season);
-  // A locally assembled archive may already include the older sites. Avoid
-  // recursively nesting those pages every season.
-  fs.cpSync(archive,dest,{recursive:true,filter:src=>{
-    const top=path.relative(archive,src).split(path.sep)[0];
-    return !top||[dir,'index.html','scores.json','assets','js','bots'].includes(top);
-  }});
-  const index=path.join(dest,'index.html');
-  if (old.archive&&fs.existsSync(index)) {
-    const page=fs.readFileSync(index,'utf8').replace(/href="season-(\d+)\//g,'href="../season-$1/');
-    fs.writeFileSync(index,page);
-  }
-  fs.mkdirSync(path.join(folder,dir));
-  for (const {href} of old.games) {
-    const url='../season-'+season+'/'+href;
-    fs.writeFileSync(path.join(folder,href),`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${url}"><a href="${url}">第 ${season} 赛季回放</a>`);
-  }
-}
-module.exports={entry,entrants,fixtures,standings,judge,features,publish,selectFeatures,addArchive,loadLog};
+module.exports={entry,entrants,fixtures,standings,judge,features,publish,selectFeatures,loadLog};

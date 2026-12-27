@@ -6,6 +6,7 @@
 <title>松谷前线 · AI 对战回放</title>
 <link rel="stylesheet" href="js/ui/viewer.css">
 <link rel="stylesheet" href="js/ui/codex.css">
+<link rel="stylesheet" href="js/ui/gallery.css">
 <link rel="stylesheet" href="js/ui/audio.css">
 <link rel="stylesheet" href="js/ui/lab.css">
 </head>
@@ -63,6 +64,7 @@
       <span>PINEFRONT</span>
     </div>
     <div id="sizes" role="group" aria-label="按地图尺寸新开内置 AI 对战">
+      <button id="models" aria-haspopup="dialog" aria-keyshortcuts="G" title="旋转查看模型和动作（G）">3D 展厅</button>
       <button id="lab" title="设置 AI 的打法，试训并导出参赛程序">AI 试炼</button>
       <button data-size="small" title="在小地图新开一局内置 AI 对战">小<small>72×36</small></button>
       <button data-size="medium" title="在中地图新开一局内置 AI 对战">中<small>112×56</small></button>
@@ -83,7 +85,7 @@
       <div class="team red"></div>
     </div>
     <div class="map">
-      <canvas width="1792" height="896" aria-label="战场。滚轮或双指缩放，放大后拖动地图，点选查看属性，双击跟随或放大。"></canvas>
+      <canvas width="1792" height="896" aria-label="战场。滚轮或双指缩放，放大后左键拖动，右键旋转，点选查看属性，双击跟随或放大。"></canvas>
       <svg id="orders" aria-hidden="true">
         <path class="reach"/><path class="destination"/><path class="flags"/>
       </svg>
@@ -92,7 +94,7 @@
         <g stroke-linecap="round" stroke-width="1.5"><path stroke="#7dcfff"/><path stroke="#ff8177"/><path stroke="#ebd7b6"/><path stroke="#ffcc49"/></g>
         <path class="heroes blue"/><path class="heroes red"/>
         <path id="radar-posts" stroke="#201c16" stroke-width=".5" fill="#ffe09a"/>
-        <rect stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" fill="#ffffff15"/>
+        <polygon stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" fill="#ffffff15"/>
       </svg>
       <div id="watch-tools" hidden>
         <div id="post-list" aria-label="跳转至烽火台"></div>
@@ -103,6 +105,11 @@
       </div>
       <div id="cast" hidden></div>
       <button id="follow" hidden aria-pressed="false">跟随单位</button>
+      <div id="orbit" hidden>
+        <button data-turn="-1" aria-label="向左旋转（Q）" title="向左旋转（Q）">↶</button>
+        <button data-turn="0" title="恢复默认角度。右键拖动战场可自由旋转和俯仰">归正</button>
+        <button data-turn="1" aria-label="向右旋转（E）" title="向右旋转（E）">↷</button>
+      </div>
       <div id="marker" hidden></div>
       <div id="inspect" hidden><strong></strong><b></b><span></span><small></small></div>
       <div id="result" hidden><strong></strong><span></span><button id="review">全局复盘</button></div>
@@ -131,7 +138,7 @@
     <footer>
       <button id="journal" aria-expanded="false" aria-controls="events">战报</button>
       <span id="news"></span>
-      <span class="help">点选查看 · 双击跟随</span>
+      <span class="help">双击跟随 · 右键旋转</span>
       <div class="shots">
         <button id="spells" title="跳到下次英雄施法（X）" hidden>英雄技</button>
         <button id="clash" title="放大下一场交战，以 1× 或更慢速度播放。最后一场后回到第一场"><span>交战</span>特写</button>
@@ -187,8 +194,22 @@
 <script src="bots/starter.bot.js"></script>
 <script src="js/core/bots.js"></script>
 <script src="js/ui/director.js"></script>
-<script src="js/ui/field.js"></script>
-<script src="js/ui/draw.js"></script>
+<script src="assets/three.js"></script>
+<script src="js/3d/forge.js"></script>
+<script src="js/3d/arms.js"></script>
+<script src="js/3d/faces.js"></script>
+<script src="js/3d/wild.js"></script>
+<script src="js/3d/units.js"></script>
+<script src="js/3d/motion.js"></script>
+<script src="js/3d/towns.js"></script>
+<script src="js/3d/grove.js"></script>
+<script src="js/3d/studio.js"></script>
+<script src="js/3d/land.js"></script>
+<script src="js/3d/lens.js"></script>
+<script src="js/3d/signals.js"></script>
+<script src="js/3d/stage.js"></script>
+<script src="js/ui/valley.js"></script>
+<script src="js/ui/gallery.js"></script>
 <script src="js/ui/codex.js"></script>
 <script src="js/ui/foley.js"></script>
 <script src="js/ui/score.js"></script>
