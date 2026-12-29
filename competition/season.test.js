@@ -228,3 +228,45 @@ test('the AI Lab export reproduces every order when evaluated by the competition
   const {log}=await judge({specs,blue:players[0],red:players[1],size,seed});
   assert.deepEqual(log,bots.demo(seed,players,size,params));
 });
+
+test('the last farm changes one legal coordinate and lets the same two policies finish',t=>{
+  const stage=require('../js/ui/farm'),game=require('../js/core/game');
+  const log=bots.demo(53,['ember','tide'],'medium');
+  const before=JSON.stringify(log);
+  assert.equal(stage.accepts(log),true);
+  assert.throws(()=>stage.play(log,'2'));
+  assert.throws(()=>stage.play({...log,seed:52},1));
+  for(const n of [0,2,1,0]){
+    const run=stage.play(log,n);
+    const change=log.orders.findIndex(([tick])=>tick===3210);
+    const expected=structuredClone(log.orders.slice(0,change+1));
+    expected[change][1].find(c=>c[0]==='build'&&c[1]===127)[4]+=n;
+    assert.deepEqual(run.orders.slice(0,change+1),expected);
+    assert.equal(JSON.stringify(log),before);
+    if(!n)assert.deepEqual(run,log);
+    const {frames,result}=watch.record(run);
+    assert.equal(result.winner,n===2?0:1);
+    assert.equal(result.tick,n===2?3369:3345);
+    const lost=frames.findIndex(s=>s.tick>3210&&!s.units.some(u=>u.id===127));
+    assert.equal(lost,[3285,3291,-1][n]);
+    if(n!==2)assert.ok(frames[lost].hits.some(([a,b])=>a===109&&b===127));
+    else {
+      assert.ok(frames[3343].buildings.some(b=>b.kind==='farm'&&b.x===6&&b.y===42&&b.left>0));
+      assert.equal(frames[3348].teams[0].buildings,2);
+      assert.equal(frames[3349].teams[0].buildings,1);
+      assert.equal(frames.at(-1).buildings[0].left,54);
+    }
+    assert.deepEqual(game.replay(run).result,result);
+  }
+  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'pine-farm-'));
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+  const players=entrants().filter(p=>p.house);
+  const games=fixtures(players).filter(g=>features.has(g.href));
+  const data={repo:'https://github.com/test/rts',season:7,players,games,boards:{},seeds:[51,52,53]};
+  publish(folder,data,{medium:{href:stage.home,log}});
+  const html=fs.readFileSync(path.join(folder,'farm.html'),'utf8');
+  for(const [,src] of html.matchAll(/(?:src|href)="((?:js|assets|bots)\/[^"]+)"/g))
+    assert.ok(fs.statSync(path.join(folder,src)).isFile());
+  assert.doesNotMatch(html,/href="challenge.html"/);
+  assert.match(fs.readFileSync(path.join(folder,'index.html'),'utf8'),/id="farm-link" href="farm.html"/);
+});

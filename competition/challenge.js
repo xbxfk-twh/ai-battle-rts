@@ -20,8 +20,12 @@ function social(puzzle) {
 }
 
 // Private practice schedules do not necessarily include the three house games.
-function render({games,repo,season}) {
-  if(season!==7||!missions.every(m=>games.some(g=>g.challenge&&g.href===m.href&&g.winner===1)))return '';
+function available({games,season}) {
+  return season===7&&missions.every(m=>games.some(g=>g.challenge&&g.href===m.href&&g.winner===1));
+}
+
+function render({games,repo,season},farm=false) {
+  if(!available({games,season}))return '';
   const css=name=>fs.readFileSync(path.join(__dirname,'../js/ui',name+'.css'),'utf8');
   if(!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repo))throw Error('Invalid repository');
   const {scripts,replay}=require('./runtime');
@@ -78,7 +82,7 @@ ${social(true)}
     </div>
   </section>
 </div>
-<footer><a href="${repo}/issues/1" data-en="Discuss tactics ↗">晒战报 ↗</a>
+<footer>${farm?'<a href="farm.html" data-en="The last farm ↗">最后一间农舍 ↗</a>':''}<a href="${repo}/issues/1" data-en="Discuss tactics ↗">晒战报 ↗</a>
 <a id="enter" href="${repo}/blob/main/CONTRIBUTING.md" data-en="Enter the Open ↗">正式参赛 ↗</a>
 <a href="${repo}">GitHub ↗</a>
 <span data-en="Local practice · Unranked">本地试战 · 不计入榜单</span></footer>
@@ -87,4 +91,4 @@ ${social(true)}
 ${scripts([...client,'js/ui/preview.js','js/ui/challenge.js'])}
 </body></html>`;
 }
-module.exports={render,social};
+module.exports={render,social,available};

@@ -414,6 +414,7 @@ function start(data) {
     $('#command-link').href='play.html?map='+size;
     $('#face-kestrel').href='play.html?map='+size+'&bot=kestrel';
     if($('#puzzle-link'))$('#puzzle-link').href='challenge.html'+t('','?lang=en')+'#'+size;
+    if($('#farm-link'))$('#farm-link').href='farm.html'+t('','?lang=en');
     $('#enter').hash=t('','english');
     document.title=mapName()+t(' · 松谷前线 AI 公开赛',' · Pinefront AI Open');
     for (const el of document.querySelectorAll('[data-en]')) {
@@ -532,7 +533,7 @@ const art=`<svg width="0" height="0" style="position:absolute" aria-hidden="true
 <symbol id="fort" viewBox="0 0 16 16" fill="currentColor"><path d="M1 2h3v3h2V2h4v3h2V2h3v6h-1v7h-4v-5H6v5H2V8H1z"/></symbol>
 </svg>`;
 
-module.exports=function renderBoard({repo,season,seeds,players,games,boards},clips,puzzle=false) {
+module.exports=function renderBoard({repo,season,seeds,players,games,boards},clips,puzzle=false,farm=false) {
   const url=String(repo).replace(/\/$/,'');
   if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(url)) throw Error('Expected a GitHub project URL');
   if (games.some(g=>! /^(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.html(?:#.*)?$/i.test(g.href)))
@@ -657,7 +658,7 @@ ${puzzle?require('../../competition/challenge').social(false):''}
   </div>
 
 </section>
-<footer><a href="${url}">GitHub ↗</a><a href="${url}/archive/refs/heads/main.zip" data-en="Download ZIP">下载源码</a>
+<footer>${farm?'<a id="farm-link" href="farm.html" data-en="The last farm ↗">残局 · 最后一间农舍 ↗</a>':''}<a href="${url}">GitHub ↗</a><a href="${url}/archive/refs/heads/main.zip" data-en="Download ZIP">下载源码</a>
   <span>PINEFRONT · S${no}</span></footer>
 </main>
 <dialog id="scoring">

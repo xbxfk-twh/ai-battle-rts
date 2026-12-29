@@ -108,7 +108,10 @@ function selectFeatures(schedule) {
 
 function publish(folder,data,clips) {
   const board=require('../js/ui/board.js');
-  const puzzle=require('./challenge.js').render(data);
+  const challenges=require('./challenge');
+  const farm=data.season===7&&require('./farm').render(clips.medium,data.repo,challenges.available(data));
+  const puzzle=challenges.render(data,!!farm);
+  if(farm)fs.writeFileSync(path.join(folder,'farm.html'),farm);
   if(puzzle){
     for(const name of ['js/ui/challenge.js','assets/duel.png']){
       const dest=path.join(folder,name);
@@ -117,7 +120,8 @@ function publish(folder,data,clips) {
     }
     fs.writeFileSync(path.join(folder,'challenge.html'),puzzle);
   }
-  for (const name of ['js/ui/preview.js',...require('./runtime').replay]) {
+  const extra=farm?['js/ui/farm.js']:[];
+  for (const name of ['js/ui/preview.js',...extra,...require('./runtime').replay]) {
     const dest=path.join(folder,name);
     fs.mkdirSync(path.dirname(dest),{recursive:true});
     fs.copyFileSync(path.join(root,name),dest);
@@ -127,7 +131,7 @@ function publish(folder,data,clips) {
   fs.writeFileSync(path.join(folder,'play.html'),play);
   fs.writeFileSync(path.join(folder,'assets/guest.js'),require('./browser').workerSource());
   fs.writeFileSync(path.join(folder,'scores.json'),JSON.stringify(data)+'\n');
-  fs.writeFileSync(path.join(folder,'index.html'),board(data,clips,!!puzzle));
+  fs.writeFileSync(path.join(folder,'index.html'),board(data,clips,!!puzzle,!!farm));
 }
 
 async function main(args) {

@@ -2,11 +2,17 @@
 
 **两边的主城都倒了，还能怎么赢？** 在[双湖 53 号](https://xbxfk-twh.github.io/ai-battle-rts/matches7/medium-53-ember-tide.html#highlight)里，赤矛和潮汐把这场仗打到了最后的建筑。你可以亲自指挥蓝军，也可以派自己写的 AI 上场。
 
-[**人机对战**](https://xbxfk-twh.github.io/ai-battle-rts/play.html) · [**看河谷空战**](https://xbxfk-twh.github.io/ai-battle-rts/#flyby) · [3D 展厅](https://xbxfk-twh.github.io/ai-battle-rts/#models) · [一招翻盘](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html) · [第 7 赛季榜单](https://xbxfk-twh.github.io/ai-battle-rts/) · [提交选手](CONTRIBUTING.md) · [训练 AI](TRAIN.md)
+[**最后一间农舍**](https://xbxfk-twh.github.io/ai-battle-rts/farm.html) · [**人机对战**](https://xbxfk-twh.github.io/ai-battle-rts/play.html) · [**看河谷空战**](https://xbxfk-twh.github.io/ai-battle-rts/#flyby) · [3D 展厅](https://xbxfk-twh.github.io/ai-battle-rts/#models) · [一招翻盘](https://xbxfk-twh.github.io/ai-battle-rts/challenge.html) · [第 7 赛季榜单](https://xbxfk-twh.github.io/ai-battle-rts/) · [提交选手](CONTRIBUTING.md) · [训练 AI](TRAIN.md)
 
 Pinefront is a small, open-source RTS with a headless referee and a 3D client. [Play against a bot](https://xbxfk-twh.github.io/ai-battle-rts/play.html) · [Watch an air battle](https://xbxfk-twh.github.io/ai-battle-rts/?lang=en#flyby) · [Enter a JavaScript bot](CONTRIBUTING.md#english)
 
 [![风鸢与烬翼在松谷上空交锋，地面是星祈、霆锋和骑兵](assets/duel.png)](https://xbxfk-twh.github.io/ai-battle-rts/play.html)
+
+### [最后一间农舍](https://xbxfk-twh.github.io/ai-battle-rts/farm.html)
+
+双湖 53 号，第 321 秒。蓝方一个工人要穿过红方星祈的火力范围。你能改一次农舍选址。选原址、南移一格或南移两格，两个 AI 会从这一刻重新决策。试试拖动时间条，看工人是在哪一步踏进了射程。三种选择都能保存成完整的 JSON 录像。改址复算只供练习，保留正式比赛原始记录。
+
+[Play the last farm in English](https://xbxfk-twh.github.io/ai-battle-rts/farm.html?lang=en). Change one building site and let both bots play out the final seconds.
 
 ## 第一局
 

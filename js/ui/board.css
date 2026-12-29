@@ -196,7 +196,7 @@ select,#pager button{background:#1c2831;color:#d8e1e2;border:1px solid #45545c;f
 #pager button{padding:0 14px}
 #page{font:14px var(--number)}
 #no-games{text-align:center;padding:40px 0}
-footer{padding:28px 0 35px;gap:25px;font-size:13px;border-top:1px solid var(--rule);color:var(--muted)}
+footer{flex-wrap:wrap;padding:28px 0 35px;gap:25px;font-size:13px;border-top:1px solid var(--rule);color:var(--muted)}
 footer span{margin-left:auto;letter-spacing:2px;font-family:var(--number)}
 dialog{color:var(--text);width:min(92vw,450px);padding:25px 30px}
 dialog::backdrop{background:#050811b8}
