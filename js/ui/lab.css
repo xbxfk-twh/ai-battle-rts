@@ -90,7 +90,9 @@
   #workshop button { padding-inline:4px }
 }
 
-#review { margin:10px auto 0; color:var(--gold); pointer-events:auto; height:32px }
+#result > div { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; margin-top:10px }
+#review,#finish { color:var(--gold); pointer-events:auto; height:32px }
+#finish { color:var(--paper) }
 #debrief .lab-title button { width:32px; height:32px; margin-left:auto; padding:0; font-size:22px }
 .review-body { padding:16px }
 .review-line { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:6px; text-align:center }

@@ -3,7 +3,7 @@
 // One process per entrant per game. Never load a strategy in the referee.
 const path=require('node:path');
 const {createInterface}=require('node:readline');
-const {types,dist,vacant,nearby}=require('./js/core/game.js');
+const {types,dist,vacant,nearby,canHit,producer}=require('./js/core/game.js');
 const tactics=require('./js/core/tactics.js');
 
 async function run(file,arg) {
@@ -22,7 +22,7 @@ async function run(file,arg) {
   }
   if (arg==='--describe') return console.log(JSON.stringify({space,defaults}));
   const params={...defaults,...JSON.parse(arg||'{}')};
-  const api={types,dist,vacant,nearby,tactics};
+  const api={types,dist,vacant,nearby,tactics,canHit,producer};
   let rules;
   for await (const line of createInterface({input:process.stdin})) {
     const s=JSON.parse(line);

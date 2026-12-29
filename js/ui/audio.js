@@ -7,14 +7,18 @@ const PineAudio=(()=>{
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   function spatial(p,camera) {
     const {x,y,w,h}=camera;
-    const dx=2*(p.x+.5-x)/w-1, dy=2*(p.y+.5-y)/h-1;
+    // Match screen-space panning to the actual lens, including free orbit.
+    const [u,v]=camera.project ? camera.project(p.x+.5,p.y+.5,flight[p.kind]?2.2:.7)
+      : [(p.x+.5-x)/w,(p.y+.5-y)/h];
+    const dx=2*u-1, dy=2*v-1;
     const r=Math.hypot(dx,dy);
     // Leave a soft border beyond the viewport, not a hard cut at its edge.
     const altitude=.55+.45*Math.min(1,28/w);
     return {gain:altitude*clamp((2.15-r)/.7,0,1)/(1+.95*r*r),pan:clamp(dx*.8,-1,1)};
   }
   const attacks={wolf:'beast',bear:'beast',giant:'heavy',rider:'heavy',
-    base:'bow',tower:'bow',bow:'bow',sage:'bow'};
+    base:'bow',tower:'bow',bow:'bow',sage:'bow',kite:'dart',drake:'flare',whale:'siege'};
+  const flight={kite:'feather',drake:'feather',whale:'engine'};
   // Priority, relative gain, minimum interval in real seconds.
   const cues={
     storm:[6,.88,.36],cleave:[6,.86,.28],mend:[6,.7,.45],sanctuary:[6,.74,.5],
@@ -22,6 +26,8 @@ const PineAudio=(()=>{
     collapse:[5,.84,.38],level:[5,.72,.66],ready:[4,.55,.65],
     sword:[3,.6,.115],heavy:[3,.72,.18],bow:[3,.53,.145],beast:[3,.64,.24],
     recruit:[2,.44,.52],hammer:[2,.42,.26],mine:[2,.34,.32],gold:[2,.28,.62],
+    dart:[3,.5,.19],flare:[4,.61,.35],siege:[5,.83,.51],
+    launch:[3,.46,.67],feather:[1,.22,.48],engine:[1,.23,.77],
     step:[1,.21,.29],hoof:[1,.36,.245]
   };
   function events(prev,s,emit) {
@@ -38,16 +44,16 @@ const PineAudio=(()=>{
       const a=old.get(from), b=old.get(to);
       if (!a||!b) continue;
       const name=attacks[a.kind]||'sword';
-      emit(name,name==='bow'?a:b);
+      emit(name,name==='bow'||name==='dart'?a:b);
     }
     for (const u of s.units) {
       const was=old.get(u.id);
-      if (!was) { if (!u.contact&&u.kind!=='worker') emit('recruit',u); continue; }
+      if (!was) { if (!u.contact&&u.kind!=='worker') emit(flight[u.kind]?'launch':'recruit',u); continue; }
       if (u.level>was.level) emit('level',u);
       if (u.kind==='worker') {
         if (was.cargo && !u.cargo) emit('gold',u);
         if (!was.cargo && u.cargo) emit('mine',u);
-      } else if (was.x!==u.x || was.y!==u.y) emit(u.kind==='rider'?'hoof':'step',u);
+      } else if (was.x!==u.x || was.y!==u.y) emit(flight[u.kind]||(u.kind==='rider'?'hoof':'step'),u);
     }
     for (const b of s.buildings) {
       const was=old.get(b.id);

@@ -18,7 +18,7 @@ const PineField=(()=>{
     const draw=renderer(canvas,battle.frames,battle.rules);
     plane.append(overlay);
     const home=battle.frames[0].buildings.find(b=>b.side===0);
-    const view={x:0,y:0,w:22,h:11,orbit:0,pitch:.09};
+    const view={x:0,y:0,w:22,h:11,orbit:0,pitch:.09,project:draw.project};
     const pointers=new Map(),keys=new Set();
     const on=(el,type,cb)=>el.addEventListener(type,cb,{signal,passive:false});
     let width,height,ratio,touch,drag,cursor,changed=true,flash,lastTime=-1,clock,ready=false;
@@ -31,6 +31,9 @@ const PineField=(()=>{
     }
     function center(x,y){
       pan(x-view.w/2,y-view.h/2);
+    }
+    function locateAir(u){
+      pan(...draw.follow(u,clock||0,view.w,view.orbit,view.pitch,ratio));
     }
     function size(){
       const cx=view.x+view.w/2,cy=view.y+view.h/2;
@@ -63,7 +66,7 @@ const PineField=(()=>{
     const pos=(x,y,h=0)=>{const [a,b]=draw.project(x,y,h);return [a*width,b*height]};
     function locate(u){
       const [x,y]=unitPos(u);
-      return draw.project(x,y,u.kind==='rider'?.69:.39);
+      return draw.anchor(u.id)||draw.project(x,y,u.kind==='rider'?.69:.39);
     }
     function marquee(a,b,e){
       const inside=u=>{
@@ -186,7 +189,10 @@ const PineField=(()=>{
         const x=u.x+.5,y=u.y+.5;
         ctx.fillStyle=c;ctx.strokeStyle='#0d1a22';ctx.lineWidth=.38*scale;
         ctx.beginPath();
-        if(round)ctx.arc(x,y,r*scale,0,Math.PI*2);
+        if(types[u.kind]?.air){
+          const d=scale*1.71;
+          ctx.moveTo(x,y-d);ctx.lineTo(x+d,y+d*.74);ctx.lineTo(x,y+.3*d);ctx.lineTo(x-d,y+d*.74);ctx.closePath();
+        }else if(round)ctx.arc(x,y,r*scale,0,Math.PI*2);
         else ctx.rect(x-r*scale,y-r*scale,r*2*scale,r*2*scale);
         ctx.stroke();ctx.fill();
       }
@@ -231,11 +237,22 @@ const PineField=(()=>{
       const mark=(u,c)=>{
         const [x,y]=unitPos(u);
         if(types[u.kind]?.r!=null)circle(x,y,types[u.kind].r?1.92:.9,c);
-        else circle(x,y,u.level?.99:.53,c);
+        else circle(x,y,u.level?.99:types[u.kind]?.air?.808:.53,c);
       };
       if(over&&!aim&&!selection.includes(over))mark(over,over.side===1?'#ff9a75':'#f8dfa4');
       for(const u of selection){
         const [x,y]=unitPos(u),cmd=battle.orders.pending.get(u.id);
+        const anchor=draw.anchor(u.id);
+        if(anchor){
+          const tip=[anchor[0]*width,anchor[1]*height];
+          const foot=pos(x,y,.131);
+          line([foot,tip],'#b7fae56b',1.1);
+          const span=Math.min(26,width/view.w*.52);
+          for(const s of [-1,1]){
+            const ax=tip[0]+s*span;
+            line([[ax+s*4,tip[1]-6],[ax,tip[1]],[ax+s*4,tip[1]+6]],'#c4ffde',2.1);
+          }
+        }
         const order=cmd?.slice(0,1).concat(cmd.slice(2))||u.order;
         let goal=u.rally;
         if(['place','build'].includes(order?.[0])&&order.length===4){
@@ -245,7 +262,7 @@ const PineField=(()=>{
         if(!goal)continue;
         const c=order?.[0]==='march'?'#ffc28d':'#b3eed3';
         g.setLineDash([4,5]);
-        line([pos(x,y,.3),pos(goal.x+.5,goal.y+.5,.15)],c,1.3);
+        line([anchor?[anchor[0]*width,anchor[1]*height]:pos(x,y,.3),pos(goal.x+.5,goal.y+.5,.15)],c,1.3);
         g.setLineDash([]);
         circle(goal.x+.5,goal.y+.5,.252,c);
       }
@@ -300,7 +317,7 @@ const PineField=(()=>{
       flash={at:performance.now(),x:p.x+.5,y:p.y+.5,color:warn?'#ff955e':'#ffec92'};
     }
     const dispose=()=>{observer.disconnect();draw.dispose()};
-    return {render,dispose,recover,ping,view,zoom,rotate,center,visible:u=>within(locate(u))};
+    return {render,dispose,recover,ping,view,zoom,rotate,center,locateAir,visible:u=>within(locate(u))};
   }
   return {mount};
 })();

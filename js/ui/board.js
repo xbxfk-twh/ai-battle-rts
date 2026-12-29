@@ -18,7 +18,7 @@ function start(data) {
   ]);
   const exhibitions=data.games.filter(g=>g.exhibition);
   let english=new URLSearchParams(location.search).get('lang')==='en';
-  let size=maps.includes(location.hash.slice(1))?location.hash.slice(1):'medium';
+  let size=maps.includes(location.hash.slice(1))?location.hash.slice(1):location.hash==='#flyby'?'large':'medium';
   let type='', player='', seed='', exhibitionMap='', page=0, matches=[];
   const t=(zh,en)=>english?en:zh;
   const name=id=>{
@@ -88,7 +88,10 @@ function start(data) {
     });
   }
   function paint(force=false,continuous=false) {
-    const frame=clip.draw(tick);
+    if(clip.pass&&(tick<clip.pass.tick-9||tick>clip.pass.tick+18)){
+      clip.follow(tick);camera();
+    }
+    const frame=clip.draw(tick,continuous);
     if(clip.following&&!clip.target){
       const zoom=Number(clip.zoom.toFixed(1))+'×';
       if($('#zoom').textContent!==zoom)$('#zoom').textContent=zoom;
@@ -187,7 +190,7 @@ function start(data) {
     $('#now').textContent='--:--';
     seek.style.setProperty('--progress','0%');
     seek.value=0;
-    seek.disabled=$('#toggle').disabled=$('#highlight').disabled=$('#skill').disabled=true;
+    seek.disabled=$('#toggle').disabled=$('#highlight').disabled=$('#skill').disabled=$('#air').disabled=true;
     for (const {roster,cast} of sides) {
       cast.hidden=true;
       roster.firstElementChild.textContent='';
@@ -215,6 +218,8 @@ function start(data) {
         seek.disabled=$('#toggle').disabled=false;
         $('#highlight').disabled=!clip.highlights.length;
         $('#skill').disabled=!clip.casts.length;
+        $('#air').hidden=$('#air').disabled=!clip.flights.length;
+        if(location.hash==='#flyby'&&clip.flights.length)airshot(PineWatch.lead(clip.flights));
         camera();
         paint();
         $('#loading').hidden=true;
@@ -254,6 +259,23 @@ function start(data) {
     paint(true);
     updatePlayback();
   };
+  function airshot(shot) {
+    tick=Math.max(0,shot.tick-(running?9:1));
+    clip.flyby(shot);
+  }
+  $('#air').onclick=()=>{
+    const {flights,pass}=clip;
+    const next=pass&&tick>=pass.tick-10&&tick<=pass.tick+15
+      ?flights[flights.indexOf(pass)+1]:flights.find(f=>f.tick>tick);
+    airshot(next||flights[0]);
+    camera();paint(true);updatePlayback();
+  };
+  document.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.key.toLowerCase()!=='z'||
+       e.target.closest('dialog,.sound-panel,select,textarea,input:not([type=range]),[contenteditable]')||
+       $('#air').disabled||!visible)return;
+    e.preventDefault();$('#air').click();
+  });
   $('#heroes').onclick=e=>{
     const b=e.target.closest('[data-kind]');
     if (!clip || !b) return;
@@ -272,6 +294,8 @@ function start(data) {
   let anchor,dragged=false;
   function camera() {
     const zoom=clip?.zoom??1;
+    const href=data.clips[size].href;
+    $('#full').href=clip?.pass?href+PineWatch.bookmark('',clip.pass.tick-9,-1,clip.pass):href;
     $('#fit').setAttribute('aria-pressed',zoom===1);
     $('#follow').setAttribute('aria-pressed',!!clip?.following);
     for (const b of $('#heroes').querySelectorAll('[data-kind]'))
@@ -418,7 +442,7 @@ function start(data) {
     showMatches();
   }
 
-  $('#language').onclick=()=>{ english=!english; audio?.language(english); render(); if (clip) paint(); };
+  $('#language').onclick=()=>{ english=!english; audio?.language(english); render(); if (clip) {camera();paint();} };
   $('#maps').onclick=e=>{
     const key=e.target.closest('[data-map]')?.dataset.map;
     if (key && key!==size) {
@@ -552,7 +576,10 @@ ${puzzle?require('../../competition/challenge').social(false):''}
     </div>
     <div id="heroes" hidden>
       ${roster}
-      <button id="skill" title="下一次施法 · Next spell" disabled><svg><use href="#bolt"/></svg><span data-en="Spells">技能特写</span></button>
+      <div class="cuts">
+        <button id="skill" title="下一次施法 · Next spell" disabled><svg><use href="#bolt"/></svg><span data-en="Spells">施法</span></button>
+        <button id="air" title="下一次空战 · Next air battle (Z)" aria-keyshortcuts="Z" disabled><svg viewBox="0 0 24 18" aria-hidden="true"><path fill="currentColor" d="m12 1 3 6 9-4-4 6-6 2-2 6-2-6-6-2-4-6 9 4z"/></svg><span data-en="Air">空战</span></button>
+      </div>
       ${roster}
     </div>
     <div id="focus">
@@ -579,9 +606,9 @@ ${puzzle?require('../../competition/challenge').social(false):''}
     </div>
   </section>
   ${exhibitionCount?`<button id="exhibition">
-    <svg><use href="#spear"/></svg><span><b data-en="Ember">赤矛</b><small data-en="Fast rush">快速突袭</small></span>
+    <svg><use href="#spear"/></svg><span><b data-en="Ember">赤矛</b><small data-en="Fire raids">烬翼突袭</small></span>
     <i>VS</i>
-    <svg><use href="#wave"/></svg><span><b data-en="Tide">潮汐</b><small data-en="Eco counter">经营反打</small></span>
+    <svg><use href="#wave"/></svg><span><b data-en="Tide">潮汐</b><small data-en="Siege fleet">云鲸护航</small></span>
     <strong><span data-en="All ${exhibitionCount} games">全部 ${exhibitionCount} 局</span> ↓</strong>
   </button>`:''}
   <aside>

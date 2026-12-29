@@ -1,9 +1,10 @@
 'use strict';
 
-// Tide: shelter the mine, level a support hero, then march in formation.
+// Tide: shelter the mine, level a support hero, then escort a siege carrier
+// through the centre. An interceptor can break formation to protect the keep.
 const Tide={
-  space:{miners:[6,5,7,8],tech:[58,45,76,96],wave:[5,3,4,7],retreat:[34,12,25,48]},
-  decide(s,p,{types,dist,vacant,tactics}) {
+  space:{miners:[8,5,6,7],tech:[58,45,76,96],wave:[5,3,4,7],air:[2,0,1,3],retreat:[34,12,25,48]},
+  decide(s,p,{types,dist,vacant,tactics,canHit}) {
     const field=tactics(s);
     const {side,rules}=s,dir=side?-1:1,t=s.tick/rules.hz,orders=[];
     const ours=o=>o.side===side, foe=o=>!ours(o);
@@ -17,6 +18,10 @@ const Tide={
     const mines=s.mines.filter(m=>m.gold>0);
     const free=workers.filter(w=>!['place','build'].includes(w.order[0]));
     const halls=structures.filter(b=>b.kind==='barracks');
+    const port=structures.find(b=>b.kind==='port');
+    const wing=army.filter(u=>types[u.kind].air);
+    const carrier=wing.find(u=>u.kind==='whale'),hasKite=wing.some(u=>u.kind==='kite');
+    const incoming=enemies.some(v=>types[v.kind].air);
     const camp=structures.filter(b=>b.kind==='camp');
     const team=s.teams[side], max=rules.maxUnits;
     let gold=team.gold,space=team.cap-team.pop;
@@ -48,6 +53,12 @@ const Tide={
     const boom=base&&!base.upgrade&&team.tier===1&&t>=p.tech&&sage&&army.length>=2;
     const assault=enemies.filter(e=>e.kind!=='worker'&&dist(home,e)<14);
     const danger=assault.length>0;
+    // Keep enough troops on the ground for the first push. Scouts spotting
+    // enemy flyers can bring the port forward to protect the mining route.
+    const ready=p.air&&(port||blade||(team.tier===2&&army.length>=4)||incoming);
+    const recruit=ready&&wing.length<p.air?(incoming&&!hasKite?'kite':
+      team.tier===2&&!carrier?'whale':!hasKite&&p.air>1?'kite':team.tier===2?'drake':null):null;
+    const saving=port&&recruit&&(!hero||incoming)&&army.length>=2&&!port.training&&space>=types[recruit].pop;
     // Protect infrastructure without pulling the entire economy off ore.
     const damaged=structures.filter(b=>!b.left&&types[b.kind].hp-b.hp>=8&&dist(b,home)<12);
     const project=structures.find(b=>b.left>20&&(b.kind==='tower'||danger)&&b.builders===1);
@@ -59,9 +70,9 @@ const Tide={
       if(!job.left)gold--;
     }
     if(workers.length<5)train(base,'worker');
-    if(team.cap<max&&space<=(hero||boom?6:5))build('farm',at(home,-2,5));
+    if(team.cap<max&&space<=(ready?types.whale.pop:hero||boom?6:5))build('farm',at(home,-2,5));
     if(workers.length>=5&&base) {
-      if(hero)train(base,hero);
+      if(hero&&(!saving||hero==='sage'||danger))train(base,hero);
       else if(boom&&!base.training&&gold>=rules.upgrade.cost) {
         orders.push(['upgrade',base.id]);gold-=rules.upgrade.cost;
       } else if(workers.length<p.miners&&mines.length)train(base,'worker');
@@ -72,10 +83,12 @@ const Tide={
     const bank=base&&(boom||hero&&!base.training&&space>=6);
     if(!halls.length&&team.heroes.sage)build('barracks',at(home,4,4));
     else if(!structures.some(b=>b.kind==='tower')&&t>45)build('tower',at(home,5,-2));
+    else if(ready&&!port)build('port',at(home,-3,-4));
     else if(ore&&(!bank||!local.length)&&camp.length<3&&t>52)build('camp',at(ore,-3,0));
-    if(!bank)for(const b of halls) {
+    if(saving&&(!bank||sage&&incoming))train(port,recruit);
+    if(!bank&&!saving)for(const b of halls) {
       const seq=['guard','bow','giant','bow','guard','giant','bow'];
-      const k=seq[b.produced%seq.length];
+      const k=incoming&&!army.some(u=>u.kind==='bow')?'bow':seq[b.produced%seq.length];
       train(b,space<types[k].pop&&space>=3?'guard':k);
     }
     const effort=new Map(mines.map(m=>[m,Math.min(rules.width,...posts.map(b=>dist(m,b)))*3+(safe(m)?0:23)]));
@@ -107,6 +120,13 @@ const Tide={
     for(const u of army) {
       if(u.channelUntil)continue;
       if(u===recall){orders.push(['recall',u.id]);continue;}
+      if(types[u.kind].air) {
+        const gate=fort||nearest(targets,u);
+        const cover=u.kind==='kite'?(carrier||blade||sage):null;
+        const recallWing=u.kind!=='whale'&&!danger&&fort&&t<rules.limit/10-40&&field.withdraw(u,p.retreat/100);
+        orders.push(recallWing||field.sortie(u,gate,cover));
+        continue;
+      }
       const nearby=opponents.filter(e=>dist(u,e)<=6);
       if(u.kind==='sage') {
         const near=units.filter(v=>dist(v,u)<=5);
@@ -125,12 +145,12 @@ const Tide={
         const target=nearest(nearby,u);
         if(target&&u.level>=3&&!u.ultCd&&u.mana>=rules.spells.storm.mana)
           orders.push(['cast',u.id,'storm',target.x,target.y]);
-        else if(target&&dist(u,target)<=2&&!u.skillCd&&u.mana>=rules.spells.cleave.mana)
+        else if(target&&!types[target.kind].air&&dist(u,target)<=2&&!u.skillCd&&u.mana>=rules.spells.cleave.mana)
           orders.push(['cast',u.id,'cleave',target.x,target.y]);
       }
-      const defend=danger&&dist(home,u)<Math.min(28,rules.width*.43);
+      const defend=danger&&dist(home,u)<Math.min(28,rules.width*.43)&&nearest(assault.filter(v=>canHit(u,v)),u);
       const wild=!push&&hunt&&sage&&(sage.level<3||dist(home,hunt)<17);
-      const goal=defend?nearest(assault,u):wild?hunt:push?(fort||nearest(targets,u)):rallyPoint;
+      const goal=defend||(wild?hunt:push?(fort||nearest(targets,u)):rallyPoint);
       const withdraw=fort&&!defend&&t<rules.limit/10-50&&field.withdraw(u,p.retreat/100);
       const skirmish=field.skirmish(u);
       if(withdraw) orders.push(withdraw);

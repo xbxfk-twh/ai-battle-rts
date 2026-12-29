@@ -113,6 +113,7 @@ const PineStudio=(()=>{
    worker:[1.42,1.39],guard:[1.51,1.629],bow:[1.47,1.453],rider:[1.94,2.293],
    giant:[1.58,1.795],vanguard:[1.57,1.785],sage:[1.654,1.579],
    wolf:[.683,1.272,.647],bear:[.925,1.672,.721],
+   kite:[1.414,2.806,.436],drake:[1.767,3.07,.537],whale:[1.403,3.16,.361],port:[1.267,3.939],
    mine:[.541,1.925],beacon:[.771,1.772],base:[1.638,4.274],tower:[1.496,3.739],
    barracks:[1.101,3.447],farm:[.832,2.146],camp:[.897,2.966]
  };
@@ -134,12 +135,12 @@ const PineStudio=(()=>{
    const {scene,camera}=booth,obj=make(k,side,tier),actor=PineUnits.actors[k];
    let [cy,size,cz=0]=portrait[k];
    if(k==='base'&&tier===2){size=4.915;cy=1.964}
-   obj.rotation.y=k==='rider'?.589:k==='giant'?-.237:.387;
+   obj.rotation.y=PineFlight.air(k)?.761:k==='rider'?.589:k==='giant'?-.237:.387;
    if(actor)PineMotion.pose(obj,k,.061);
    else PineTowns.pose(obj,1.261);
    scene.add(obj);
    const c=v(Math.sin(obj.rotation.y)*cz,cy,Math.cos(obj.rotation.y)*cz);
-   camera.position.copy(c).add(v(0,actor?1.37:4.991,10));camera.lookAt(c);
+   camera.position.copy(c).add(v(0,PineFlight.air(k)?4.07:actor?1.37:4.991,10));camera.lookAt(c);
    camera.zoom=2/size;camera.updateProjectionMatrix();
    r.render(scene,camera);
    const image=document.createElement('canvas');

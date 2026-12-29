@@ -4,7 +4,7 @@
 const PineSignals=(()=>{
  const {sin,cos,max,min,abs,floor,PI}=Math,{tau,teams}=Forge;
  const clamp=t=>min(1,max(0,t));
- const ranged=k=>k==='bow'||k==='sage'||k==='base'||k==='tower';
+ const ranged=k=>k==='bow'||k==='sage'||k==='base'||k==='tower'||PineFlight.air(k);
  function position(u,tick){
    const f=u.walk?max(0,u.walk-tick%1)/u.span:0;
    return [u.x+.5+(f?(u.fromX-u.x)*f:0),u.y+.5+(f?(u.fromY-u.y)*f:0)];
@@ -15,7 +15,7 @@ const PineSignals=(()=>{
    // Keep a continuous heading and stride clock for each visible track.
    // One small cubic rounds corners between cell centres. All samples use
    // simulation time, so pausing, jumping and streaming give identical poses.
-   function key(u,prev,aim,i){
+   function key(u,prev,aim,i,sites){
      const [x,z]=position(u,i),moving=!!u.walk;
      const vx=moving?(u.x-u.fromX)/u.span:0,vz=moving?(u.y-u.fromY)/u.span:0;
      const prior=poses.get(prev);
@@ -30,6 +30,12 @@ const PineSignals=(()=>{
      const k={x,z,vx,vz,dx:p?(vx+p.vx)*.5:vx,dz:p?(vz+p.vz)*.5:vz,yaw,walk,rate,cycles:p?p.cycles+p.rate:0};
      // Store only the neighbouring points. A visible actor retained for
      // an effect must not keep its entire future track alive.
+     if(PineFlight.air(u.kind)){
+       const turn=p?min(.381,max(-.381,(p.yaw-yaw)*.884)):0;
+       k.bank=(p?.bank||0)*.661+turn*.339;
+       const target=PineFlight.lift(u.kind,x,z,sites,rules.types);
+       k.altitude=p?Math.max(target,p.altitude-.128):target;
+     }
      if(p)prior.next=k;
      poses.set(u,{point:k});
    }
@@ -40,7 +46,8 @@ const PineSignals=(()=>{
      const blend=(a,b,da,db)=>a+(b-a)*t+f*(1-f)*(da*(1-f)-db*f);
      return {x:blend(p.x,q.x,p.dx,q.dx),
        z:blend(p.z,q.z,p.dz,q.dz),
-       walk:linear(p.walk,q.walk),yaw:linear(p.yaw,q.yaw),cycles:linear(p.cycles,q.cycles)};
+       walk:linear(p.walk,q.walk),yaw:linear(p.yaw,q.yaw),cycles:linear(p.cycles,q.cycles),bank:linear(p.bank||0,q.bank||0),
+       altitude:linear(p.altitude||0,q.altitude||0)};
    }
    function add(event,before,after){
      for(let j=floor((event.tick-before)/10);j<=floor((event.tick+after)/10);j++){
@@ -58,7 +65,7 @@ const PineSignals=(()=>{
        const [op,id]=u.order||[];
        const aim=current.get(targets.get(u.id))||
          (op==='mine'?f.mines.find(m=>m.id===id):['attack','repair','build'].includes(op)?current.get(id):null);
-       key(u,prev.get(u.id),aim,i);
+       key(u,prev.get(u.id),aim,i,f.buildings);
      }
      for(const [from,to] of f.hits){
        const a=prev.get(from),b=prev.get(to);
@@ -143,20 +150,79 @@ const PineSignals=(()=>{
        spark(px,py,max(.6,(1-u)*unit*size*(.032+.044*abs(sin(j)))),j%2?c:'#fff5bd');
      }
    }
-   function shot(e,t){
-     const k=e.a.kind,x=e.b.x+.5,z=e.b.y+.5,h=e.b.kind==='worker'?.527:.704;
+   // Vary the size and spread along each trajectory. Use event time and a
+   // stable seed so scrubbing reproduces the same flame and smoke.
+   function exhaust(path,q,fire,seed){
+     const count=unit<28?5:13,head=clamp(q);
+     const length=fire?.517:.42;
+     for(let i=count;i>=0;i--){
+       const f=i/count,at=q-f*length;
+       if(at<0||at>head)continue;
+       const [x,y]=path(at),a=seed*.271+i*2.399+q*3.71;
+       const spread=unit*f*(fire?.165:.08),r=max(1.25,unit*(fire?.154:.078));
+       const dx=cos(a)*spread,dy=sin(a)*spread-unit*f*f*(fire?.097:.134);
+       g.globalAlpha=1-f;
+       glow(x+dx,y+dy,r*(1.45+1.14*abs(sin(a*3.19))),fire?'#ff4b10ee':'#543740b9');
+       if(fire){
+         const [tx,ty]=path(max(0,at-.118-.073*sin(a)));
+         const vx=x-tx,vy=y-ty,span=Math.hypot(vx,vy)||1;
+         const side=r*(.72-.55*f)/span;
+         const px=x+dx*.73,py=y+dy*.73;
+         const edge=[tx+dx*1.56,ty+dy*1.56];
+         g.globalAlpha=(1-f)**.75;
+         const color=i%2?'#ff5b0d':'#ffad25';
+         line([[px,py],[px-vx*.2-vy*side,py-vy*.2+vx*side],edge,
+           [px-vx*.28+vy*side,py-vy*.28-vx*side]],color,.37,true,color);
+         if(i%3===1)disk(x+dx*1.857,y+dy*1.857,max(.75,r*.151),'#fff8a8');
+       }
+     }
+     g.globalAlpha=1;
+   }
+   function shot(e,t,items){
+     const k=e.a.kind,fire=k==='drake',bomb=k==='whale',wind=k==='kite';
+     const target=items.find(p=>p.u.id===e.b.id);
+     const x=target?.x??e.b.x+.5,z=target?.z??e.b.y+.5;
+     const h=target?target.h+target.size*(target.u.left!=null?.49:.595):.704;
      const [bx,by]=project(x,z,h);
      if(bx<-W*.5||bx>W*1.5||by<-H||by>H*2)return;
-     const magic=k==='sage',color=magic?'#85eefc':'#ffcf66';
-     if(t<0&&e.shot){
+     const magic=k==='sage',color=magic||wind?'#85eefc':fire?'#ff8134':'#ffcf66';
+     if(e.shot&&(t<0||(fire||bomb)&&t<1.39)){
        const q=1+t/2.69;
        if(q<0)return;
-       const start=k==='base'?2.03:k==='tower'?1.873:magic?1.569:.924;
-       const path=p=>project(x+(e.a.x-e.b.x)*(1-p),z+(e.a.y-e.b.y)*(1-p),
-          h+(start-h)*(1-p)+(magic?.973:1.324)*p*(1-p));
-       const [a,b]=path(q),[d,f]=path(max(0,q-.154));
-       if(magic){
-         line([path(max(0,q-.251)),[d,f],[a,b]],'#82fff581',max(1.51,unit*.062));
+       const shooter=items.find(p=>p.u.id===e.a.id);
+       const sx=shooter?.x??e.a.x+.5,sz=shooter?.z??e.a.y+.5;
+       const start=shooter&&PineFlight.air(k)?shooter.h+(bomb?.591:wind?.861:1.164):
+         k==='base'?2.03:k==='tower'?1.873:magic?1.569:.924;
+       const muzzle=min(.65,(fire?.921:bomb?.841:wind?.48:.217)/max(.001,Math.hypot(x-sx,z-sz)));
+       const path=p=>project(x+(sx-x)*(1-muzzle)*(1-p),z+(sz-z)*(1-muzzle)*(1-p),
+          h+(start-h)*(1-p)+(bomb?2.306:fire||wind?.24:magic?.973:1.324)*p*(1-p));
+       const [a,b]=path(clamp(q)),[d,f]=path(clamp(q-.154));
+       if(fire||bomb){
+         exhaust(path,q,fire,e.a.id);
+         if(q<1){
+           if(q<.491){
+             const [px,py]=path(0);
+             glow(px,py,unit*(bomb?.656:.447)*(1-q),'#ffbc57ff');
+             if(bomb)disk(px,py,max(1,unit*.128*(1-q)),'#fff4b1');
+           }
+           glow(a,b,max(7,unit*(bomb?.283:.491)),'#ff681af7');
+           line([path(max(0,q-.103)),[a,b]],'#ffe28e',max(1.39,unit*(fire?.044:.039)));
+           disk(a,b,max(2,unit*.091),bomb?'#39283a':'#fffadb');
+           if(bomb)disk(a-unit*.025,b-unit*.039,max(.74,unit*.031),'#ffac59');
+         }
+       }else if(magic||wind){
+         if(wind){
+           for(const s of [-1,1]){
+             const track=[];
+             for(let i=0;i<=9;i++){
+               const shift=i*.036,offset=s*unit*.064*sin(shift*9.697);
+               const [x,y]=path(max(0,q-shift));
+               track.push([x+offset*cos(shift*12+q*4),y+offset*sin(shift*12+q*4)]);
+             }
+             line(track,'#abfffab9',max(.86,unit*.017));
+           }
+         }
+         line([path(max(0,q-.251)),[d,f],[a,b]],'#82fff581',max(1.51,unit*.043));
          glow(a,b,max(5,unit*.364),'#22d9ffb5');
          spark(a,b,max(3,unit*.113),'#eeffff');
        }else{
@@ -182,7 +248,18 @@ const PineSignals=(()=>{
      g.globalAlpha=1-u;
      glow(bx,by,max(5,unit*(.44+u*.22)),magic?'#aeefffcc':'#fff0bbce');
      if(u<.54)spark(bx,by,max(2,unit*.209)*(1-u),'#fffae7');
-     sparks(x,h,z,u,.679,color,7);
+     if(fire||bomb){
+       const r=(fire?1.13:1.48)*Math.sqrt(u);
+       for(let j=0;j<8;j++){
+         const d=r*(.183+.297*abs(sin(j*3.18+1.02))),ang=j*2.398+e.a.id;
+         const [px,py]=project(x+cos(ang)*d,z+sin(ang)*d,h*.86+u*u*(.78+.38*cos(ang)));
+         const size=unit*(.122+.164*abs(cos(ang)))*sin(PI*Math.sqrt(u));
+         if(size>0)glow(px,py,size*1.74,bomb?'#654146c9':'#ff6422c4');
+       }
+       glow(bx,by,unit*(.486+.963*u),'#ff5622e0');
+       ring(x,z,r,'#ffd061c2',max(1.3,unit*.046)*(1-u),0,tau,'#ff802330',fire?.161:h*.846);
+       sparks(x,h,z,u,1.379,color,14);
+     }else sparks(x,h,z,u,.679,color,7);
      g.globalAlpha=1;
    }
    function ring(x,z,r,c,width,start=0,end=tau,fill=null,h=.043){
@@ -267,8 +344,9 @@ const PineSignals=(()=>{
        }
        if(k==='mine'||u.remembered||u.hp==null)continue;
        const hp=u.hp/(u.maxHp||spec.hp);
-       if(!hero&&!u.left&&!u.training&&!u.upgrade&&hp>=1){
+       if(!hero&&!u.left&&(far&&PineUnits.actors[k]||!u.training&&!u.upgrade&&hp>=1)){
          if(!far||side===2||k==='worker')continue;
+         if(spec.air){line([[x-4,y+1],[x,y-3],[x+4,y+1],[x,y]],'#101d2f',1,true,color);continue}
          const r=spec.r!=null?3.057:1.921;
          disk(x,y,r+.943,'#102831c2');disk(x,y,r,color);continue;
        }
@@ -308,14 +386,14 @@ const PineSignals=(()=>{
        }
      }
    }
-   function draw(time,frame,state,rules,items,dpr){
+   function draw(time,frame,state,rules,items,dpr,clean=false){
      if(c.width!==canvas.width||c.height!==canvas.height){c.width=canvas.width;c.height=canvas.height}
      W=c.width/dpr;H=c.height/dpr;unit=W/lens.projection.span;tick=time;
      g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
      g.lineJoin='round';g.lineCap='round';
      for(const e of state.events){
        const age=time-e.tick;
-       if(e.type==='hit')shot(e,age);
+       if(e.type==='hit')shot(e,age,items);
        else if(e.type==='spell')spell(e,rules,age);
        else if(e.type==='fall'){
          const q=age/7;
@@ -330,7 +408,7 @@ const PineSignals=(()=>{
      for(const {u,k,x,z,h,size,side} of items){
        const [X,Y]=project(x,z,h);
        if(Y<-5||Y>H+unit*4)continue;
-       const top=project(x,z,h+size)[1];
+       const top=project(x,z,h+size*(PineFlight.air(k)?1.217:1))[1];
        if(u.level){
          const a=time*.101+u.id;
          for(let i=0;i<3;i++){
@@ -345,10 +423,10 @@ const PineSignals=(()=>{
          const target=frame.mines.find(m=>m.id===u.order?.[1]);
          if(target&&phase>.487)sparks(target.x+.5,.781,target.y+.5,(phase-.487)*1.949,.671,'#ffcb4e',4);
        }
-       if(u.walk&&frame.terrain[u.y]?.[u.x]==='~'&&unit>=21)ring(x,z,.303+(time*.091%1)*.361,'#cef8ff9c',1.16);
+       if(u.walk&&!PineFlight.air(k)&&frame.terrain[u.y]?.[u.x]==='~'&&unit>=21)ring(x,z,.303+(time*.091%1)*.361,'#cef8ff9c',1.16);
        marks.push({u,k,x:X,y:Y,top,side});
      }
-     labels(marks.sort((a,b)=>Number(!!b.u.level)-Number(!!a.u.level)||a.top-b.top),rules);
+     if(!clean)labels(marks.sort((a,b)=>Number(!!b.u.level)-Number(!!a.u.level)||a.top-b.top),rules);
    }
    return {draw,dispose:()=>c.remove()};
  }

@@ -22,8 +22,8 @@ const Pine = (() => {
   };
   // V2/V3 order logs replay against their original maps, economy and combat.
   const sizes={
-    small:  {width:72, height:36, limit:3000, maxUnits:36, maxBuildings:18},
-    medium: {width:112,height:56, limit:3600, maxUnits:44, maxBuildings:22},
+    small:  {width:72, height:36, limit:4200, maxUnits:36, maxBuildings:18},
+    medium: {width:112,height:56, limit:4200, maxUnits:44, maxBuildings:22},
     large:  {width:160,height:80, limit:4800, maxUnits:52, maxBuildings:26}
   };
   const v4Types={
@@ -71,22 +71,48 @@ const Pine = (() => {
     vanguard:{...v5Types.vanguard,mana:90,manaGrowth:10,regen:3},
     sage:{...v5Types.sage,mana:110,manaGrowth:12,regen:4}
   };
-  const types={
+  const v8Types={
     ...v7Types,
     farm:{...v7Types.farm,build:80}, camp:{...v7Types.camp,build:110},
     barracks:{...v7Types.barracks,build:150}, tower:{...v7Types.tower,build:130}
   };
+  // Air and ground occupy separate layers but share sight, economy and timing.
+  // A port is independent of the barracks. A whale needs a tier-two keep.
+  const types={
+    ...v8Types,
+    base:{...v8Types.base,antiAir:true},
+    tower:{...v8Types.tower,antiAir:true,flak:5},
+    bow:{...v8Types.bow,antiAir:true,flak:4},
+    sage:{...v8Types.sage,antiAir:true},
+    port:{hp:132,r:1,cost:48,build:140},
+    kite:{air:true,antiAir:true,flak:10,hp:42,cost:52,pop:4,train:44,step:2,dmg:5,cd:10,range:4},
+    drake:{air:true,splash:1,hp:78,cost:84,pop:6,train:62,step:3,dmg:14,cd:21,range:4},
+    whale:{air:true,tier:2,structures:true,hp:132,cost:104,pop:7,train:84,step:4,dmg:39,cd:20,range:7}
+  };
+  function producer(kind) {
+    const spec=types[kind];
+    if (!spec?.train) return;
+    return spec.air?'port':kind==='worker'||spec.hero?'base':'barracks';
+  }
+  function canHit(u,v) {
+    const w=types[u.kind], target=types[v.kind];
+    if (!w?.dmg || !target) return false;
+    if (target.air) return !!w.antiAir;
+    if (w.structures) return target.r!=null;
+    return !(w.r!=null && target.r!=null);
+  }
   const construction={maxBuilders:3,assistRate:.5,repairHp:8,repairGold:1,repairTime:HZ};
   const recall={mana:35,cd:90*HZ,channel:3*HZ,radius:4,allies:4,minRange:12};
-  function rulesFor(size=DEFAULT_SIZE,version=8) {
+  function rulesFor(size=DEFAULT_SIZE,version=9) {
     if (typeof size!=='string'||!Object.hasOwn(sizes,size)) throw Error('Invalid size: use small, medium or large');
     if (version===true||version===2||version===3)
       return {types:classicTypes,size,...classicSizes[size],hz:HZ,harvest:14,load:5};
     const economy={size,...sizes[size],hz:HZ,harvest:22,load:5,initialGold:72};
-    if (version<7&&size==='small') economy.limit=2400;
+    if (version<9&&size==='small') economy.limit=version<7?2400:3000;
+    if (version<9&&size==='medium') economy.limit=3600;
     if (version===4) return {...economy,types:v4Types};
     if (version===5) return {...economy,types:v5Types,levels,spells:legacySpells,upgrade};
-    const open={...economy,types:version<8?v7Types:types,levels,spells,upgrade,openField:true,construction,maxWaypoints:12};
+    const open={...economy,types:version<8?v7Types:version===8?v8Types:types,levels,spells,upgrade,openField:true,construction,maxWaypoints:12};
     return version===6?open:{...open,vision:Sight.rules,recall};
   }
   const rules=rulesFor();
@@ -304,16 +330,26 @@ const Pine = (() => {
       this.W=W;
       this.H=H;
       this.cell=o=>o.x+o.y*W;
+      this.offsets=[1,-W,W,-1,W+1,1-W,W-1,-W-1];
       this.blocked=new Uint8Array(W*H);
+      this.previous=new Uint8Array(W*H);
       this.occupied=new Int32Array(W*H);
+      if (rules.types.port) this.air=new Int32Array(W*H);
       this.detour=this.frontier();
       this.fields=new Map();
+      this.spare=[];
       this.jammed=new Map();
       this.refresh();
     }
+    invalidate() {
+      // A new foundation invalidates distances, not the queue storage.
+      // The pool is private to a match and bounded by the destination cap.
+      for(const f of this.fields.values())this.spare.push(f);
+      this.fields.clear();
+    }
     refresh() {
       const {blocked,s,W,H,cell}=this;
-      this.fields.clear();
+      this.invalidate();
       if (s.openField) blocked.fill(0);
       else for (let y=0;y<H;y++) for (let x=0;x<W;x++) blocked[x+y*W]=+(s.terrain[y][x]!=='.');
       for (const m of s.mines) blocked[cell(m)]=1;
@@ -321,18 +357,35 @@ const Pine = (() => {
         const r=radius(b);
         for (let dy=-r;dy<=r;dy++) for (let dx=-r;dx<=r;dx++) blocked[cell(b)+dy*W+dx]=1;
       }
-      this.links=Array.from({length:W*H},(_,i)=>{
-        const adj=[];
-        if (!blocked[i]) for (const j of [1,-W,W,-1,W+1,1-W,W-1,-W-1]) {
-          if (blocked[i+j]!==0 || Math.abs((i+j)%W-i%W)>1) continue;
-          if (Math.abs(j)!==1 && Math.abs(j)!==W) {
-            const dy=j>0?W:-W;
-            if (blocked[i+dy] || blocked[i+j-dy]) continue;
-          }
-          adj.push(j);
+      // Most of the map is free. Share the eight offsets and only rebuild
+      // lists next to a changed tile (including diagonal corner blockers).
+      const first=!this.links;
+      if (first) this.links=new Array(W*H).fill(this.offsets);
+      for (let i=0;i<blocked.length;i++) {
+        if (first) {
+          if (!blocked[i]&&i>=W&&i<blocked.length-W&&i%W!==0&&i%W!==W-1) continue;
+        } else if (this.previous[i]===blocked[i]) continue;
+        const x=i%W;
+        for (let row=i-W;row<=i+W;row+=W) {
+          if (row<0||row>=blocked.length) continue;
+          for (let n=row-(x>0);n<=row+(x<W-1);n++) this.links[n]=this.adjacent(n);
         }
-        return adj;
-      });
+      }
+      this.previous.set(blocked);
+    }
+    adjacent(i) {
+      const {W,blocked,offsets}=this;
+      if (blocked[i]) return [];
+      const x=i%W,adj=[];
+      for (const j of offsets) {
+        if (blocked[i+j]!==0 || Math.abs((i+j)%W-x)>1) continue;
+        if (Math.abs(j)!==1 && Math.abs(j)!==W) {
+          const dy=j>0?W:-W;
+          if (blocked[i+dy] || blocked[i+j-dy]) continue;
+        }
+        adj.push(j);
+      }
+      return adj.length===8?offsets:adj;
     }
     frontier() {
       const length=this.W*this.H;
@@ -343,9 +396,10 @@ const Pine = (() => {
       const key=x+W*(y+H*r);
       let f=!avoid && this.fields.get(key);
       if (!f) {
-        f=avoid?this.detour:this.frontier();
-        if (!avoid) {
-          if (this.fields.size>=96) this.fields.clear();
+        if (avoid) f=this.detour;
+        else {
+          if (this.fields.size>=96) this.invalidate();
+          f=this.spare.pop()||this.frontier();
           this.fields.set(key,f);
         }
         f.d.fill(30000);
@@ -359,13 +413,17 @@ const Pine = (() => {
       // Once the origin is reached, all its closer neighbours already have
       // distances. A more distant unit can resume the same flood later.
       const {q,d}=f;
-      while (f.head<f.n && (until<0 || d[until]===30000)) {
-        const i=q[f.head++];
-        for (const j of this.links[i]) if (d[i+j]===30000&&!avoid?.[i+j]) {
-          d[i+j]=d[i]+1;
-          q[f.n++]=i+j;
+      let {head,n}=f;
+      while(head<n&&(until<0||d[until]===30000)){
+        const i=q[head++], offsets=this.links[i],value=d[i]+1;
+        for(let j=0;j<offsets.length;j++){
+          const k=i+offsets[j];
+          if(d[k]!==30000||avoid&&avoid[k])continue;
+          d[k]=value;
+          q[n++]=k;
         }
       }
+      f.head=head;f.n=n;
       return d;
     }
   }
@@ -406,7 +464,7 @@ const Pine = (() => {
     if (s.beacons?.some(f=>dist(f,p)<=r)) return false;
     if (!s.openField) for (let j=y-r;j<=y+r;j++) for (let i=x-r;i<=x+r;i++)
       if (s.terrain[j][i]!=='.') return false;
-    return !s.creeps?.some(c=>dist(c,p)<=r) && !s.mines.some(m=>dist(m,p)<=r) && !s.units.some(u=>dist(u,p)<=r)
+    return !s.creeps?.some(c=>dist(c,p)<=r) && !s.mines.some(m=>dist(m,p)<=r) && !s.units.some(u=>!types[u.kind].air&&dist(u,p)<=r)
       && !s.buildings.some(b=>dist(b,p)<=r+radius(b));
   }
 
@@ -442,7 +500,7 @@ const Pine = (() => {
     const {W,cell}=nav;
     const {maxUnits,maxBuildings,types}=nav.rules;
     const team=s.teams[side], accepted=[], changed=new Set(), casters=new Set();
-    if (!Array.isArray(orders)) return accepted;
+    if (!Array.isArray(orders)||!orders.length) return accepted;
     // Validate commands against the information available to the commander.
     // Never let an invalid destination or a guessed ID probe the fog.
     const known=s.beacons?Sight.view(s,side):s;
@@ -465,14 +523,14 @@ const Pine = (() => {
       }
       if (op==='train' || op==='rally') {
         const b=own.find(b=>b.id===id);
-        if (!b || b.left || !['base','barracks'].includes(b.kind)) continue;
+        if (!b || b.left || !['base','barracks','port'].includes(b.kind)) continue;
         if (op==='rally') {
-          if (!inside(s,a,x)||blocked(a,x)) continue;
+          if (!inside(s,a,x)||b.kind!=='port'&&blocked(a,x)) continue;
           b.rally={x:a,y:x};
           accepted.push([op,id,a,x]);
         } else {
           const spec=typeof a==='string'&&types[a];
-          if (!spec?.train || (b.kind==='base')!==(a==='worker'||!!spec.hero) || b.training || b.upgrade ||
+          if (!spec?.train || b.kind!==producer(a) || spec.tier>team.tier || b.training || b.upgrade ||
               count+(spec.pop||1)>(team.cap??maxUnits) || team.gold<spec.cost) continue;
           if (spec.hero && (mine.some(u=>u.kind===a) ||
               (!team.heroes[a] && Object.keys(team.heroes).length>=team.tier))) continue;
@@ -515,19 +573,23 @@ const Pine = (() => {
         continue;
       }
       if (!u || changed.has(id)) continue;
+      const air=types[u.kind].air;
       let order;
       if (op==='hold') order=idle();
       if (s.openField && (op==='route'||op==='patrol') && cmd.length>=4 &&
           cmd.length%2===0 && cmd.length<=2+2*nav.rules.maxWaypoints) {
         let valid=true;
         for(let i=2;i<cmd.length;i+=2)
-          if (!inside(s,cmd[i],cmd[i+1])||blocked(cmd[i],cmd[i+1])) valid=false;
+          if (!inside(s,cmd[i],cmd[i+1])||!air&&blocked(cmd[i],cmd[i+1])) valid=false;
         if (valid) order=[op,...cmd.slice(2)];
       }
-      if ((op==='move'||op==='march') && inside(s,a,x) && (!blocked(a,x)||
+      if ((op==='move'||op==='march') && inside(s,a,x) && (air||!blocked(a,x)||
           (op==='march'&&known.buildings.some(b=>b.x===a&&b.y===x)))) order=[op,a,x];
-      if (op==='attack' && (known.creeps?.some(c=>c.id===a) || known.units.some(o=>o.id===a&&o.side!==side) ||
-          known.buildings.some(o=>o.id===a&&o.side!==side&&!o.remembered))) order=[op,a];
+      if (op==='attack') {
+        const target=known.creeps?.find(c=>c.id===a)||known.units.find(o=>o.id===a)||
+          known.buildings.find(o=>o.id===a&&!o.remembered);
+        if (target&&target.side!==side&&canHit(u,target)) order=[op,a];
+      }
       if (u.kind==='worker') {
         if (s.openField && op==='repair' &&
             own.some(b=>b.id===a&&!b.left&&b.hp<types[b.kind].hp)) order=['repair',a];
@@ -575,7 +637,7 @@ const Pine = (() => {
       const landed=[];
       if (hero&&keep) {
         const dir=e.side?-1:1;
-        const party=s.units.filter(u=>u.side===e.side&&u.kind!=='worker'&&dist(u,hero)<=recall.radius)
+        const party=s.units.filter(u=>u.side===e.side&&u.kind!=='worker'&&!types[u.kind].air&&dist(u,hero)<=recall.radius)
           .sort((a,b)=>dist(a,hero)-dist(b,hero)).slice(0,1+recall.allies);
         for (let r=2;r<=5 && landed.length<party.length;r++) {
           for(let dx=r;dx>=-r&&landed.length<party.length;dx--) for(let i=0;i<=2*r;i++) {
@@ -583,7 +645,7 @@ const Pine = (() => {
             if (Math.max(Math.abs(dx),Math.abs(dy))!==r) continue;
             const x=keep.x+dx*dir,y=keep.y+dy*dir;
             if (!inside(s,x,y)||nav.blocked[x+nav.W*y]||
-                s.units.some(u=>u.x===x&&u.y===y)||s.creeps.some(u=>u.x===x&&u.y===y)) continue;
+                s.units.some(u=>u.x===x&&u.y===y&&!types[u.kind].air)||s.creeps.some(u=>u.x===x&&u.y===y)) continue;
             const u=party[landed.length];
             landed.push(u.id);
             arrivals.push({u,x,y});
@@ -607,10 +669,14 @@ const Pine = (() => {
     const wild=s.creeps||[];
     const all=[...s.units,...s.buildings,...wild];
     const claims=new Map(), wildDamage=new Map();
-    const entities=new Map(all.map(o=>[o.id,o]));
-    const damage=new Map(), moves=new Map(), sites=[];
-    const sight=[];
-    const heroes=s.effects?s.units.filter(u=>types[u.kind].hero):[];
+    // IDs are positive, monotonic match-local integers. Index this tick's
+    // actors directly so expired targets cannot leak into the next tick.
+    const entities=new Array(s.nextId),damage=[],moves=new Map(),sites=[];
+    const sight=[],heroes=[];
+    for(const o of all) {
+      entities[o.id]=o;
+      if(s.effects&&types[o.kind].hero)heroes.push(o);
+    }
     const inspired=(u,kind)=>heroes.some(h=>h.kind===kind&&h.side===u.side&&dist(h,u)<=types[kind].aura);
     function hit(u,v,power) {
       if (s.beacons) {
@@ -620,7 +686,7 @@ const Pine = (() => {
       }
       if (v.side!==2 && !v.left && v.order && inspired(v,'sage'))
         power=Math.max(1,Math.round(power*.8));
-      damage.set(v.id,(damage.get(v.id)||0)+power);
+      damage[v.id]=(damage[v.id]||0)+power;
       if (u.side===2) wildDamage.set(v.id,(wildDamage.get(v.id)||0)+power);
       if (v.side===2) {
         if (!claims.has(v.id)) claims.set(v.id,[0,0]);
@@ -643,12 +709,12 @@ const Pine = (() => {
       if (s.effects.length) s.effects=s.effects.filter(e=>s.tick+1-e.tick<12);
       for (const e of s.effects) {
         if (e.tick!==s.tick+1) continue;
-        const u=entities.get(e.id), spec=spells[e.skill];
+        const u=entities[e.id], spec=spells[e.skill];
         const power=spec.power+spec.growth*(u.level-spec.level);
         for (const v of all) {
           if (v.left!==undefined || dist(v,e)>spec.radius) continue;
           if (u.kind==='vanguard') {
-            if (v.side!==u.side) hit(u,v,power);
+            if (v.side!==u.side&&(e.skill==='storm'||!types[v.kind].air)) hit(u,v,power);
           } else if (v.side===u.side) {
             if (e.skill==='mend') v.hp=Math.min(v.maxHp||types[v.kind].hp,v.hp+power);
             else {
@@ -659,11 +725,40 @@ const Pine = (() => {
         }
       }
     }
+    const upper=nav.air;
     occupied.fill(0);
-    for (const u of s.units) occupied[cell(u)]=u.id;
+    upper?.fill(0);
+    for (const u of s.units) (types[u.kind].air?upper:occupied)[cell(u)]=u.id;
     for (const u of wild) occupied[cell(u)]=u.id;
+    function propose(u,dest) {
+      const other=moves.get(dest);
+      if (other===undefined) moves.set(dest,u);
+      else if (other && other.side!==u.side) moves.set(dest,null);
+    }
+    // Aircraft fly directly over obstacles. A contested sky tile stops both
+    // sides. A blocked squad can slide sideways but never wrap a map edge.
+    function fly(u,target,r) {
+      const distance=dist(u,target);
+      if (distance<=r) return;
+      let best=Infinity,dest;
+      const dir=u.side?-1:1, origin=cell(u);
+      for (const j of nav.offsets) {
+        const i=origin+j;
+        if (upper[i]!==0) continue;
+        const x=i%W,y=Math.floor(i/W);
+        if (Math.abs(x-u.x)>1) continue;
+        const dx=target.x-x,dy=target.y-y;
+        const left=Math.max(Math.abs(dx),Math.abs(dy));
+        if (left>distance || (left===distance && distance===1)) continue;
+        const turn=(x-u.x!==u.x-u.fromX||y-u.y!==u.y-u.fromY)?1:0;
+        const score=left*100000+(dx*dx+dy*dy)*4+turn+j*dir*.001;
+        if (score<best) { best=score; dest=i; }
+      }
+      if (dest!==undefined) propose(u,dest+upper.length);
+    }
     function go(u,target,r) {
       if (u.walk) return;
+      if (types[u.kind].air) return fly(u,target,r);
       const p=cell(u);
       let d=nav.field(target.x,target.y,r,p);
       if (!d[p]||d[p]===30000) return;
@@ -687,9 +782,7 @@ const Pine = (() => {
         nav.jammed.set(u.id,s.tick+24);
         return;
       }
-      const other=moves.get(dest);
-      if (other===undefined) moves.set(dest,u);
-      else if (other && other.side!==u.side) moves.set(dest,null);
+      propose(u,dest);
     }
 
     function fight(u,op,target) {
@@ -699,11 +792,11 @@ const Pine = (() => {
       if (auto) {
         let best=Infinity;
         for (const v of all) {
-          if (v.side===u.side || (u.kind==='base'||u.kind==='tower') && v.left!==undefined) continue;
+          if (v.side===u.side || spec.air&&v.side===2) continue;
           const d=dist(u,v)-radius(v);
-          if (d>(op==='march'?Math.max(5,spec.range):spec.range)) continue;
+          if (d>(op==='march'?Math.max(5,spec.range):spec.range) || !canHit(u,v)) continue;
           if (s.beacons&&!Sight.sees(sight[u.side]??=Sight.eyes(s,u.side),v)) continue;
-          const score=d+(v.side===2?3:v.kind==='worker'?1:v.left!==undefined?2:0);
+          const score=d+(types[v.kind].air&&spec.flak?-4:v.side===2?3:v.kind==='worker'?1:v.left!==undefined?2:0);
           if (score<best || (s.beacons&&score===best&&v.side===2&&target.side===2&&
               (cell(v)-cell(target))*(u.side?-1:1)<0)) { best=score; target=v; distance=d; }
         }
@@ -712,12 +805,24 @@ const Pine = (() => {
       if (distance>spec.range) {
         go(u,target,spec.range+radius(target));
       } else if (!u.cd) {
-        const bonus=(u.kind==='giant'&&target.left!==undefined)?(spec.siege||10):spec.bonus?.[target.kind]||0;
+        const bonus=types[target.kind].air?(spec.flak||0):
+          u.kind==='giant'&&target.left!==undefined?(spec.siege||10):spec.bonus?.[target.kind]||0;
         const aura=u.order && u.kind!=='worker' && inspired(u,'vanguard')?2:0;
         const growth=u.level?(u.level-1)*2:0;
-        const brush=s.beacons&&target.left===undefined&&s.terrain[target.y][target.x]==='T';
-        const armor=spec.range>1?(types[target.kind].armor||0)+(brush?rules.vision.brushArmor:0):0;
-        hit(u,target,Math.max(1,spec.dmg+bonus+growth+aura-armor));
+        const raw=spec.dmg+bonus+growth+aura;
+        function strike(v,power) {
+          const victim=types[v.kind];
+          const brush=s.beacons&&!victim.air&&v.left===undefined&&s.terrain[v.y][v.x]==='T';
+          const armor=spec.range>1?(victim.armor||0)+(brush?rules.vision.brushArmor:0):0;
+          hit(u,v,Math.max(1,power-armor));
+        }
+        strike(target,raw);
+        // The fire burst singes adjacent enemy ground troops, never allies,
+        // airborne units, wildlife or an additional structure.
+        if (spec.splash) for (const v of s.units) {
+          if (v!==target && v.side!==u.side && !types[v.kind].air && dist(v,target)<=spec.splash)
+            strike(v,Math.floor(raw/2));
+        }
         u.cd=spec.cd;
         if (hits) hits.push([u.id,target.id]);
       }
@@ -760,7 +865,7 @@ const Pine = (() => {
       if (u.cd) u.cd--;
       if (u.walk && --u.walk) continue;
       if (u.channelUntil) continue;
-      const [op,a,x,y]=u.order, t=entities.get(a);
+      const [op,a,x,y]=u.order, t=entities[a];
       if (op==='mine') { harvest(u,a); continue; }
       if (op==='place') {
         const r=types[a].r;
@@ -796,7 +901,7 @@ const Pine = (() => {
         const i=1+2*u.pathIndex;
         const goal=i<0?u.origin:{x:u.order[i],y:u.order[i+1]};
         // A new foundation can cover a waypoint after the order was accepted.
-        if (dist(u,goal)===0||nav.blocked[cell(goal)]) {
+        if (dist(u,goal)===0||!types[u.kind].air&&nav.blocked[cell(goal)]) {
           const last=i===u.order.length-2;
           if (last&&op==='route') {
             u.order=idle(); delete u.origin; delete u.pathIndex; delete u.pathStep;
@@ -810,7 +915,7 @@ const Pine = (() => {
       }
       if (op!=='move' && fight(u,op,op==='attack'?t:null)) continue;
       if (op==='move'||op==='march') {
-        const r=nav.blocked[a+x*W]?2:0;
+        const r=!types[u.kind].air&&nav.blocked[a+x*W]?2:0;
         if (dist(u,{x:a,y:x})<=r) u.order=idle();
         else go(u,{x:a,y:x},r);
       }
@@ -837,15 +942,15 @@ const Pine = (() => {
       if (c.cd) c.cd--;
       if (c.walk && --c.walk) continue;
       const spec=types[c.kind], home=c.home;
-      let target=entities.get(c.order[1]);
+      let target=entities[c.order[1]];
       if (target && dist(target,home)>spec.leash) target=null;
       if (!target && c.order[0]!=='return' && dist(c,home)<spec.leash) {
-        if (c.order[0]==='hold' && s.tick%3 && s.tick%HZ && !damage.has(c.id)) continue;
+        if (c.order[0]==='hold' && s.tick%3 && s.tick%HZ && !damage[c.id]) continue;
         let best=Infinity;
         for (const o of all) {
-          if (o.side===2 || dist(o,home)>spec.leash) continue;
+          if (o.side===2 || dist(o,home)>spec.leash || types[o.kind].air) continue;
           const d=dist(c,o)-radius(o);
-          if (d>spec.alert && !damage.has(c.id)) continue;
+          if (d>spec.alert && !damage[c.id]) continue;
           const score=(d+(o.left!==undefined?2:0))*W*nav.H+cell(o)*(c.hand?-1:1);
           if (score<best) {best=score;target=o;}
         }
@@ -858,12 +963,12 @@ const Pine = (() => {
         go(c,home,nav.blocked[cell(home)]?1:0);
       } else {
         c.order=idle();
-        if (!damage.has(c.id) && s.tick%HZ===0) c.hp=Math.min(spec.hp,c.hp+2);
+        if (!damage[c.id] && s.tick%HZ===0) c.hp=Math.min(spec.hp,c.hp+2);
       }
     }
 
     for (const o of all) {
-      let loss=damage.get(o.id)||0;
+      let loss=damage[o.id]||0;
       if (o.shield && loss) {
         const absorbed=Math.min(loss,o.shield);
         o.shield-=absorbed;
@@ -883,7 +988,7 @@ const Pine = (() => {
           }
           continue;
         }
-        if (!s.creeps || (damage.get(o.id)||0)>(wildDamage.get(o.id)||0))
+        if (!s.creeps || (damage[o.id]||0)>(wildDamage.get(o.id)||0))
           s.teams[1-o.side].kills++;
         if (o.order[0]==='place') s.teams[o.side].gold+=types[o.order[1]].cost;
       }
@@ -897,7 +1002,7 @@ const Pine = (() => {
         if(v.side===2) {
           const pair=claims.get(v.id), share=pair[h.side]-pair[1-h.side];
           if (share>=0) earned+=(v.kind==='bear'?36:18)/(share?1:2);
-        } else if (damage.get(v.id)>(wildDamage.get(v.id)||0)) {
+        } else if (damage[v.id]>(wildDamage.get(v.id)||0)) {
           earned+=v.kind==='worker'?6:v.kind==='base'?44:types[v.kind].hero?40:
             v.left!==undefined?12:types[v.kind].pop*5;
         }
@@ -922,14 +1027,16 @@ const Pine = (() => {
     const old=s.buildings.length;
     s.buildings=s.buildings.filter(b=>b.hp>0);
     const pursued=s.beacons?s.units.filter(u=>u.order[0]==='attack').map(u=>{
-      const target=entities.get(u.order[1]);
+      const target=entities[u.order[1]];
       return [u,target,target?.x,target?.y];
     }):[];
-    for (const [i,u] of moves) if (u&&u.hp>0) {
+    for (const [dest,u] of moves) if (u&&u.hp>0) {
       u.fromX=u.x; u.fromY=u.y;
+      const air=types[u.kind].air;
+      const i=air?dest-upper.length:dest;
       u.x=i%W; u.y=Math.floor(i/W);
       const diag=u.x!==u.fromX&&u.y!==u.fromY;
-      const delay=s.beacons&&s.terrain[u.y][u.x]==='~'?rules.vision.waterDelay:0;
+      const delay=s.beacons&&!air&&s.terrain[u.y][u.x]==='~'?rules.vision.waterDelay:0;
       u.span=u.walk=Math.round(types[u.kind].step*(diag?1.4:1))+delay;
     }
     // All sites disputed on the same tick are refunded, regardless of seat.
@@ -955,8 +1062,10 @@ const Pine = (() => {
       for (let dx=2;dx>=-2;dx--) for (let dy=-2;dy<=2;dy++) {
         if (Math.max(Math.abs(dx),Math.abs(dy))!==2) continue;
         const p={x:b.x+dx*dir,y:b.y+dy*dir};
-        if (!inside(s,p.x,p.y) || nav.blocked[cell(p)] || s.units.some(u=>cell(u)===cell(p)) ||
-            s.creeps?.some(c=>cell(c)===cell(p))) continue;
+        const air=!!types[b.training.kind].air;
+        if (!inside(s,p.x,p.y) ||
+            !air&&(nav.blocked[cell(p)] || s.creeps?.some(c=>cell(c)===cell(p))) ||
+            s.units.some(u=>cell(u)===cell(p) && !!types[u.kind].air===air)) continue;
         const score=b.rally?dist(p,b.rally):Math.abs(dy)-dx;
         if (score<best) { best=score; pos=p; }
       }
@@ -1000,7 +1109,7 @@ const Pine = (() => {
   }
 
   class Match {
-    constructor(seed,players,size=DEFAULT_SIZE,version=8) {
+    constructor(seed,players,size=DEFAULT_SIZE,version=9) {
       this.rules=rulesFor(size,version);
       const {state,nav}=world(seed,this.rules);
       this.state=state;
@@ -1024,10 +1133,10 @@ const Pine = (() => {
 
   function replay(log,frame) {
     const size=log?.version===2?'small':log?.size;
-    if (![2,3,4,5,6,7,8].includes(log?.version) || typeof size!=='string' || !Object.hasOwn(sizes,size) ||
+    if (![2,3,4,5,6,7,8,9].includes(log?.version) || typeof size!=='string' || !Object.hasOwn(sizes,size) ||
         !Array.isArray(log.players) || log.players.length!==2 ||
         !log.players.every(p=>typeof p==='string' && p.length<=64) ||
-        !Array.isArray(log.orders) || log.orders.length>(log.version<4?classicSizes:sizes)[size].limit/HZ) throw Error('Invalid replay');
+        !Array.isArray(log.orders) || log.orders.length>rulesFor(size,log.version).limit/HZ) throw Error('Invalid replay');
     const game=new Match(log.seed,log.players,size,log.version);
     if (frame) frame(game.state,[]);
     let i=0;
@@ -1043,7 +1152,7 @@ const Pine = (() => {
     }
     return game.state;
   }
-  return {Match,replay,types,sizes,rules,rulesFor,dist,vacant,mirror,HZ,HP,levels,spells,upgrade,Sight,nearby,observe:Sight.view,
+  return {Match,replay,types,sizes,rules,rulesFor,producer,canHit,dist,vacant,mirror,HZ,HP,levels,spells,upgrade,Sight,nearby,observe:Sight.view,
     W:rules.width,H:rules.height,LIMIT:rules.limit};
 })();
 if (typeof module!=='undefined') module.exports=Pine;

@@ -3,9 +3,10 @@
 // A common sight model for the referee, both AI transports and replay cameras.
 // It stores last *observed* facts, never references to live enemy objects.
 const PineSight=(()=>{
+  const airSight={kite:17,drake:11,whale:12};
   const rules={
     sight:{base:12,tower:13,barracks:8,camp:9,farm:5,worker:6,rider:14,guard:9,
-      giant:8,bow:10,vanguard:11,sage:11},
+      giant:8,bow:10,vanguard:11,sage:11,port:10,...airSight},
     siteSight:4,ridgeSight:3,brushArmor:2,waterDelay:1,
     beacon:{radius:3,ticks:40,sight:18,rest:5},
     recovery:{delay:50,hp:3,mana:2,base:5}
@@ -13,6 +14,7 @@ const PineSight=(()=>{
   const near=(a,b,r)=>Math.abs(a.x-b.x)<=r&&Math.abs(a.y-b.y)<=r;
   function range(s,o) {
     if (o.left) return rules.siteSight;
+    if (airSight[o.kind]) return airSight[o.kind];
     return rules.sight[o.kind]+(o.left===undefined && s.terrain[o.y][o.x]==='#'?rules.ridgeSight:0);
   }
   function eyes(s,side) {
@@ -23,8 +25,9 @@ const PineSight=(()=>{
     return lights;
   }
   function sees(lights,o) {
-    for (const a of lights) {
-      const dx=a.x-o.x,dy=a.y-o.y;
+    const x=o.x,y=o.y;
+    for (let i=0;i<lights.length;i++) {
+      const a=lights[i],dx=a.x-x,dy=a.y-y;
       if (dx*dx+dy*dy<=a.r*a.r) return true;
     }
     return false;
@@ -79,16 +82,14 @@ const PineSight=(()=>{
     }
     for(let i=forts.length-1;i>=0;i--) {
       const b=forts[i];
-      if ((fallen || sees(lights,b)) && !s.buildings.some(o=>o.id===b.id)) change(i,null);
+      if (!s.buildings.some(o=>o.id===b.id) && (fallen || sees(lights,b))) change(i,null);
     }
     for (const b of s.buildings) {
       if (b.side===side) continue;
-      const seen=sees(lights,b);
-      if (!seen&&!fallen) continue;
-      const i=forts.findIndex(o=>o.id===b.id), p=forts[i];
-      if (seen) {
-        if (!p||p.hp!==b.hp||p.left!==b.left||p.tier!==b.tier) change(i,fort(b));
-      } else if (!p) {
+      const i=forts.findIndex(o=>o.id===b.id),p=forts[i];
+      if(p&&p.hp===b.hp&&p.left===b.left&&p.tier===b.tier)continue;
+      if(sees(lights,b))change(i,fort(b));
+      else if (fallen&&!p) {
         const {id,kind,x,y,side:enemy}=b;
         change(-1,{id,kind,x,y,side:enemy});
       }
@@ -154,7 +155,7 @@ const PineSight=(()=>{
     const {beacon,recovery}=rules;
     for (const f of s.beacons) {
       let mask=0;
-      for (const u of s.units) if (u.kind!=='worker'&&near(u,f,beacon.radius)) mask|=1<<u.side;
+      for (const u of s.units) if (u.kind!=='worker'&&!types[u.kind].air&&near(u,f,beacon.radius)) mask|=1<<u.side;
       f.contested=mask===3;
       if (f.contested) continue;
       const side=mask===1?0:mask===2?1:-1;

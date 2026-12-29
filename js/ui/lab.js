@@ -85,9 +85,9 @@ const PineLab=(()=>{
       </div>`;
     document.body.append(box);
     const text={miners:'矿工目标',workers:'矿工目标',tech:'升本秒数',wave:'集结人数',bows:'弓手配额',
-      raid:'袭矿骑兵',raiders:'侦察骑兵',retreat:'撤退血量',expandAt:'扩矿秒数',adapt:'地图适配'};
+      raid:'袭矿骑兵',raiders:'侦察骑兵',retreat:'撤退血量',expandAt:'扩矿秒数',adapt:'地图适配',air:'空军编额'};
     const describe={
-      ember:'霆锋清野，骑兵绕过正面直扑矿区。',tide:'星祈保护矿工，列阵推进，回城救援。',
+      ember:'烬翼跨越防线，骑兵跟进袭矿。',tide:'星祈护阵，风鸢拦截，云鲸攻城。',
       kestrel:'护矿、侦察，步弓协同集火。',bastion:'塔楼掩护矿线，集结重装部队攻城。',
       starter:'新手模板，集中训练近卫和弓手。',rush:'抢出首位英雄，快速正面压制。',
       forge:'保护分矿，推进重装攻城。',flank:'侧翼绕行，骑兵切断采矿。'

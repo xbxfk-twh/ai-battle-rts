@@ -113,7 +113,7 @@ body[data-command] main {display:none}
   .pf-setup .pf-gold {height:35px}
 }
 
-.pf-live {height:100%;display:grid;grid-template-rows:46px minmax(0,1fr) auto;user-select:none;
+.pf-live {height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:46px minmax(0,1fr) auto;user-select:none;
   --deck:clamp(144px,19.7dvh,204px);--depth:calc(var(--deck) - 44px);
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .pf-top,.pf-deck {display:flex;align-items:center;gap:10px;background:linear-gradient(#273b42,#18272f);
@@ -142,7 +142,10 @@ body[data-command] main {display:none}
 .pf-float {left:auto;right:10px}
 .pf-float button {background:#112331d9;box-shadow:inset 0 0 0 1px #abc1c46b;width:35px;height:35px;
   color:#ffebb7;padding:0;font-size:19px}
-.pf-float button:last-child {font-size:14px}
+.pf-float [data-do=reset] {font-size:14px}
+.pf-float [data-do=box] {font-size:12px}
+#pine-field .pf-team .pf-threat {color:#ffdaad;box-shadow:inset 0 0 0 1px #ffb069;background:#682d22}
+@media(max-height:320px){.pf-float{grid-template-columns:auto auto}}
 .pf-champions button {position:relative;width:66px;height:75px;padding:0 0 10px;background:#183343;
   border:1px solid #cca65e;box-shadow:0 2px 7px #081829ab,inset 0 0 0 2px #1f3038}
 .pf-champions canvas {width:100%;height:100%}
@@ -167,6 +170,7 @@ body[data-command] main {display:none}
   border:1px solid #849594;box-shadow:0 0 0 2px #091318}
 .pf-team,.pf-groups,.pf-line {display:flex;gap:3px;align-items:center}
 .pf-team {margin-top:5px}
+#pine-field .pf-team button {padding:0 1px;min-width:0}
 .pf-team button,.pf-groups button {padding:0 5px;height:25px;font-size:12px;flex:1}
 .pf-command {min-width:0;display:flex;flex-direction:column;justify-content:space-between;align-self:stretch;padding:3px 0 0}
 .pf-readout {display:flex;align-items:center;gap:4%;flex:1;min-height:0}
@@ -201,6 +205,10 @@ body[data-command] main {display:none}
 .pf-actions.pf-spells {grid-template-columns:repeat(12,minmax(0,1fr))}
 .pf-actions.pf-spells button {grid-column:span 3}
 .pf-actions.pf-spells .pf-special {grid-column:span 4}
+.pf-actions.pf-builder {grid-template-columns:repeat(20,minmax(0,1fr))}
+.pf-actions.pf-builder button {grid-column:span 5}
+.pf-actions.pf-builder .pf-special {grid-column:span 4;min-width:0;padding-inline:0}
+.pf-actions.pf-builder .pf-special small {font-size:clamp(10px,.77vw,12px)}
 .pf-actions button:hover {color:#fff2c6}
 .pf-shade {position:absolute;inset:0;background:#0a1521a6;display:grid;place-items:center;padding:15px;z-index:6}
 .pf-modal {width:min(100%,440px);padding:25px 32px;background:linear-gradient(#22373f,#192831);
@@ -262,6 +270,17 @@ body[data-command] main {display:none}
   .pf-guide {bottom:5px}
   .pf-float {right:5px;top:8px}
 }
+@media(max-width:380px) and (orientation:portrait){
+  .pf-top {gap:2px;padding-inline:3px}
+  .pf-top .pf-rate {width:53px;padding:0;font-size:11px}
+  .pf-top button {padding:0 3px}
+  .pf-top time,.pf-funds b {font-size:12px;padding:0;white-space:nowrap}
+  .pf-funds {gap:4px}
+  .pf-funds svg {width:12px;height:12px}
+  .pf-funds span {gap:1px}
+  .pf-deck {grid-template-columns:45% minmax(0,1fr);gap:5px 8px}
+  .pf-sound .sound-options {width:21px}
+}
 @media(max-height:560px) and (orientation:landscape){
   .pf-live {grid-template-rows:35px minmax(0,1fr) auto;--deck:100px}
   .pf-deck {grid-template-columns:130px 1fr minmax(280px,38vw);padding:4px 7px;gap:8px}
@@ -291,6 +310,7 @@ body[data-command] main {display:none}
 @media(max-width:630px) and (orientation:landscape){
   .pf-deck {grid-template-columns:126px minmax(0,1fr) 233px}
   #pine-field .pf-actions small {font-size:10px}
+  .pf-deck {gap:5px}
 }
 
 

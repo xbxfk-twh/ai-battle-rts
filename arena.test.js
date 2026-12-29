@@ -34,10 +34,10 @@ function unit(s,side,kind,x,y) {
   return u;
 }
 
-test('v8 starts with two bases and no troops; maps have independent physical bounds',()=>{
-  for (const [size,w,h,limit] of [['small',72,36,3000],['medium',112,56,3600],['large',160,80,4800]]) {
+test('v9 starts with two bases and no troops; maps have independent physical bounds',()=>{
+  for (const [size,w,h,limit] of [['small',72,36,4200],['medium',112,56,4200],['large',160,80,4800]]) {
     const {state:s,log,rules}=fresh(0,size);
-    assert.deepEqual([log.version,rules.width,rules.height,rules.limit],[8,w,h,limit]);
+    assert.deepEqual([log.version,rules.width,rules.height,rules.limit],[9,w,h,limit]);
     assert.deepEqual(s.units,[]);
     assert.deepEqual(s.buildings.map(b=>[b.kind,b.side,b.left]),[['base',0,0],['base',1,0]]);
     for (const t of s.teams) assert.deepEqual([t.gold,t.pop,t.cap,t.buildings],[rules.initialGold,0,10,1]);
@@ -45,7 +45,7 @@ test('v8 starts with two bases and no troops; maps have independent physical bou
 });
 
 test('the recorded orders reproduce every tick, including construction and damage', () => {
-  const g=new Match(52,['ember','tide'],'medium'), W=g.rules.width;
+  const g=new Match(51,['ember','tide'],'large'), W=g.rules.width;
   const frames=[JSON.stringify([g.state,[]])], casts=new Set();
   const completed=new Set(), trained=new Set();
   while (!g.state.result) {
@@ -54,13 +54,16 @@ test('the recorded orders reproduce every tick, including construction and damag
       const occupied=new Set();
       for (const u of [...s.units,...s.creeps]) {
         assert.ok(u.hp>0 && u.hp<=(u.maxHp??types[u.kind].hp));
-        assert.ok(s.terrain[u.y]?.[u.x]&&!g.nav.blocked[g.nav.cell(u)]);
+        const air=types[u.kind].air;
+        assert.ok(s.terrain[u.y]?.[u.x]&&(air||!g.nav.blocked[g.nav.cell(u)]));
         if (u.level) assert.ok(Number.isInteger(u.mana)&&u.mana>=0&&u.mana<=u.maxMana);
-        const p=u.x+u.y*W;
+        const p=u.x+u.y*W+(air?g.nav.air.length:0);
         assert.ok(!occupied.has(p));
         occupied.add(p);
-        assert.ok(!s.buildings.some(b=>dist(u,b)<=types[b.kind].r));
-        assert.ok(!s.mines.some(m=>dist(u,m)===0));
+        if(!air){
+          assert.ok(!s.buildings.some(b=>dist(u,b)<=types[b.kind].r));
+          assert.ok(!s.mines.some(m=>dist(u,m)===0));
+        }
         if (u.side!==2) trained.add(u.kind);
       }
       for (const e of s.effects) {
@@ -80,8 +83,8 @@ test('the recorded orders reproduce every tick, including construction and damag
       frames.push(JSON.stringify([s,hits]));
     });
   }
-  assert.deepEqual(completed,new Set(['base','farm','camp','barracks','tower']));
-  assert.deepEqual(trained,new Set(['worker','guard','bow','giant','rider','vanguard','sage']));
+  assert.deepEqual(completed,new Set(['base','farm','camp','barracks','tower','port']));
+  assert.deepEqual(trained,new Set(['worker','guard','bow','giant','rider','vanguard','sage','kite','drake','whale']));
   assert.deepEqual(casts,new Set(['cleave','mend','storm','sanctuary']));
   const log=JSON.parse(JSON.stringify(g.log));
   const end=replay(log,(s,hits)=>assert.equal(JSON.stringify([s,hits]),frames[s.tick]));
@@ -979,7 +982,7 @@ test('replay director, fog, spatial cues and battle report agree on the featured
   const {record,direct,perspective}=require('./js/ui/director');
   const {events}=require('./js/ui/audio');
   const {analyze}=require('./js/ui/review');
-  const log=Bots.demo(51,['ember','tide'],'medium');
+  const log=Bots.demo(53,['ember','tide'],'medium');
   const {frames,result}=record(log),d=direct(frames);
   assert.equal(frames.length,result.tick+1);
   assert.ok(d.feature.battle>0&&d.feature.tick<d.end-200);
@@ -1017,7 +1020,18 @@ test('replay director, fog, spatial cues and battle report agree on the featured
   assert.equal(heard.beacon,stats[0].keepers+stats[1].keepers);
   assert.equal(heard.arrival,stats[0].recalls+stats[1].recalls);
   assert.ok(heard.recall>=heard.arrival);
-  assert.deepEqual(stats.map(q=>q.recalls),[0,1]);
+  assert.deepEqual(stats.map(q=>q.recalls),[1,2]);
+  assert.deepEqual(result.hp,[0,0]);
+  assert.deepEqual(result.buildings,[0,1]);
+  const last=frames.at(-2).buildings.find(o=>o.side===0);
+  for(const side of [-1,0,1]){
+    const shot=side<0?d:direct(perspective(frames,side));
+    assert.ok(shot.finish.start<d.end);
+    for(const time of [shot.finish.start,d.end-.3,d.end,d.end+4]){
+      const {x,y}=shot.camera(time);
+      assert.deepEqual([x,y],[last.x,last.y]);
+    }
+  }
   assert.deepEqual(stats.map(q=>q.kills),rows.at(-1).kills);
 });
 

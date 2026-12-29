@@ -36,7 +36,7 @@ function fixtures(players) {
   function pair(size,first,second,flags) {
     for (const seed of seeds) for (const [blue,red] of [[first,second],[second,first]]) {
       games.push({size,seed,blue:blue.id,red:red.id,...flags,
-        specs:[blue.file,red.file],href:'matches6/'+[size,seed,blue.id,red.id].join('-')+'.html'});
+        specs:[blue.file,red.file],href:'matches7/'+[size,seed,blue.id,red.id].join('-')+'.html'});
     }
   }
   for (const player of players) for (const size of maps) {
@@ -89,15 +89,15 @@ const logFile=g=>path.basename(g.href,'.html')+'.json';
 // a parallel season is byte-for-byte comparable with a local season.
 function loadLog(folder,g) {
   const log=JSON.parse(fs.readFileSync(path.join(folder,g.size,logFile(g)),'utf8'));
-  if (log.version!==8||log.size!==g.size||log.seed!==g.seed||
+  if (log.version!==9||log.size!==g.size||log.seed!==g.seed||
       log.players[0]!==g.blue||log.players[1]!==g.red||!log.result)
     throw Error('Wrong fixture for '+g.href);
   return log;
 }
 
 // Curated opening shots. Retain just the three order logs while scoring.
-const features=new Set(['matches6/small-51-ember-tide.html',
-  'matches6/medium-51-ember-tide.html','matches6/large-53-ember-tide.html']);
+const features=new Set(['matches7/small-52-ember-tide.html',
+  'matches7/medium-53-ember-tide.html','matches7/large-52-ember-tide.html']);
 
 function selectFeatures(schedule) {
   return new Set(maps.map(size=>{
@@ -153,7 +153,7 @@ async function main(args) {
   const folder=path.resolve(v.out??path.join(root,'runs','season-'+Date.now()));
   fs.mkdirSync(path.dirname(folder),{recursive:true});
   fs.mkdirSync(folder);
-  if (!v.part) fs.mkdirSync(path.join(folder,'matches6'));
+  if (!v.part) fs.mkdirSync(path.join(folder,'matches7'));
   const all=fixtures(players),schedule=all.filter(g=>!v.part||g.size===v.part);
   const games=new Array(schedule.length),clips={},selected=selectFeatures(all);
   let next=0,done=0,failed=false;
@@ -179,7 +179,7 @@ async function main(args) {
   await Promise.all(Array.from({length:jobs},run));
   if (v.part) return;
   const boards=standings(players,games);
-  publish(folder,{repo,season:6,seeds,players:players.map(({file,...p})=>p),boards,games},clips);
+  publish(folder,{repo,season:7,seeds,players:players.map(({file,...p})=>p),boards,games},clips);
   console.log('Report:',path.join(folder,'index.html'));
   for (const size of maps) console.log(size,boards[size].map(r=>r.id+' '+r.points+'/18').join(', '));
 }

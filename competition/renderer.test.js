@@ -34,7 +34,7 @@ function snapshot(model){
   return bones;
 }
 
-test('the seven playable unit types and both creatures use separate animated rigs with reproducible poses',()=>{
+test('the ten playable unit types and both creatures use separate animated rigs with reproducible poses',()=>{
   assert.deepEqual(Object.keys(units.actors).sort(),Object.keys(types).filter(k=>types[k].step).sort());
   const sizes=new Set();
   for(const kind of Object.keys(units.actors)){
@@ -53,7 +53,7 @@ test('the seven playable unit types and both creatures use separate animated rig
     assert.deepEqual(snapshot(model),idle,kind+' pose after seek');
     model.skeleton.dispose();model.geometry.dispose();
   }
-  assert.equal(sizes.size,9);
+  assert.equal(sizes.size,12);
 });
 
 test('team colours change without changing a silhouette or gameplay footprint',()=>{
@@ -115,8 +115,9 @@ test('an impact is reversible, and losing sight of a unit never plays its death'
 });
 
 test('the gallery keeps weapon tips inside the default phone and desktop frames throughout a swing',()=>{
-  const eye=.184,point=new T.Vector3();
+  const point=new T.Vector3();
   for(const k of Object.keys(units.actors)){
+    const eye=types[k].air?.479:.184;
     const model=forge.create(units.build(k,0)),scale=lens.pedestalScale(k);
     const {position,skinIndex}=model.geometry.attributes;
     for(const mode of types[k].hero?[0,1,2,3]:[0,1,2]){
@@ -165,7 +166,7 @@ test('idle hero cloaks stay down, including after a strike or teleport',()=>{
 
 test('turns, footfalls and stops are continuous while streaming and reversible when seeking',()=>{
   for(const [k,rate] of Object.entries(motion.cadence)){
-    assert.ok(rate>=1&&rate<2);
+    assert.ok(rate>=(types[k].air?.3:1)&&rate<2);
     const span=types[k].step,frames=[];
     for(let i=0;i<4*span+10;i++){
       const leg=Math.floor(i/span),head=[1,1,-1,-1][leg]||0;
@@ -211,7 +212,7 @@ test('touch projection respects the live viewport in portrait and landscape',()=
 
 test('at normal speed the planted boot or hoof stays close to its ground contact',()=>{
   for(const [k,rate] of Object.entries(motion.cadence)){
-    if(k==='sage')continue; // hovering
+    if(k==='sage'||types[k].air)continue; // No planted feet while airborne.
     const model=forge.create(units.build(k,0)),span=types[k].step;
     model.scale.setScalar(units.actors[k]);
     const foot=model.poseMap.ankle1&&!model.poseMap.spine?model.poseMap.ankle1:model.poseMap['paw1:1'];
@@ -260,4 +261,27 @@ test('software fallback renders the same moving rig, with depth independent of d
   backend.setSize(90,180);
   assert.equal(render(1).length,90*180*4);
   backend.dispose();
+});
+
+test('flybys and last strikes fit the wings and target from every approach or manual angle',()=>{
+  const flat=lens.create(160,80,()=>0);
+  for(let i=0;i<24;i++){
+    const angle=i*Math.PI/12,points=[];
+    for(let t=-1;t<=1;t+=.5){
+      points.push([80+Math.cos(angle)*7+t,40+Math.sin(angle)*7+t*.5,3.1+t*.42,1.75,.88]);
+      points.push([80,40,.96,1.8,1.24]);
+    }
+    for(const angle of [undefined,{orbit:0,pitch:0},{orbit:i*.711,pitch:.43},{orbit:-i*.613,pitch:-.24}]){
+      const a=lens.encounter(160,points,angle);
+      assert.deepEqual(a,lens.encounter(160,points,angle));
+      if(angle)assert.deepEqual([a.orbit,a.pitch],[angle.orbit,angle.pitch]);
+      const w=a.span,h=w/2;
+      flat.set({x:a.x-w/2,y:a.z-h/2,w,h,orbit:a.orbit,pitch:a.pitch});
+      for(const [x,z,y,rx,ry] of points) {
+        const [u,v]=flat.project(x,z,y);
+        assert.ok(Math.abs(u-.5)+rx/w<.5);
+        assert.ok(Math.abs(v-.5)+ry/h<.5);
+      }
+    }
+  }
 });

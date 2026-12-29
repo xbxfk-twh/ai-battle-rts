@@ -116,7 +116,7 @@ test('each battlefield has a local featured replay and all required viewer files
   const clips={};
   for(const {href,size} of games)
     clips[size]={href,log:{players:['</script><script>bad()</script>','b']}};
-  publish(folder,{repo:'https://github.com/test/rts',season:6,players,games,boards:{},seeds:[51,52,53]},clips);
+  publish(folder,{repo:'https://github.com/test/rts',season:7,players,games,boards:{},seeds:[51,52,53]},clips);
   const html=fs.readFileSync(path.join(folder,'index.html'),'utf8');
   assert.doesNotMatch(html,/<script>bad|battle\.gif/);
   assert.match(html,/<canvas id="screen"/);
@@ -171,14 +171,14 @@ test('one-setting puzzles replay genuine losses and accept only advertised choic
   assert.throws(()=>puzzle.setup(puzzle.missions[0],{id:'gold-999'}),/Invalid tactic/);
 });
 
-test('season 6 publishes a complete puzzle only alongside its three challenge replays',t=>{
+test('season 7 publishes a complete puzzle only alongside its three challenge replays',t=>{
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'pine-puzzle-'));
   t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
   const players=entrants().filter(p=>p.house);
   const games=fixtures(players).filter(g=>puzzle.missions.some(m=>m.href===g.href));
   assert.equal(games.length,3);
   for(const g of games)g.winner=1;
-  const data={repo:'https://github.com/test/rts',season:6,players,games,boards:{},seeds:[51,52,53]};
+  const data={repo:'https://github.com/test/rts',season:7,players,games,boards:{},seeds:[51,52,53]};
   const page=require('./challenge');
   assert.equal(page.render({...data,season:4}),'');
   assert.equal(page.render({...data,games:games.slice(1)}),'');

@@ -49,7 +49,7 @@ a.brand span::before {
 a.brand:hover span { color:#fff2cd; text-decoration:underline; text-underline-offset:4px }
 nav { gap:6px }
 #save { padding:0 10px }
-#new,#journal,#clash,#spells { color:var(--gold) }
+#new,#journal,#clash,#spells,#flight { color:var(--gold) }
 #new { font-weight:bold }
 #sizes { gap:2px; padding:3px; background:#0b1319; border:1px solid #384752; box-shadow:inset 0 2px var(--ink) }
 #sizes span { padding:0 9px; color:var(--muted); font-size:12px }
@@ -186,7 +186,7 @@ footer {
   background:#18232d; border:1px solid var(--ink); border-top:0; box-shadow:inset 0 1px #384752;
 }
 #news { margin-right:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#journal,#clash,#spells { height:34px; padding:0 9px }
+#journal,#clash,#spells,#flight { height:34px; padding:0 9px }
 .shots { display:flex; gap:4px }
 #side-guide { display:none }
 #guide { font:inherit; margin-left:6px; color:var(--gold) }
@@ -265,7 +265,7 @@ body:has(#stage.expanded) { overflow:hidden }
   #sizes button { gap:4px; padding:0 4px }
   #sizes small { font-size:11px }
   #clash span { display:none }
-  #journal,#clash,#spells { padding:0 6px }
+  #journal,#clash,#spells,#flight { padding:0 6px }
   #fit,#pan { min-width:42px; font-size:12px; padding:0 5px; gap:3px }
   .zoom button { min-width:32px }
   #magnification { min-width:36px; font-size:12px }
@@ -317,7 +317,7 @@ body:has(#stage.expanded) { overflow:hidden }
   .health strong { font-size:13px }
   .controls { padding:0 8px }
   footer { height:32px }
-  #journal,#clash,#spells,.zoom button { height:30px }
+  #journal,#clash,#spells,#flight,.zoom button { height:30px }
   #stage:is(:fullscreen,.expanded) .map { width:min(100vw,200dvh - 248px - var(--pad,0px)) }
 }
 
@@ -460,7 +460,7 @@ body:has(#stage.expanded) { overflow:hidden }
   .has-mana .versus { min-width:38px }
   .has-mana #seed { display:none }
   .has-mana .team { gap:0 }
-  #journal,#spells,#clash { padding:0 4px }
+  #journal,#spells,#clash,#flight { padding:0 4px }
   #fit,#pan { min-width:36px }
   .zoom button { min-width:29px }
 }
@@ -475,7 +475,7 @@ body:has(#stage.expanded) { overflow:hidden }
 #watch-tools { position:absolute; right:1%; top:2%; display:flex; align-items:center; gap:5px }
 #post-list { display:flex; padding:1px; background:#101d28db; border:1px solid #101c27; box-shadow:0 1px 2px #0007 }
 #watch-tools button { background:none; box-shadow:none; border:none; height:28px; padding:0; color:#fff2d2; font-size:13px }
-#watch-tools #sight { gap:5px; background:#101d28ec; border:1px solid #131c27; padding:0 9px }
+#watch-tools #sight,#watch-tools #clean { gap:5px; background:#101d28ec; border:1px solid #131c27; padding:0 9px }
 #watch-tools #sight[data-side="0"] { color:#85d8ff }
 #watch-tools #sight[data-side="1"] { color:#ff9b83 }
 #sight svg { width:17px; height:17px }
@@ -495,7 +495,7 @@ body:has(#stage.expanded) { overflow:hidden }
 }
 @media(max-width:620px) {
   #post-list { display:none }
-  #watch-tools #sight { height:27px; padding:0 6px; font-size:12px; gap:4px }
+  #watch-tools #sight,#watch-tools #clean { height:27px; padding:0 6px; font-size:12px; gap:4px }
   #director { min-width:40px; padding-inline:4px }
   #chapters button { width:8px }
   #chapters button::after { width:4px; height:4px }
@@ -522,3 +522,32 @@ body:has(#stage.expanded) { overflow:hidden }
 @media(max-width:1120px){#sizes small{display:none}}
 @media(max-width:615px){#orbit button{min-width:25px;height:25px}#sizes button{font-size:12px}}
 @media(max-height:520px) and (orientation:landscape){#sizes{gap:0}#sizes button{height:25px}#sizes small{display:none}}
+
+/* The world, shadows and spell effects keep rendering in a clean take.
+   Tapping the field or pressing I / Escape returns to the normal transport. */
+#stage.scenery .map > :not(canvas) {display:none!important}
+#stage.scenery .map canvas {cursor:default}
+#stage.scenery:is(:fullscreen,.expanded) > :not(.map) {display:none!important}
+#stage.scenery:is(:fullscreen,.expanded) .map {width:min(100vw,200dvh)}
+@media(max-width:802px) and (max-height:525px) {
+  footer {gap:5px}
+  #clash span {display:none}
+  .shots {gap:2px}
+}
+
+#stage {container:player / inline-size}
+@media(max-height:525px) and (orientation:landscape) {
+  @container player (width < 475px) {
+    footer {padding:0 4px;gap:4px}
+    #news,.help,#pan svg,#magnification,#duration {display:none}
+    #journal,#spells,#clash,#flight,.zoom button,#fit,#pan,#director {padding:0 4px;font-size:12px;min-width:28px}
+    .shots {margin-right:auto}
+    .controls {gap:4px;padding:0 4px}
+    .controls button {width:30px}
+  }
+  @container player (width < 344px) {
+    #pan {display:none}
+    #journal,#spells,#clash,#flight,.zoom button,#fit,#director {padding:0 3px;min-width:26px}
+    #back {display:none}
+  }
+}

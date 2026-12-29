@@ -5,6 +5,7 @@
 function createPineFoley(context) {
   const rate=24000, tau=2*Math.PI/rate, cache=new Map();
   const seconds={sword:.34,bow:.32,heavy:.52,hoof:.24,step:.21,beast:.49,
+    dart:.33,flare:.741,siege:1.03,feather:.43,engine:.815,launch:.843,
     mine:.35,hammer:.34,gold:.42,ready:.7,collapse:1.06,level:.97,recruit:.54,
     cleave:.71,storm:1.24,mend:1.21,sanctuary:1.56,beacon:1.17,recall:1.21,arrival:.96,victory:1.95};
 
@@ -145,6 +146,60 @@ function createPineFoley(context) {
         modes(.008,258*pitch,.26,.22,[1,2,3.04]);
         rush(.018,3700,830,.71,.284,.047,.5);
         rush(.045,1660,510,.48,.205,.048,.28);
+        break;
+      case 'dart':
+        // A sprung barb and a thin hiss, short enough for repeated passes.
+        rush(0,1920,3400,.83,.076,.009,.69);
+        ring(.002,1283*pitch,.39,.146);
+        pluck(.009,448/pitch,.47,.136);
+        rush(.029,2850,790,.76,.264,.034,.43);
+        ring(.047,1502*pitch,.32,.244);
+        break;
+      case 'flare':
+        // A breath of fire that breaks up into individual embers.
+        rush(0,1410,122,.86,.49,.053,.64);
+        rush(.017,608,118,1.91,.68,.059,.76);
+        fall(.042,98*pitch,.74,.385);
+        rush(.105,3260,1320,.34,.507,.048);
+        for(let i=0;i<37;i++){
+          const x=random();
+          rush(.118+x*.519,3440,1460,(1-x*.86)*.306,.017+.07*random());
+        }
+        break;
+      case 'siege':
+        // Iron hitting stone. Keep a midrange crack for small speakers.
+        steel(0,568*pitch,.33,.301);
+        fall(.006,79*pitch,1.993,.579);
+        rush(.009,2460,405,1.29,.26,.004);
+        rush(.014,427,90,3.25,.885,.061,.83);
+        fall(.063,48*pitch,1.55,.851);
+        for(let i=0;i<12;i++){
+          const x=random();
+          rush(.084+x*.583,1440,355,(1-x*.54)*.482,.148,.005);
+        }
+        wood(.082,255*pitch,.34);
+        wood(.245,119/pitch,.261);
+        rush(.156,187,76,2.15,.84,.132);
+        break;
+      case 'feather':
+        rush(0,640,182,1.32,.367,.072,.86);
+        rush(.007,2350,562,.35,.228,.049);
+        rush(.184,272,842,.61,.231,.057,.95);
+        break;
+      case 'engine':
+        for(let i=0;i<6;i++){
+          const at=i*.094/pitch, g=1-Math.abs(i-2.36)*.31;
+          rush(at,366,97,g,.245,.025);
+          ring(at,107*pitch,g*.387,.218,.024);
+        }
+        rush(.013,719,193,.267,.774,.204);
+        break;
+      case 'launch':
+        wood(.002,470*pitch,.38);
+        rush(0,197,1955,.55,.786,.268,.49);
+        rush(.122,651,189,1.11,.648,.124);
+        ring(.063,745*pitch,.39,.568);
+        ring(.083,1657*pitch,.14,.508);
         break;
       case 'heavy':
         rush(0,450,1360,.8,.139,.037);

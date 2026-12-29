@@ -6,6 +6,7 @@ window.PineCodex=(()=>{
   const names={
     vanguard:['霆锋','Vanguard'],sage:['星祈','Sage'],worker:['工人','Worker'],
     guard:['近卫','Guard'],bow:['弓手','Archer'],rider:['骑兵','Rider'],giant:['重装兵','Heavy'],
+    kite:['风鸢','Windkite'],drake:['烬翼','Emberwing'],whale:['云鲸','Cloudwhale'],port:['空港','Skyport'],
     wolf:['野狼','Wolf'],bear:['棕熊','Bear'],mine:['金矿','Mine'],beacon:['烽火台','Beacon'],
     base:['主城','Keep'],barracks:['兵营','Barracks'],farm:['农舍','Farm'],camp:['矿站','Depot'],tower:['箭塔','Tower'],
     cleave:['裂地斩','Cleave'],storm:['雷陨','Storm'],mend:['星雨','Mend'],sanctuary:['星界','Sanctuary']
@@ -16,8 +17,8 @@ window.PineCodex=(()=>{
     build:['施工','Building'],repair:['维修','Repairing'],return:['归巢','Returning']
   };
   const effects={
-    cleave:['近身斩击地面，伤害范围内的敌军和野怪，不伤建筑。','Slash nearby enemies and wildlife. Buildings are unaffected.'],
-    storm:['向指定区域落雷，伤害敌军和野怪，不伤建筑。','Strike enemies and wildlife with lightning. Buildings are unaffected.'],
+    cleave:['近身斩击地面的敌军和野怪，不伤建筑。','Slash ground troops and wildlife. Buildings are unaffected.'],
+    storm:['向指定区域落雷，伤害空中、地面的敌军和野怪，不伤建筑。','Lightning hits ground and air units, including wildlife. Buildings are unaffected.'],
     mend:['治疗范围内的友方单位，不能修复建筑。','Heal allied units in the area. Does not repair buildings.'],
     sanctuary:['为范围内的友方单位加盾，抵挡伤害直至护盾耗尽或到期。','Shield allies in the area until the shield breaks or expires.']
   };
@@ -104,6 +105,7 @@ window.PineCodex=(()=>{
       if (a.mana) v.mp=a.mana+(lv-1)*a.manaGrowth;
       if (a.dmg) {
         v.atk=a.dmg+(a.hero?(lv-1)*2:0);
+        if(a.antiAir)v.flak=v.atk+(a.flak||0);
         v.range=a.range;
         v.cd=sec(a.cd);
         v.dps=scale(v.atk*hz/a.cd);
@@ -122,7 +124,7 @@ window.PineCodex=(()=>{
       return v;
     }
     const labels={
-      hp:['生命','HP'],mp:['法力','MP'],atk:['攻击','Attack'],range:['射程','Range'],cd:['间隔','Interval'],
+      flak:['对空','vs Air'],hp:['生命','HP'],mp:['法力','MP'],atk:['攻击','Attack'],range:['射程','Range'],cd:['间隔','Interval'],
       dps:['秒伤','DPS'],speed:['格/秒','Tiles/s'],armor:['远防','Armor'],regen:['回蓝/秒','MP/s'],
       cost:['金币','Gold'],train:['训练','Train'],pop:['人口','Pop'],build:['工期','Build'],area:['占地','Size'],
       supply:['供给','Supply'],bounty:['赏金','Bounty'],alert:['警戒','Alert'],leash:['追击','Leash'],
@@ -173,8 +175,8 @@ window.PineCodex=(()=>{
           spec.aura+t(' 格内',' tiles · ')+(sword?t('己方战斗单位普攻 +2','Allied combat units gain +2 attack'):t('己方单位减伤 20%','Allies take 20% less damage')));
         const r=rules.recall;
         if(r)html+=row('aura',t('集结回城','Recall'),
-          t(`二本解锁，距主城 ≥${r.minRange} 格。引导 ${sec(r.channel)}，携带 ${r.radius} 格内最多 ${r.allies} 名战友。英雄或主城被击杀会打断。<br>全队冷却 ${sec(r.cd)} · <em>${r.mana} 法力</em>`,
-            `Tier II, at least ${r.minRange} tiles from home. Channel for ${sec(r.channel)} with up to ${r.allies} allies within ${r.radius} tiles. Losing the hero or keep interrupts it.<br>Team CD ${sec(r.cd)} · <em>${r.mana} MP</em>`),'recall');
+          t(`二本解锁，距主城 ≥${r.minRange} 格。引导 ${sec(r.channel)}，携带 ${r.radius} 格内最多 ${r.allies} 名地面战友。英雄或主城被击杀会打断。<br>全队冷却 ${sec(r.cd)} · <em>${r.mana} 法力</em>`,
+            `Tier II, at least ${r.minRange} tiles from home. Channel for ${sec(r.channel)} with up to ${r.allies} ground allies within ${r.radius} tiles. Losing the hero or keep interrupts it.<br>Team CD ${sec(r.cd)} · <em>${r.mana} MP</em>`),'recall');
       } else html=traits(spec,row);
       $('.pc-details').innerHTML=html;
     }
@@ -188,8 +190,8 @@ window.PineCodex=(()=>{
       if(kind==='beacon') {
         const {beacon:b,recovery:r,ridgeSight,brushArmor,waterDelay}=rules.vision;
         return row('aim',t('争夺视野','Scout the frontier'),
-          t(`战斗单位在 ${b.radius} 格内驻守 ${sec(b.ticks)} 即可占领。双方同时在场时暂停，撤离后进度衰减。所有权公开，不计入建筑胜负。`,
-            `Keep troops within ${b.radius} tiles for ${sec(b.ticks)}. Contesting freezes progress, leaving reverses it. Ownership is public and does not count toward elimination.`))+
+          t(`地面战斗单位在 ${b.radius} 格内驻守 ${sec(b.ticks)} 即可占领。双方同时在场时暂停，撤离后进度衰减。所有权公开，不计入建筑胜负。`,
+            `Keep ground troops within ${b.radius} tiles for ${sec(b.ticks)}. Contesting freezes progress, leaving reverses it. Ownership is public and does not count toward elimination.`))+
           row('mend',t('休整补给','Field supplies'),
             t(`脱战 ${sec(r.delay)} 后，己方安全烽火台或主城 ${b.rest} 格内的战斗单位每秒回复 ${r.hp} 生命，英雄额外回复 ${r.mana} 法力。`,
               `After ${sec(r.delay)} outside combat, troops within ${b.rest} tiles of a secure beacon or keep regain ${r.hp} HP per second. Heroes also regain ${r.mana} extra MP per second.`))+
@@ -215,16 +217,29 @@ window.PineCodex=(()=>{
           camp:t('就近接收工人运回的金矿，缩短往返距离。','Shortens the trip from a mine to a drop-off point.'),
           farm:t('完工后增加人口上限，地图上限为 ','Adds capacity when complete. Map limit ')+rules.maxUnits,
           tower:t('自动攻击射程内的敌军和野怪。','Fires at hostile units and wildlife in range.'),
+          port:t('风鸢侦察、烬翼喷火、云鲸拆塔。升级主城后解锁云鲸。','Train a Windkite or Emberwing. A tier II keep unlocks Cloudwhales.'),
           barracks:['guard','bow','rider','giant'].map(name).join(' · ')
         };
-        html+=row('wall',kind==='barracks'?t('训练部队','Recruitment'):t('建筑作用','Function'),task[kind]);
+        html+=row('wall',kind==='barracks'||kind==='port'?t('训练部队','Recruitment'):t('建筑作用','Function'),task[kind]);
         if (kind==='base'&&rules.upgrade)
-          html+=row('coin',t('升级主城','Tier II'),rules.upgrade.cost+t(' 金',' gold')+' · '+sec(rules.upgrade.time)+t(' · 解锁第二位英雄',' · Unlocks second hero'));
+          html+=row('coin',t('升级主城','Tier II'),rules.upgrade.cost+t(' 金',' gold')+' · '+sec(rules.upgrade.time)+t(' · 解锁第二位英雄',' · Unlocks second hero')+(types.whale?t('与云鲸',' and Cloudwhale'):''));
         if (a.build&&c)
           html+=row('wall',t('协同建造','Build speed'),Array.from({length:c.maxBuilders},(_,i)=>
             (i+1)+(i===c.maxBuilders-1?'+':'')+t(' 人 ',i?' workers ':' worker ')+(1+i*c.assistRate)+'×').join(' · '));
         counters.push(name('giant')+' +'+(types.giant.siege||10));
       }
+      if (a.air) {
+        html+=row('aim',t('空中单位 · 空港训练','Flight · Skyport'),
+          t('飞越建筑、矿脉、部队和水面。不受地形影响，不能占领或干扰烽火台。','Flies over troops, structures and mines. Ignores terrain. Cannot take or contest a beacon.'));
+        if(kind==='kite')html+=row('aim',t('拦截','Intercept'),
+          t('自动索敌时优先拦截空军，也能袭击地面。','Prioritizes air targets. Also attacks the ground.'));
+        if(a.splash)html+=row('storm',t('溅射','Splash'),
+          t('只对地。相邻 1 格内敌方地面部队承受半额攻击，再扣远防。','Ground only. Half power against adjacent enemy troops, before armor.'));
+        if(a.structures)html+=row('wall',t('二级主城 · 攻城','Tier II · Siege'),
+          t('仅能炮击建筑和地基。派风鸢护航，先清除弓手。','Only fires at structures and foundations. Escort it past enemy archers.'));
+        for(const [k,v] of Object.entries(types))if(v.antiAir)counters.push(name(k)+(v.flak?' +'+v.flak:''));
+      }
+      if (a.flak) advantages.push(t('对空','Air')+' +'+a.flak);
       if (kind==='giant') advantages.push(t('建筑','Buildings')+' +'+(a.siege||10));
       if (advantages.length) html+=row('cleave',t('攻击加成','Attack bonus'),advantages.join(' · '));
       if (counters.length) html+=row('aim',t('受克制','Vulnerable to'),counters.join(' · '));
@@ -309,9 +324,9 @@ window.PineCodex=(()=>{
           if (live.level) buffs.push(task(live));
           if(rules.vision) {
             const k=frame.terrain[live.y][live.x],v=rules.vision;
-            if(k==='#')buffs.push(t('高地 · 视野 +','Ridge · Sight +')+v.ridgeSight);
-            if(k==='T')buffs.push(t('林地 · 远防 +','Brush · Armor +')+v.brushArmor);
-            if(k==='~')buffs.push(t('浅水 · 每步 +','Shallows · Step +')+sec(v.waterDelay));
+            if(!spec.air&&k==='#')buffs.push(t('高地 · 视野 +','Ridge · Sight +')+v.ridgeSight);
+            if(!spec.air&&k==='T')buffs.push(t('林地 · 远防 +','Brush · Armor +')+v.brushArmor);
+            if(!spec.air&&k==='~')buffs.push(t('浅水 · 每步 +','Shallows · Step +')+sec(v.waterDelay));
             if(frame.tick-live.restTick<=hz)buffs.push(t('补给中','Restoring'));
           }
           for (const h of frame.units) {

@@ -50,8 +50,26 @@ const PineWatch=(()=>{
       return s;
   }
   const near=(a,b,w,h)=>Math.abs(a.x-b.x)<=w&&Math.abs(a.y-b.y)<=h;
+  // A busy siege can drown out a lone strike across the map. Hold the
+  // deciding structure for the final seconds, starting only once visible.
+  function lastStand(frames){
+    const end=frames.length-1,prev=frames[end-1],last=frames[end];
+    if(!prev)return;
+    const fallen=prev.buildings.find(b=>!b.remembered&&
+      !last.buildings.some(o=>o.id===b.id)&&(
+        last.teams[b.side].buildings===0||
+        last.perspective!=null&&last.perspective!==b.side&&game.Sight.sees(last.lights,b)&&
+        last.hits.some(h=>h[1]===b.id)));
+    if(!fallen)return;
+    let start=end-1;
+    while(start>0&&start>end-4*hz&&frames[start-1].buildings.some(b=>b.id===fallen.id&&!b.remembered))start--;
+    const senders=new Set();
+    for(let i=Math.max(start+1,end-22);i<=end;i++)
+      for(const [from,to] of frames[i].hits)if(to===fallen.id)senders.add(from);
+    return {start,x:fallen.x,y:fallen.y,span:22,tick:end,id:fallen.id,senders:[...senders]};
+  }
   function direct(frames) {
-    const end=frames.length-1,events=[],casts=[],shots=[];
+    const end=frames.length-1,events=[],casts=[],shots=[],passes=[];
     const width=frames[0].terrain[0].length;
     for(let tick=1;tick<=end;tick++) {
       const s=frames[tick],prev=frames[tick-1];
@@ -59,7 +77,13 @@ const PineWatch=(()=>{
         const a=find(prev,from),b=find(prev,to);
         if(!a||!b||a.remembered||b.remembered)continue;
         const skirmish=a.side!==2&&b.side!==2;
-        const weight=!skirmish ? .42 :b.kind==='base'?1.8:b.order&&b.kind!=='worker'?2:1;
+        const wing=game.types[a.kind].air,flak=game.types[b.kind].air;
+        if(skirmish&&(wing||flak)){
+          const kill=!find(s,b.id)&&!s.lost?.includes(b.id);
+          const priority=(wing&&flak?8:wing?4:2)+(kill?3:0)+(a.kind==='whale'?1:0);
+          passes.push({tick,air:true,sender:a.id,id:b.id,x:b.x,y:b.y,fromX:a.x,fromY:a.y,priority});
+        }
+        const weight=!skirmish ? .42:wing&&flak?3.5:b.kind==='base'?1.8:b.order&&b.kind!=='worker'?2:1;
         events.push({tick,x:(a.x+b.x)/2,y:(a.y+b.y)/2,weight});
       }
       for(const e of s.effects||[])if(e.tick===tick) {
@@ -159,25 +183,57 @@ const PineWatch=(()=>{
       if(local&&near(prev,focus,1.6,1))focus=prev;
       keys.push({tick,x:focus.x,y:focus.y,span:focus.span||30});
     }
+    const finish=lastStand(frames);
     function camera(tick) {
+      if(finish&&tick>=finish.start)return {x:finish.x,y:finish.y,span:finish.span};
       const v=Math.max(0,Math.min(end,tick))/stride,a=keys[Math.floor(v)],b=keys[Math.ceil(v)],f=v%1;
       const k=near(a,b,15,8)?f*f*(3-2*f):Number(f>=.5);
       return {x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,span:a.span+(b.span-a.span)*k};
     }
-    return {start,end,feature,highlights,casts,camera};
+    // Keep one decisive moment from each flyby. The input can be a fogged
+    // perspective, so no bookmark may consult a hidden incident.
+    const flights=[];
+    for(const p of passes.sort((a,b)=>b.priority-a.priority||a.tick-b.tick)){
+      if(flights.length>=16)break;
+      if(flights.every(v=>Math.abs(v.tick-p.tick)>=8*hz))flights.push(p);
+    }
+    flights.sort((a,b)=>a.tick-b.tick);
+    return {start,end,feature,highlights,casts,flights,camera,finish};
   }
-  // A bookmark contains game time and a choice of perspective. It never
-  // includes local replay data or any arbitrary code supplied by entrants.
-  function bookmark(hash,tick,side){
-    return (hash?hash+'&':'#')+'t='+Math.floor(tick)/hz+
-      (side===0?'&view=blue':side===1?'&view=red':'');
+  // Let the last impact and falling debris finish on the renderer's clock.
+  // Neither the referee nor the replay cursor advances past the final tick.
+  function settle(end,paint,done){
+    const start=performance.now();
+    let id;
+    function step(now){
+      const elapsed=Math.max(0,(now-start)*hz/1000);
+      paint(end+Math.min(7,elapsed));
+      if(elapsed<7)id=requestAnimationFrame(step);
+      else done?.();
+    }
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)step(start+1000);
+    else id=requestAnimationFrame(step);
+    return ()=>cancelAnimationFrame(id);
+  }
+  function lead(flights){
+    return flights.reduce((best,f)=>best&&best.priority>=f.priority?best:f,null);
+  }
+  // Identify a shot by its tick in the visible log. Never trust coordinates
+  // or IDs from a link, and never copy custom replay data into a URL.
+  function bookmark(hash,tick,side,shot){
+    const focus=shot?.air&&tick>=shot.tick-9&&tick<=shot.tick+12;
+    return (hash?hash+'&':'#')+'t='+Math.max(0,Math.floor(tick))/hz+
+      (side===0?'&view=blue':side===1?'&view=red':'')+(focus?'&air='+shot.tick:'');
   }
   function timestamp(hash){
     if(hash.length>2400)return;
     const q=new URLSearchParams(hash.slice(1)),seconds=q.get('t');
     if(!/^\d{1,3}(?:\.\d)?$/.test(seconds))return;
-    return {tick:Math.round(Number(seconds)*hz),side:['blue','red'].indexOf(q.get('view'))};
+    const tick=Math.round(Number(seconds)*hz),air=q.get('air');
+    const stamp={tick,side:['blue','red'].indexOf(q.get('view'))};
+    if(/^\d{1,4}$/.test(air)&&tick>=air-9&&tick<=Number(air)+12)stamp.air=Number(air);
+    return stamp;
   }
-  return {record,perspective,frame,project,direct,bookmark,timestamp};
+  return {record,perspective,frame,project,direct,lead,bookmark,timestamp,settle};
 })();
 if(typeof module!=='undefined')module.exports=PineWatch;

@@ -235,10 +235,11 @@ const PineUnits=(()=>{
     });
   });
  }
- const actors={worker:.51,guard:.67,bow:.64,giant:.846,rider:.706,vanguard:.837,sage:.813,wolf:.932,bear:1.073};
+ const actors={worker:.51,guard:.67,bow:.64,giant:.846,rider:.706,vanguard:.837,sage:.813,wolf:.932,bear:1.073,...PineFlight.scales};
  function build(k,side){
    const m=new Sculpt(),p=teams[side]||teams[2];
-   if(k==='wolf'||k==='bear')PineWild.animal(m,k);
+   if(PineFlight.air(k))PineFlight.forms[k](m,p);
+   else if(k==='wolf'||k==='bear')PineWild.animal(m,k);
    else{
     if(k==='rider')PineWild.horse(m,p);
     human(m,k,p);

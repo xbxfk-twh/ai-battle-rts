@@ -3,7 +3,7 @@
 // 红隼以步弓为主。近卫护矿，骑兵探路，霆锋清野，弓手集火。
 const Kestrel={
   space: {workers:[6,5,7], raiders:[1,2,0], expandAt:[49,41,64]},
-  decide(s,p,{dist,vacant,types,nearby,tactics}) {
+  decide(s,p,{dist,vacant,types,nearby,tactics,canHit}) {
     const field=tactics(s);
     const {side,rules}=s, dir=side?-1:1, sec=s.tick/rules.hz, orders=[];
     const own=o=>o.side===side;
@@ -71,7 +71,9 @@ const Kestrel={
     else if (base.kind==='base'&&mines.length && workers.length<p.workers) train(base,'worker');
     if (!want) for (const b of halls) {
       const order=['guard','bow','rider','bow','giant','guard','bow'];
-      train(b,order[(b.produced+halls.indexOf(b))%order.length]);
+      const wings=threats.filter(v=>types[v.kind].air).length;
+      const screen=army.filter(u=>u.kind==='bow').length;
+      train(b,wings>screen?'bow':order[(b.produced+halls.indexOf(b))%order.length]);
     }
 
     // 骑兵优先追击受伤或携金的落单工人，避开塔下目标。
@@ -89,11 +91,11 @@ const Kestrel={
       const aim=closest(enemies,u=>dist(u,blade)-enemies.filter(v=>dist(u,v)<=2).length*3);
       const ready=blade.level>=3&&!blade.ultCd&&blade.mana>=rules.spells.storm.mana;
       if(aim&&ready)orders.push(['cast',blade.id,'storm',aim.x,aim.y]);
-      else if(aim&&dist(aim,blade)<=2&&!blade.skillCd&&blade.mana>=rules.spells.cleave.mana)
+      else if(aim&&!types[aim.kind].air&&dist(aim,blade)<=2&&!blade.skillCd&&blade.mana>=rules.spells.cleave.mana)
         orders.push(['cast',blade.id,'cleave',aim.x,aim.y]);
     }
     for (const u of army) {
-      const intruder=closest(invaders,v=>dist(u,v));
+      const intruder=closest(invaders.filter(v=>canHit(u,v)),v=>dist(u,v));
       const victim=raiders.includes(u) && closest(miners,m=>
         dist(u,m)+risk(m)+m.hp*.35-m.cargo-(u.order[0]==='attack'&&u.order[1]===m.id?6:0));
       const fight=field.skirmish(u);

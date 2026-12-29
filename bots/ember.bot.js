@@ -1,12 +1,12 @@
 'use strict';
 
-// Ember: use a sword hero to clear the forward mine, then divert riders
-// into the enemy economy while the infantry presses the nearest strongpoint.
+// Ember: fly a fire-breather straight across the map to disrupt ore traffic
+// after the first barracks. Riders and a sword hero pressure the front.
 const Ember={
-  space:{miners:[5,4,6,7],tech:[70,55,88,115],raid:[2,0,1,3],retreat:[26,12,38,48],adapt:[1,0]},
-  decide(s,p,{types,dist,vacant,tactics}) {
+  space:{miners:[7,4,5,6],tech:[70,55,88,115],raid:[2,0,1,3],air:[1,0,2],retreat:[26,12,38,48],adapt:[1,0]},
+  decide(s,p,{types,dist,vacant,tactics,canHit}) {
     // Short rush distances call for another frontline unit before banking
-    // for tier two. Long hauls and compact melee maps both need a sixth miner.
+    // for tier two. Long hauls and compact melee maps need an extra miner.
     if(p.adapt&&s.size!=='medium')p={...p,miners:p.miners+1,tech:p.tech+(s.size==='small'?18:0)};
     const field=tactics(s);
     const {side,rules}=s,dir=side?-1:1,t=s.tick/rules.hz,orders=[];
@@ -21,6 +21,12 @@ const Ember={
     const mines=s.mines.filter(m=>m.gold>0);
     const free=workers.filter(w=>!['place','build'].includes(w.order[0]));
     const halls=structures.filter(b=>b.kind==='barracks');
+    const port=structures.find(b=>b.kind==='port');
+    const wing=army.filter(u=>types[u.kind].air);
+    const flier=wing.find(u=>u.kind==='drake');
+    const incoming=enemies.filter(v=>types[v.kind].air);
+    const intercept=incoming.length&&!wing.some(u=>u.kind==='kite');
+    const recruit=p.air&&(intercept||wing.length<p.air)?(intercept?'kite':'drake'):null;
     const camp=structures.filter(b=>b.kind==='camp');
     const team=s.teams[side], max=rules.maxUnits;
     let gold=team.gold,space=team.cap-team.pop;
@@ -51,7 +57,7 @@ const Ember={
     const wantHero=need('vanguard')?'vanguard':second&&need('sage')?'sage':null;
     const tech=base&&team.tier===1&&!base.upgrade&&t>=p.tech&&army.length>=2;
     if(workers.length<4)train(base,'worker');
-    if(space<=(wantHero?6:4)&&team.cap<max) build('farm',at(home,1,5));
+    if(space<=(wantHero||recruit?6:4)&&team.cap<max) build('farm',at(home,1,5));
     if(base&&workers.length>=4&&wantHero)train(base,wantHero);
     else if(tech&&!base.training&&gold>=rules.upgrade.cost) {
       orders.push(['upgrade',base.id]); gold-=rules.upgrade.cost;
@@ -59,13 +65,16 @@ const Ember={
     const safe=m=>!s.lairs.some(c=>dist(c,m)<=3)&&!s.creeps.some(c=>dist(c,m)<=5)&&!enemies.some(e=>dist(m,e)<5);
     const ore=nearest(mines.filter(m=>dist(m,home)>6&&dist(m,home)<rules.width*.52&&safe(m)&&
       !camp.some(c=>dist(c,m)<=6)),home);
-    if(!halls.length&&workers.length>=4)build('barracks',at(home,5,0));
+    if(!port&&recruit&&halls.length&&team.heroes.vanguard)build('port',at(home,2,-5));
+    else if(!halls.length&&workers.length>=4)build('barracks',at(home,5,0));
     else if(ore&&t>50&&camp.length<(rules.width>90?4:2)&&!tech&&(!wantHero||!base))build('camp',at(ore,-3,0));
     else if(!posts.length&&mines.length)build('camp',at(nearest(mines,home),3,0));
     const save=base&&((wantHero&&!base.training&&space>=6)||tech);
-    if(!save)for(const b of halls) {
+    if(!save&&recruit)train(port,recruit);
+    const reserve=port&&recruit&&!port.training&&space>=types[recruit].pop&&army.length<4;
+    if(!save&&!reserve)for(const b of halls) {
       const seq=['rider','guard','bow','rider','giant','guard','bow','guard'];
-      const k=seq[b.produced%seq.length];
+      const k=incoming.length&&!army.some(u=>u.kind==='bow')?'bow':seq[b.produced%seq.length];
       train(b,space<types[k].pop&&space>=3?'bow':k);
     }
     const effort=new Map(mines.map(m=>[m,Math.min(rules.width,...posts.map(b=>dist(m,b)))*3+(safe(m)?0:20)]));
@@ -96,11 +105,20 @@ const Ember={
     for(const u of army) {
       if(u.channelUntil) continue;
       if(u===recall) {orders.push(['recall',u.id]);continue;}
+      if(types[u.kind].air) {
+        const evacuate=enemyBase&&t<rules.limit/10-35&&field.withdraw(u,p.retreat/100);
+        const exposed=nearest(prey,u,v=>dist(v,u)+(v.cargo?-3:0)+
+          targets.filter(b=>b.kind==='tower'&&dist(v,b)<5).length*10);
+        const remote=probe&&dist(probe,main)<=9?probe:main;
+        const objective=exposed||(!field.seen(remote)&&t<150?remote:main);
+        orders.push(evacuate||field.sortie(u,objective,u.kind==='kite'?flier:null));
+        continue;
+      }
       const close=hostiles.filter(e=>dist(u,e)<=6);
       if(u.kind==='vanguard') {
         const best=radius=>nearest(close.filter(v=>dist(u,v)<=radius),u,v=>
           dist(u,v)-3*close.filter(e=>dist(e,v)<=2).length-(types[v.kind].hero?4:0));
-        const contact=best(2),target=best(6);
+        const contact=close.find(v=>!types[v.kind].air&&dist(u,v)<=2),target=best(6);
         const cluster=target&&close.filter(e=>dist(e,target)<=3).length;
         if(target&&u.level>=3&&!u.ultCd&&u.mana>=rules.spells.storm.mana&&
            (cluster>=2||types[target.kind].hero||target.hp>45))
@@ -117,7 +135,7 @@ const Ember={
       }
       const hunter=hunt&&sword&&sword.level<3&&t<91&&dist(sword,hunt)<rules.width*.39;
       const miner=nearest(prey,u,v=>dist(v,u)+(v.hp*.2)-(v.cargo||0));
-      const aid=incursion.length&&dist(u,home)<rules.width*.4;
+      const aid=dist(u,home)<rules.width*.4&&nearest(incursion.filter(v=>canHit(u,v)),u);
       const regroup=enemyBase&&!aid&&t<rules.limit/10-38&&field.withdraw(u,p.retreat/100);
       if(regroup) {orders.push(regroup); continue;}
       const skirmish=field.skirmish(u);
@@ -126,7 +144,7 @@ const Ember={
       }
       let goal=main;
       if(!enemyBase)goal=nearest(targets,u);
-      else if(aid)goal=nearest(incursion,u);
+      else if(aid)goal=aid;
       else if(u===scout&&relay&&t<118&&dist(u,main)>14&&
           (!field.flags.length||dist(relay,u)<=6)&&(!hunter||raid.length)) {
         orders.push(field.occupy(u,relay));continue;

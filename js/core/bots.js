@@ -2,7 +2,7 @@
 
 const Bots=(()=>{
   const fieldcraft=typeof module==='undefined'?tactics:require('./tactics.js');
-  const {Match,types,dist,mirror,vacant,sizes,HZ,rulesFor,observe,nearby}=typeof module==='undefined'?Pine:require('./game.js');
+  const {Match,types,dist,mirror,vacant,sizes,HZ,rulesFor,observe,nearby,producer,canHit}=typeof module==='undefined'?Pine:require('./game.js');
   const duellists=typeof module==='undefined'?{ember:Ember,tide:Tide,kestrel:Kestrel,bastion:Bastion,starter:Starter}:
     {ember:require('../../bots/ember.bot.js'),tide:require('../../bots/tide.bot.js'),
       kestrel:require('../../bots/kestrel.bot.js'),bastion:require('../../bots/bastion.bot.js'),
@@ -28,7 +28,7 @@ const Bots=(()=>{
     s=observe(s,side);
     if (Object.hasOwn(duellists,name)) {
       const ai=duellists[name];
-      return ai.decide({...s,side,rules:rulesFor(s.size)},parameters(name,overrides),{types,dist,vacant,nearby,tactics:fieldcraft});
+      return ai.decide({...s,side,rules:rulesFor(s.size)},parameters(name,overrides),{types,dist,vacant,nearby,tactics:fieldcraft,producer,canHit});
     }
     const {width:W,height:H,maxUnits,maxBuildings,limit}=sizes[s.size], {spells}=rulesFor(s.size);
     const small=s.size==='small', large=s.size==='large';
@@ -161,14 +161,15 @@ const Bots=(()=>{
     if (!reserve) for (const b of halls) {
       const mix=forge?['guard','bow','giant','bow','giant']:rush?['guard','bow','guard','rider']:['rider','bow','guard','bow','rider'];
       const kind=mix[(b.produced+halls.indexOf(b))%mix.length];
-      train(b,danger&&gold<types[kind].cost?'guard':kind);
+      const intercept=raids.filter(v=>types[v.kind].air).length>army.filter(u=>u.kind==='bow').length;
+      train(b,intercept?'bow':danger&&gold<types[kind].cost?'guard':kind);
     }
 
     if (blade) {
       const target=near(enemy.concat(s.creeps),blade)[0];
       if (target&&dist(blade,target)<=6) {
         if (blade.level>=3&&!blade.ultCd&&blade.mana>=spells.storm.mana) orders.push(['cast',blade.id,'storm',target.x,target.y]);
-        else if (!blade.skillCd&&blade.mana>=spells.cleave.mana&&dist(blade,target)<=2) orders.push(['cast',blade.id,'cleave',target.x,target.y]);
+        else if (!types[target.kind].air&&!blade.skillCd&&blade.mana>=spells.cleave.mana&&dist(blade,target)<=2) orders.push(['cast',blade.id,'cleave',target.x,target.y]);
       }
     }
     if (healer) {
@@ -183,7 +184,7 @@ const Bots=(()=>{
     // crossings, lanes or seed-selected flanks are built into the maps.
     const miners=enemy.filter(u=>u.kind==='worker');
     const staging=near(depots,foe)[0]||home;
-    const guards=danger?near(army,danger).filter(u=>dist(u,danger)<W*.3).slice(0,raids.length+2):[];
+    const guards=danger?near(army,danger).filter(u=>dist(u,danger)<W*.3&&raids.some(v=>canHit(u,v))).slice(0,raids.length+2):[];
     const rally=near(mines.filter(m=>dist(m,staging)<=7),staging)[0]||staging;
     const wave=army.length>=(rush?3:forge?5:4)||s.tick>limit*.4||!mines.length;
     const hunt=forge&&!danger&&time<82&&army.length>=2?near(s.creeps.concat(s.lairs),staging)[0]:null;
@@ -199,7 +200,7 @@ const Bots=(()=>{
       else if (dist(u,foe)<=7&&(u.kind==='giant'||rush||foe.hp<120)) {
         orders.push(['attack',u.id,foe.id]);
       } else if (guards.includes(u)) {
-        orders.push(['attack',u.id,near(raids,u)[0].id]);
+        orders.push(['attack',u.id,near(raids.filter(v=>canHit(u,v)),u)[0].id]);
       } else if (u.kind==='rider'&&miners.length) {
         // Pick the least defended miner and approach from its exposed side.
         const risk=p=>risks.reduce((n,e)=>n+Math.max(0,8-dist(p,e)),0);

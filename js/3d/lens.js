@@ -17,6 +17,30 @@ const PineLens=(()=>{
    }
    return {a,b,c,d,rise,span,ratio,offset};
  }
+ // Fit the visible paths before and after a strike. Compare broadside
+ // angles in camera coordinates, including altitude and wing clearance.
+ function encounter(W,points,angle){
+   let best;
+   const pitch=angle?.pitch??.091,n=angle?0:6;
+   for(let i=-n;i<=n;i++){
+     const orbit=angle?.orbit??(i*PI/12-.199);
+     let span=12,x,z;
+     for(let pass=0;pass<3;pass++){
+       const {a,b,c,d,rise}=optics(W,span,orbit,pitch);
+       let l=Infinity,r=-Infinity,t=Infinity,f=-Infinity;
+       for(const [px,pz,h,rx,ry] of points){
+         const u=px*a-pz*b,v=(px*b+pz*a)*c-h*d;
+         l=min(l,u-rx);r=max(r,u+rx);t=min(t,v-ry);f=max(f,v+ry);
+       }
+       const hor=(l+r)*.5,depth=((t+f)*.5+rise*d)/c;
+       x=a*hor+b*depth;z=-b*hor+a*depth;
+       span=max(10.8,(r-l)*1.29,(f-t)*2.58);
+     }
+     const score=span+Math.abs(orbit)*.913;
+     if(!best||score<best.score)best={x,z,span,orbit,pitch,score};
+   }
+   return best;
+ }
  function create(W,H,heights){
    const camera=new THREE.OrthographicCamera(-1,1,.5,-.5,.1,512);
    let X,Z,opt,view;
@@ -44,8 +68,8 @@ const PineLens=(()=>{
      }
      return [x,z];
    }
-   function solve(anchor,uv,span,orbit,pitch,ratio=.5){
-     const [x,z]=optics(W,span,orbit,pitch,ratio).offset(uv,heights(...anchor));
+   function solve(anchor,uv,span,orbit,pitch,ratio=.5,lift=0){
+     const [x,z]=optics(W,span,orbit,pitch,ratio).offset(uv,heights(...anchor)+lift);
      return [anchor[0]-x-span/2,anchor[1]-z-span*ratio/2];
    }
    set({x:0,y:0,w:W,h:H});
@@ -60,11 +84,12 @@ const PineLens=(()=>{
  };
  function pedestalScale(kind,tier=1){
    return {rider:.863,vanguard:1.088,sage:1.104,guard:1.141,worker:1.176,giant:1.213,bow:1.156,wolf:1.187,bear:1.116,
-     base:tier===2?.56:.631,tower:.738,camp:.789,barracks:.699,farm:1.108,mine:1.24,beacon:1.233}[kind];
+     kite:.69,drake:.699,whale:.995,port:.803,base:tier===2?.56:.631,tower:.738,camp:.789,barracks:.699,farm:1.108,mine:1.24,beacon:1.233}[kind];
  }
  function miniature(kind,mode,ratio,yaw,zoom=1){
    const swing=mode>1,points=reach[kind]?.[+swing];
-   let left=-1.64,right=1.64;
+   const span={kite:1.791,drake:1.854,whale:1.748,port:1.879}[kind]||1.64;
+   let left=-span,right=span;
    for(let i=0;i<(points?.length||0);i+=2){
      const x=points[i]*Math.cos(yaw)+points[i+1]*Math.sin(yaw);
      left=Math.min(left,x-.077);right=Math.max(right,x+.077);
@@ -77,5 +102,5 @@ const PineLens=(()=>{
    const middle=(tall?1.185:.982)+(zoom-1)*.749;
    return {left:offset-half*ratio,right:offset+half*ratio,top:half,bottom:-half,middle};
  }
- return {create,miniature,pedestalScale};
+ return {create,miniature,pedestalScale,encounter};
 })();

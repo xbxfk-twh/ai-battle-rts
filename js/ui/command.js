@@ -4,8 +4,8 @@
 const PineCommand=(()=>{
   const factions={
     starter:['新兵','近卫结阵，弓手跟进。留意第一轮四人突击。','guard'],
-    ember:['赤矛','霆锋领军，骑兵从侧翼突入矿区。','vanguard'],
-    tide:['潮汐','星祈支援前排，部队交替撤回休整。','sage'],
+    ember:['赤矛','霆锋清野，烬翼从空中突袭你的矿区。','vanguard'],
+    tide:['潮汐','星祈护阵，风鸢拦截，二本后派出云鲸。','sage'],
     bastion:['堡垒','重兵守住矿区，攒够兵力再压向前线。','giant'],
     kestrel:['红隼','骑兵探路，步弓集火。公开赛的挑战对手。','rider']
   };
@@ -233,7 +233,7 @@ const PineCommand=(()=>{
     const query=new URLSearchParams(location.search),root=document.createElement('div');
     const main=document.querySelector('main'),sound=main.querySelector('.pine-audio');
     const parent=sound.parentElement,position=sound.nextSibling;
-    const config={seed:/^\d{1,9}$/.test(query.get('seed'))?+query.get('seed'):51,
+    const config={seed:/^\d{1,10}$/.test(query.get('seed'))&&+query.get('seed')<=0xffffffff?+query.get('seed'):51,
       size:Object.hasOwn(maps,query.get('map'))?query.get('map'):'medium',
       opponent:Object.hasOwn(factions,query.get('bot'))?query.get('bot'):'starter',
       auto:true,opening:true,speed:.75};
@@ -278,17 +278,23 @@ const PineCommand=(()=>{
     setup();
   }
   const names={worker:'工人',guard:'近卫',bow:'弓手',giant:'重装兵',rider:'骑兵',vanguard:'霆锋',sage:'星祈',
+    kite:'风鸢',drake:'烬翼',whale:'云鲸',port:'空港',hangar:'定位空港',
     base:'主城',barracks:'兵营',tower:'箭塔',camp:'矿站',farm:'农舍',upgrade:'升级主城',wolf:'野狼',bear:'棕熊',
     mine:'金矿',beacon:'烽火台',move:'移动',march:'进攻',hold:'待命',patrol:'巡逻',rally:'集结',attack:'攻击',
     build:'施工',place:'前往工地',assist:'协建',repair:'维修',recall:'回城',cleave:'裂地斩',storm:'雷陨',mend:'星雨',sanctuary:'星界'};
   const describe={
-    base:'训练工人和英雄，升级后可招募第二位英雄',worker:'右键金矿采集，右键地基协建，右键受损建筑维修',
-    guard:'抵挡骑兵，适合保护弓手',bow:'远程集火，克制近卫',rider:'快速突袭，克制弓手和工人',giant:'高护甲与攻城伤害',
-    vanguard:'近战英雄，鼓舞附近友军，攻击 +2',sage:'远程英雄，附近友军减伤 20%',upgrade:'解锁第二位英雄与回城',
-    farm:'人口上限 +8',camp:'在分矿附近交回金币',barracks:'训练近卫、弓手、骑兵与重装兵',tower:'自动射击，扩大视野',
+    base:'训练工人和英雄，升级后解锁云鲸和第二位英雄',worker:'右键金矿采集，右键地基协建，右键受损建筑维修',
+    hangar:'切换到空港安排增援，保留空军原命令',
+    port:'训练风鸢、烬翼与云鲸，可向矿区和建筑上空集结',
+    kite:'侦察截击，视野 17，对空 +10，也可射击地面',
+    drake:'只攻击地面，火焰溅射相邻敌兵，注意避开弓手',
+    whale:'只轰击建筑，能在塔楼射程外开火，需二级主城',
+    guard:'抵挡骑兵，适合保护弓手',bow:'远程集火，对空 +4，克制近卫',rider:'快速突袭，克制弓手和工人',giant:'高护甲与攻城伤害',
+    vanguard:'近战英雄，鼓舞附近友军，攻击 +2',sage:'能对空的远程英雄，附近友军减伤 20%',upgrade:'解锁云鲸、第二位英雄与回城',
+    farm:'人口上限 +8',camp:'在分矿附近交回金币',barracks:'训练近卫、弓手、骑兵与重装兵',tower:'自动射击，对空 +5，扩大视野',
     move:'直达目标，途中不主动攻击',march:'向目标进军，沿途主动接敌',hold:'原地待命，停止采矿或施工',rally:'为新兵指定集合地点',
-    patrol:'在当前位置和目的地之间往返迎敌',recall:'引导 3 秒，携带附近至多 4 名友军返回二级主城',
-    cleave:'对范围内敌人造成伤害',storm:'远距离范围打击',mend:'范围治疗',sanctuary:'为范围内友军施加护盾'
+    patrol:'在当前位置和目的地之间往返迎敌',recall:'引导 3 秒，携带附近至多 4 名地面友军返回二级主城',
+    cleave:'对范围内地面敌人造成伤害',storm:'范围雷击，能打击空中目标',mend:'范围治疗',sanctuary:'为范围内友军施加护盾'
   };
   function play(root,config,sound,audio,canvas,nav){
     const $=q=>root.querySelector(q),each=(q,cb)=>root.querySelectorAll(q).forEach(cb);
@@ -322,6 +328,7 @@ const PineCommand=(()=>{
           <div class="pf-float">
             ${button('in','＋','放大')}${button('out','−','缩小')}
             ${button('left','↶','左转')}${button('right','↷','右转')}${button('reset','北','重置镜头朝向')}
+            ${button('box','框选','拖动框选部队')}
           </div>
           <div class="pf-pause-strip" hidden>
             <button class="pf-paused" data-do="pause">战术暂停　▷　继续</button>
@@ -334,7 +341,7 @@ const PineCommand=(()=>{
           <div class="pf-scout">
             <canvas class="pf-map" aria-label="小地图，点击移动镜头，右键下令"></canvas>
             <div class="pf-team">
-              ${button('home','主城','回到主城 (H)')}${button('worker','工人','轮选工人 (F1)')}${button('army','全军','选择所有作战单位 (F2)')}${button('box','框选','拖动框选部队')}
+              ${button('home','主城','回到主城 (H)')}${button('worker','工人','轮选工人 (F1)')}${button('army','全军','选择所有作战单位 (F2)')}${button('air','空军','选择空中单位，无空军时定位空港 (F3)')}${button('flak','防空','选择弓手、风鸢和星祈 (F4)')}
             </div>
           </div>
           <div class="pf-command">
@@ -357,8 +364,8 @@ const PineCommand=(()=>{
     speed.value=String(config.speed).replace(/^0\./,'.');
     const home=frames[0].buildings.find(o=>!o.side);
     let shown=frames[0],selection=[home.id],aim=null,box=false,dirty=true;
-    let time=0,frame=0,then=0,paused=false,ended=false,raf,menu=false;
-    let recovery,interrupted=false,noticeUntil=0,noticeTarget,lastChange=-1,arm=0,hot={},focusTick=-100;
+    let time=0,frame=0,then=0,paused=false,ended=false,raf,menu=false,stopFall;
+    let recovery,interrupted=false,noticeUntil=0,noticeTarget,lastChange=-1,arm=0,hot={},focusTick=-100,raidTick=-200;
     const groups=new Map();
     let lastTap={},hasTouch=matchMedia('(pointer:coarse)').matches,wasPaused=false;
     const roles=new Map(),isOwn=o=>o?.side===0;
@@ -368,7 +375,7 @@ const PineCommand=(()=>{
     const selected=()=>selection.map(current).filter(Boolean);
     const squad=()=>selected().filter(u=>isOwn(u)&&types[u.kind]?.step);
     const workers=()=>squad().filter(u=>u.kind==='worker');
-    const buildings=()=>selected().filter(u=>isOwn(u)&&!u.left&&['base','barracks'].includes(u.kind));
+    const buildings=()=>selected().filter(u=>isOwn(u)&&!u.left&&['base','barracks','port'].includes(u.kind));
     const caster=k=>squad().find(u=>u.kind===Pine.spells[k]?.hero);
     const kindOf=u=>u.kind||(u.id<0?'beacon':'mine');
     const field=PineField.mount(root,battle,{selected,select,click,validate,reset:nav.reset,
@@ -388,7 +395,11 @@ const PineCommand=(()=>{
       noticeUntil=performance.now()+duration;
     }
     $('.pf-notice').onclick=()=>{if(noticeTarget)center(noticeTarget)};
-    function center(p){if(p)field.center(p.x+.5,p.y+.5)}
+    function center(p){
+      const flyer=types[p?.kind]?.air&&current(p.id);
+      if(flyer)field.locateAir(flyer);
+      else if(p)field.center(p.x+.5,p.y+.5);
+    }
     function clearAim(){
       aim=null;box=false;dirty=true;
       $('.pf-surface').classList.remove('aim');
@@ -429,6 +440,15 @@ const PineCommand=(()=>{
       if(!p)return;
       issue(PinePilot.formation(shown,squad(),p,op),p);
     }
+    function focus(army,o){
+      const ready=army.filter(u=>Pine.canHit(u,o));
+      if(!ready.length){
+        notice(types[o.kind]?.air?'无法对空，调弓手、风鸢或星祈迎击':'云鲸只能攻击建筑',true);
+        return;
+      }
+      const skip=army.length-ready.length;
+      issue(ready.map(u=>['attack',u.id,o.id]),o,skip?'集火 · '+skip+' 个单位无法攻击，保留原命令':'');
+    }
     function target(o,p){
       if(!p&&!o){notice('已到地图边界，请在界内下令',true);return}
       const k=aim,army=squad(),crew=workers();
@@ -447,13 +467,13 @@ const PineCommand=(()=>{
         }
         if(k!=='rally'){
           if(k==='march'&&o&&!o.remembered&&(o.side===1||o.side===2))
-            issue(army.map(u=>['attack',u.id,o.id]),o);
+            focus(army,o);
           else destination(p,k);
           return;
         }
       }
       if(buildings().length&&!army.length){
-        const place=p&&Pine.nearby({...shown,side:0},p.x,p.y);
+        const place=buildings().every(b=>b.kind==='port')?p:p&&Pine.nearby({...shown,side:0},p.x,p.y);
         if(place)issue(buildings().map(b=>['rally',b.id,place.x,place.y]),place,'集结点已标记');
         return;
       }
@@ -469,7 +489,7 @@ const PineCommand=(()=>{
       }
       if(o&&(o.side===1||o.side===2)){
         if(o.remembered)issue(army.map(u=>['march',u.id,o.x,o.y]),o,'前往最后发现的位置');
-        else issue(army.map(u=>['attack',u.id,o.id]),o);
+        else focus(army,o);
       }else destination(p,'move');
     }
     function click(o,p,right,e,touch){
@@ -542,6 +562,7 @@ const PineCommand=(()=>{
       march:['#f9bd87','M4 22 18 8 18 4 29 3 28 14 24 14 10 28ZM5 12 19 26 17 29 2 14Z'],
       move:['#92d4bf','M3 20 15 8 10 3 29 3 29 22 24 17 12 29Z'],
       patrol:['#9ccae0','M2 14 11 4 11 10H26V15H2ZM30 18 21 28 21 22H6V17H30Z'],
+      hangar:['#99e3f1','M16 3 20 12 31 6 27 15 19 18 16 29 13 18 5 15 1 6 12 12 Z'],
       rally:['#ffcb77','M4 2H7V30H4ZM9 3H28L23 10 28 17H9Z'],
       hold:['#c2d0d2','M7 5H25V25H7Z']
     };
@@ -559,18 +580,19 @@ const PineCommand=(()=>{
       }
       if(production.length){
         const b=production[0];
-        const options=b.kind==='base'?['worker','vanguard','sage','upgrade']:['guard','bow','rider','giant'];
+        const options=b.kind==='base'?['worker','vanguard','sage','upgrade']:
+          b.kind==='port'?['kite','drake','whale']:['guard','bow','rider','giant'];
         options.forEach((k,i)=>{
           if(k==='upgrade'&&b.tier===2)return;
-          const price=PinePilot.cost(k)+' 金'+(types[k]?.pop?' · '+types[k].pop+' 人':'');
+          const price=types[k]?.tier>shown.teams[0].tier?'需二级主城':PinePilot.cost(k)+' 金'+(types[k]?.pop?' · '+types[k].pop+' 人':'');
           add('make-'+k,(b.kind==='base'?'WQEU':'QWER')[i],price,k==='upgrade'?'base':k,PinePilot.training(shown,b,k));
         });
         add('rally','T');
       }else if(units.length){
         // A mixed group keeps its hero skills. Select a worker portrait to build.
         const hero=units.find(u=>u.level);
-        if(crew.length&&!hero)for(const [i,k] of ['farm','barracks','camp','tower'].entries()){
-          const a=types[k];add(k,'FBCD'[i],a.cost+' 金 · '+a.build/10+'s',k);
+        if(crew.length&&!hero)for(const [i,k] of ['farm','barracks','camp','tower','port'].entries()){
+          const a=types[k];add(k,'FBCDL'[i],a.cost+' 金 · '+a.build/10+'s',k);
         }
         if(hero){
           const a=types[hero.kind];
@@ -581,18 +603,21 @@ const PineCommand=(()=>{
           add('recall','R','35 法力',null,PinePilot.recall(shown,hero));
         }
         for(const [i,k] of ['move','march','hold','patrol'].entries())add(k,'VASP'[i]);
+        if(units.every(u=>types[u.kind].air)&&shown.buildings.some(b=>isOwn(b)&&b.kind==='port'))
+          add('hangar','L');
       }
       const el=$('.pf-actions');
       el.classList.toggle('pf-spells',cards.length===7);
+      el.classList.toggle('pf-builder',cards.length===9);
       trackCards(el,cards.map(c=>c.id),()=>cards.length?cards.map(({id,k,key,cost,faceKey})=>{
         return '<button data-do="'+id+'" class="'+(cost?'pf-special':'')+'">'+
           (faceKey?face(faceKey):symbol(k))+'<span>'+names[k]+(cost?'<small>'+cost+'</small>':'')+'</span><kbd>'+key+'</kbd></button>';
-      }).join(''):'<p>选择己方工人建造，选择主城或兵营训练部队。</p>');
+      }).join(''):'<p>选择己方工人建造，在主城、兵营或空港训练部队。</p>');
       el.querySelectorAll('button').forEach((b,i)=>{
         const {id,k,cost,reason}=cards[i];
         b.classList.toggle('pf-wait',!!reason);
         b.setAttribute('aria-pressed',id===aim);
-        if(cost)b.querySelector('small').textContent=cost;
+        if(cost)b.querySelector('small').textContent=cost.replaceAll(' ','');
         b.title=names[k]+(cost?' · '+cost:'')+'　'+describe[k]+(reason?'　'+reason:'');
         b.setAttribute('aria-label',b.title);
       });
@@ -603,6 +628,7 @@ const PineCommand=(()=>{
         [...orders.pending.values()].some(cmd=>cmd[0]==='build'&&cmd[2]===k);
       const btn=$('.pf-guide');
       const u=selected()[0];
+      const next=u&&orders.line(u.id)[0],needed=(types[next]?.pop||0)+team.pop;
       let hint='';
       if(aim)hint=names[aim]+'　·　'+describe[aim]+'　·　点选目标';
       else if(box)hint='拖出方框，选择部队';
@@ -611,12 +637,20 @@ const PineCommand=(()=>{
       else if(shown.tick<33&&u?.kind==='base')hint=(config.opening?'已安排 3 名工人':'点击工人开始训练')+
         (paused?'　·　可继续下令':hasTouch?'　·　点顶部暂停':'　·　空格暂停');
       else if(squad().some(u=>u.level))hint=hasTouch?'点技能后轻触目标施放，点击英雄头像回到身边':'Q / E 施法　·　A 进攻　·　右键集火';
+      else if(types[next]?.pop&&needed>team.cap) {
+        const farms=live.filter(b=>b.kind==='farm'&&b.left).length,extra=needed-team.cap-farms*types.farm.supply;
+        hint=needed>rules.maxUnits?'人口上限 '+rules.maxUnits+'，可点队首头像改练其他兵种':
+          extra<=0?'农舍完工后可补足人口':'还需 '+Math.ceil(extra/types.farm.supply)+' 座农舍'+(hasTouch?'，选工人后点农舍':'　·　F1 选工人，F 建造');
+      }
+      else if(u?.kind==='port')hint='风鸢对空 · 烬翼对地 · 云鲸攻城'+(hasTouch?'':'　·　T 集结');
+      else if(u&&types[u.kind]?.air)hint=selection.length>1&&squad().every(a=>types[a.kind].air)?
+        (hasTouch?'轻触空地下令，点「定位空港」继续训练':'A 进攻　·　V 移动　·　L 定位空港'):describe[u.kind];
       else if(!has('farm')&&team.cap===10)hint='选中工人，点击农舍再选空地，增加 8 人口';
-      else if(!has('barracks')&&team.gold>=32&&shown.tick<900)hint='选工人建兵营，训练近卫和弓手';
+      else if(!has('barracks')&&!has('port')&&team.gold>=32&&shown.tick<900)hint='选工人建兵营或空港，训练第一支部队';
       else if(team.cap<rules.maxUnits&&team.cap-team.pop<2)hint='人口紧张，可派工人建造农舍';
       else if(shown.tick>=900)hint='';
       else if(squad().length)hint=hasTouch?'轻触目标下令，拖动地图移动镜头':'右键下令　·　A 进攻　·　拖右键平移　·　滚轮缩放';
-      else if(u&&['base','barracks'].includes(u.kind))hint='点击兵种排队，点击队列头像取消'+(hasTouch?'':'　·　T 指定集结点');
+      else if(u&&['base','barracks','port'].includes(u.kind))hint='点击兵种排队，点击队列头像取消'+(hasTouch?'':'　·　T 指定集结点');
       btn.textContent=hint;btn.hidden=!hint;
     }
     function refresh(){
@@ -627,6 +661,7 @@ const PineCommand=(()=>{
       $('#pf-gold').textContent=team.gold;
       $('#pf-supply').textContent=team.pop+'/'+team.cap;
       $('#pf-workers').textContent=shown.units.filter(u=>isOwn(u)&&u.kind==='worker').length;
+      $('[data-do=flak]').classList.toggle('pf-threat',shown.tick-raidTick<44);
       $('time').textContent=format(time);
       $('time').title='限时 '+format(rules.limit);
       $('[data-do=pause]').textContent=interrupted?'重载':paused?'继续':'暂停';
@@ -667,7 +702,7 @@ const PineCommand=(()=>{
         <p>蓝方对阵${enemy}　·　${format(time)} / ${format(rules.limit)}</p>
         <p>左键选择或拖动框选，双击选择同类。右键金矿采集，右键地基协建，右键敌人集火。拖动右键或按方向键移动镜头。</p>
         <p>触屏轻点目标下令，单指拖图，双指缩放。点「框选」再拖动可多选。「进攻」后点小地图可跨图进军。</p>
-        <p>空格暂停。Ctrl + 1–5 保存编队，按数字召回。Q / E 施放技能，R 回城。工人待命会停采，重新右键金矿可恢复。</p>
+        <p>空格暂停。Ctrl + 1–5 编队，数字召回。F2 全军，F3 空军，F4 对空部队。Q / E 施法，R 回城。</p>
         <label><input type="checkbox" id="pf-auto" ${orders.auto?'checked':''}> 空闲工人自动采矿</label>
         <div>${button('quit','退出对局')}${button('resume','返回战场')}</div>`);
       $('#pf-auto').onchange=e=>{config.auto=orders.auto=e.target.checked};
@@ -728,6 +763,23 @@ const PineCommand=(()=>{
         const keep=shown.buildings.find(b=>isOwn(b)&&b.kind==='base')||shown.buildings.find(isOwn);
         if(keep)select([keep],false,true);return;
       }
+      if(id==='air'||id==='hangar'){
+        const wings=shown.units.filter(u=>isOwn(u)&&types[u.kind].air);
+        if(id==='air'&&wings.length)select(wings,false,true);
+        else{
+          const docks=shown.buildings.filter(b=>isOwn(b)&&b.kind==='port');
+          const dock=docks.find(b=>!b.left&&!b.training&&!orders.line(b.id).length)||docks.find(b=>!b.left)||docks[0];
+          if(dock)select([dock],false,true);
+          else notice('选工人建空港，训练风鸢与烬翼');
+        }
+        return;
+      }
+      if(id==='flak'){
+        const defence=shown.units.filter(u=>isOwn(u)&&types[u.kind].antiAir);
+        if(defence.length)select(defence);
+        else notice('弓手、风鸢和星祈可以对空，箭塔也能防空');
+        return;
+      }
       if(id==='army'){
         const soldiers=shown.units.filter(u=>isOwn(u)&&u.kind!=='worker');
         if(soldiers.length)select(soldiers);
@@ -757,7 +809,10 @@ const PineCommand=(()=>{
         if(!b)return;
         const reason=orders.enqueue(shown,b,k);
         if(reason)notice(reason,true);
-        else notice(names[k]+' 已加入队列'+(PinePilot.training(shown,b,k)?' · '+PinePilot.training(shown,b,k):''));
+        else {
+          const wait=PinePilot.training(shown,b,k);
+          notice(names[k]+' 已加入队列'+(wait?' · '+wait:''));
+        }
         refresh();return;
       }
       if(id.startsWith('drop-')){
@@ -797,18 +852,26 @@ const PineCommand=(()=>{
       if(menu||e.target.closest('input,select,[contenteditable],.sound-panel'))return;
       if(/^[1-5]$/.test(k)){e.preventDefault();group(+k,e.ctrlKey||e.metaKey||e.shiftKey);return}
       if(e.ctrlKey||e.metaKey)return;
-      const id=({' ':'pause',f1:'worker',f2:'army',h:'home','+':'in','=':'in','-':'out','[':'left',']':'right'})[k]||hot[k];
+      const id=({' ':'pause',f1:'worker',f2:'army',f3:'air',f4:'flak',h:'home','+':'in','=':'in','-':'out','[':'left',']':'right'})[k]||hot[k];
       if(id){e.preventDefault();command(id,e)}
     });
     on(document,'visibilitychange',()=>{
       if(document.hidden&&!ended&&!menu&&!paused)pause(true);
     });
     function alerts(prev,s){
+      const raid=s.tick-raidTick>=160&&PinePilot.airRaid(prev,s);
+      if(raid){
+        raidTick=focusTick=s.tick;
+        const ready=s.units.some(u=>isOwn(u)&&types[u.kind].antiAir);
+        const tip=ready?(hasTouch?'点此定位，再选「防空」':'点击定位 · F4 防空'):'弓手可对空';
+        notice(names[raid.kind]+' 来袭 · '+tip,true,raid,4300);
+        field.ping(raid,true);
+      }
       for(const b of s.buildings){
         if(!isOwn(b))continue;
         const old=prev.buildings.find(o=>o.id===b.id);
         if(!old)continue;
-        if(old.left&&!b.left)notice(names[b.kind]+' 已完工',false,b);
+        if(old.left&&!b.left&&s.tick-raidTick>40)notice(names[b.kind]+' 已完工',false,b);
         if(old.hp>b.hp&&s.tick-focusTick>70){
           focusTick=s.tick;notice(names[b.kind]+' 正遭攻击　·　点击定位',true,b,4400);field.ping(b,true);
         }
@@ -859,7 +922,13 @@ const PineCommand=(()=>{
       // Only keep recent projected frames. The accepted order log is enough
       // to reconstruct the full match and both viewpoints after the result.
       while(released<frame-35)frames[released++]=null;
-      if(battle.log&&time===frames.length-1){finish();return}
+      if(battle.log&&time===frames.length-1){
+        if(battle.log.result.reason==='elimination'){
+          ended=true;paused=true;
+          stopFall=PineWatch.settle(time,t=>field.render(t,performance.now(),0,true),finish);
+        }else finish();
+        return;
+      }
       raf=requestAnimationFrame(tick);
     }
     let released=1;
@@ -867,7 +936,7 @@ const PineCommand=(()=>{
     audio?.frame(frames,0,field.view,false);
     audio?.play(true);
     refresh();raf=requestAnimationFrame(tick);
-    return ()=>{abort.abort();clearTimeout(recovery);program?.close();cancelAnimationFrame(raf);field.dispose()};
+    return ()=>{stopFall?.();abort.abort();clearTimeout(recovery);program?.close();cancelAnimationFrame(raf);field.dispose()};
   }
   return {mount};
 })();

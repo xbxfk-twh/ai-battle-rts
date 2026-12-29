@@ -84,9 +84,12 @@ meter::-moz-meter-bar{background:currentColor}
 #heroes button[data-kind] i{position:absolute;left:1px;right:1px;bottom:5px;height:3px;background:linear-gradient(90deg,#5bd783 var(--life),#102125 0)}
 #heroes button.powered i:after{position:absolute;inset:4px 0 -4px;content:"";background:linear-gradient(90deg,#318bff var(--mana),#0a162a 0)}
 #heroes button[data-kind][aria-pressed=true]{background:#0a1b29;box-shadow:none;color:#ffda92}
-#heroes #skill{color:var(--gold);height:28px;padding:0 13px;background:#40352b;box-shadow:inset 0 0 0 1px #9c774e,0 1px #090e14}
+#heroes .cuts button{color:var(--gold);height:28px;padding:0 13px;background:#40352b;box-shadow:inset 0 0 0 1px #9c774e,0 1px #090e14}
 #heroes button:hover:not(:disabled),#exhibition:hover strong{color:#fff}
-#skill svg{width:16px;height:16px}
+.cuts svg{width:16px;height:16px}
+#heroes .cuts{gap:4px}
+#heroes #air{color:#adf1f5;background:#203e4a;box-shadow:inset 0 0 0 1px #4d808a,0 1px #090e14}
+#heroes #air:hover{color:white}
 #focus{position:relative;background:#111c20;aspect-ratio:2;overflow:hidden;touch-action:none;user-select:none;cursor:pointer}
 #focus span{position:absolute;pointer-events:none;top:6px;left:6px;border-left:3px solid;background:#10181eef;padding:3px 10px;font-weight:bold;font-size:14px}
 #focus span.red{right:6px;left:auto;border-right:3px solid;border-left:0}
@@ -96,7 +99,7 @@ meter::-moz-meter-bar{background:currentColor}
 #loading{inset:0;background:var(--ink)}
 #finished{left:50%;transform:translateX(-50%);bottom:10px;text-align:center;background:#0d1721eb;padding:6px 12px;width:max-content;max-width:95%;overflow-wrap:anywhere}
 #camera{display:flex;align-items:center;height:44px;background:#202e36;color:#cad6db;border-top:2px solid #101820;padding:0 8px;font-size:14px}
-#event{padding-left:6px;color:#f2e2bd;white-space:nowrap}
+#event{padding-inline:6px 10px;color:#f2e2bd;white-space:nowrap}
 #camera #models,#camera #guide{color:#ffdc98;white-space:nowrap;padding-inline:9px}
 #camera #models{border:1px solid #957544;color:#ffe5ac;background:#16232b;height:30px}
 @media(max-width:660px){#camera small,#camera #guide{display:none}#camera #models{padding-inline:5px}}
@@ -283,11 +286,11 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   footer{gap:15px}
   footer span{display:none}
 }
-@media(max-width:650px),(min-width:935px) and (max-width:1090px) {
+@media(max-width:720px),(min-width:935px) and (max-width:1120px) {
   #heroes{padding-inline:4px;height:36px}
   #heroes div{gap:6px}
   #heroes button{font-size:13px;padding:0;gap:3px}
-  #heroes #skill{padding-inline:7px}
+  #heroes .cuts button{padding-inline:7px}
   #heroes em{display:none}
   #heroes div:has(button:not([hidden])~button:not([hidden])) strong{display:none}
   #exhibition{gap:7px;padding:8px 14px}
@@ -304,7 +307,7 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   #heroes b{font-size:12px;color:var(--gold)}
   #heroes [data-kind=sage] b{color:#64f7ef}
   #heroes div{gap:5px}
-  #heroes #skill{font-size:12px;padding-inline:4px;gap:1px}
+  #heroes .cuts button{font-size:12px;padding-inline:4px;gap:1px}
   #exhibition{padding:9px;gap:4px}
   #exhibition b{font-size:19px}
   #exhibition small,#exhibition strong{font-size:12px}
@@ -324,9 +327,10 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   #exhibition{padding:7px 5px}
   #heroes [data-kind]:before{display:none}
   #heroes button{font-size:12px}
-  #heroes #skill svg{width:13px}
+  #heroes .cuts svg{display:none}
+  #heroes .cuts{gap:2px}
   #heroes div{gap:3px}
-  #heroes #skill{padding-inline:3px}
+  #heroes .cuts button{padding-inline:4px;justify-content:center;min-width:32px}
   #replays h2{font-size:19px}
   .fixture meter{display:none}
   .fixture{padding-inline:3px;gap:3px}
@@ -374,6 +378,15 @@ dialog a{display:inline-block;color:var(--gold);padding-top:10px}
   #command-link{margin-left:auto}
 }
 @media(max-width:1000px) { #event { display:none } }
+@media(max-width:470px) {
+  header:has(#puzzle-link){display:grid;grid-template-columns:auto 1fr;gap:9px 10px}
+  header:has(#puzzle-link) .brand{justify-self:start}
+  header:has(#puzzle-link) #enter span{display:inline;font-size:13px}
+  header:has(#puzzle-link) #enter svg{display:none}
+  header:has(#puzzle-link) nav button{min-width:46px;justify-content:center}
+  #command-link{justify-self:end;margin-left:0;padding-inline:16px}
+  #puzzle-link{width:100%;text-align:center}
+}
 @media(max-width:420px) {
   #lab-link { padding:5px 6px; margin:0 1px }
   #camera #minus,#camera #plus { width:25px }

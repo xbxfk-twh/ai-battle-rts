@@ -83,3 +83,15 @@ test('initialization and each decision are bounded, including asynchronous jobs'
   ]) await assert.rejects(evaluate(source),/Guest/);
   assert.deepEqual(await evaluate('module.exports=()=>[]'),[[],[]]);
 });
+
+test('QuickJS guest sees production classes and aerial targets through the standard helpers',async()=>{
+  const rows=await evaluate(`
+    module.exports=(s,p,{types,canHit,producer,tactics})=>{
+      const kite={kind:'kite',id:10,x:9,y:12,side:1};
+      const whale={kind:'whale',id:11,x:10,y:12,hp:81,side:0};
+      const field=tactics({...s,units:[kite,whale]});
+      return [[producer('kite'),producer('bow'),producer('sage'),types.whale.tier,
+        canHit(kite,whale),canHit(whale,kite),canHit({kind:'guard'},kite)],field.sortie(kite)];
+    };`);
+  assert.deepEqual(rows,[0,1].map(()=>[['port','barracks','base',2,true,false,false],['attack',10,11]]));
+});

@@ -96,10 +96,11 @@
         <g stroke-linecap="round" stroke-width="1.5"><path stroke="#7dcfff"/><path stroke="#ff8177"/><path stroke="#ebd7b6"/><path stroke="#ffcc49"/></g>
         <path class="heroes blue"/><path class="heroes red"/>
         <path id="radar-posts" stroke="#201c16" stroke-width=".5" fill="#ffe09a"/>
-        <polygon stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" fill="#ffffff15"/>
+        <polygon stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" fill="none"/>
       </svg>
       <div id="watch-tools" hidden>
         <div id="post-list" aria-label="跳转至烽火台"></div>
+        <button id="clean" aria-pressed="false" title="隐藏血条和地图控件（I），点战场或按 Esc 恢复">纯景</button>
         <button id="sight" title="切换全知、蓝方和红方视野（V）">
           <svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="4"/></svg>
           <span>全知</span>
@@ -114,7 +115,7 @@
       </div>
       <div id="marker" hidden></div>
       <div id="inspect" hidden><strong></strong><b></b><span></span><small></small></div>
-      <div id="result" hidden><strong></strong><span></span><button id="review">全局复盘</button></div>
+      <div id="result" hidden><strong></strong><span></span><div><button id="finish">重看最后 10 秒</button><button id="review">全局复盘</button></div></div>
       <div id="events" hidden></div>
     </div>
     <div class="controls">
@@ -142,6 +143,7 @@
       <span id="news"></span>
       <span class="help">双击跟随 · 右键旋转</span>
       <div class="shots">
+        <button id="flight" title="跳到下一场空战或空袭（Z）" hidden>空战</button>
         <button id="spells" title="跳到下次英雄施法（X）" hidden>英雄技</button>
         <button id="clash" title="放大下一场交战，以 1× 或更慢速度播放。最后一场后回到第一场"><span>交战</span>特写</button>
       </div>
@@ -201,6 +203,7 @@
 <script src="js/3d/arms.js"></script>
 <script src="js/3d/faces.js"></script>
 <script src="js/3d/wild.js"></script>
+<script src="js/3d/flight.js"></script>
 <script src="js/3d/units.js"></script>
 <script src="js/3d/motion.js"></script>
 <script src="js/3d/towns.js"></script>

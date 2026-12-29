@@ -5,7 +5,7 @@
 const fs=require('node:fs');
 const {createInterface}=require('node:readline');
 const {getQuickJS,DefaultIntrinsics}=require('quickjs-emscripten');
-const {types,dist,vacant}=require('../js/core/game.js');
+const {types,dist,vacant,canHit,producer}=require('../js/core/game.js');
 const {nearby}=require('../agent.js');
 const tactics=require('../js/core/tactics.js');
 const {runGuest,MAX_BOT,MAX_REPLY}=require('./guest.js');
@@ -20,10 +20,12 @@ const bootstrap=`
   const inside=(s,x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&
     x>=0&&x<s.terrain[0].length&&y>=0&&y<s.terrain.length;
   const radius=o=>types[o.kind]?.r||0;
+  ${canHit}
+  ${producer}
   ${vacant}
   ${nearby}
   ${tactics}
-  const api={types,dist,vacant,nearby,tactics};
+  const api={types,dist,vacant,nearby,tactics,canHit,producer};
   const {parse,stringify}=JSON, isArray=Array.isArray;
   let rules, seed=1;
   Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);

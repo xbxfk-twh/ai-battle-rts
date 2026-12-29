@@ -261,6 +261,67 @@ const PineTowns=(()=>{
    spire(m,p,2.119,.743,.686,8);
    banner(m,p,0,2.859,0,.611);
  }
+ // Open flight deck with an elevated compass, signal lanterns and a wind sock.
+ function port(m,p){
+   base(m,2.794,2.65);
+   const deck=['804432','a86738','d59a55'];
+   m.lathe([[.162,1.343],[.32,1.315],[.98,1.135],[1.057,1.354],[1.186,1.377]],
+     (i,j)=>j===1?(i%2?wall:stones[3]):j===3?beam:slate,12,.5);
+   for(let i=0;i<12;i++){
+     const a=i*tau/12;
+     m.at([0,0,0],[0,a,0],()=>{
+       m.block(0,.684,1.198,.106,.97,.149,log,[-.15,0,0]);
+       if(i%3===0){
+         m.block(0,.654,1.235,.463,.572,.089,p.mid,[-.15,0,0]);
+         for(let j=-1;j<2;j++)m.block(j*.126,.715,1.301,.081,.225,.043,lamp,[-.172,0,0]);
+       }else{
+         m.block(0,.642,1.252,.174,.377,.061,ink,[-.152,0,0]);
+         m.block(0,.662,1.289,.101,.284,.032,lamp,[-.152,0,0]);
+       }
+       m.gem(0,1.132,1.321,.043,.043,gold);
+     });
+   }
+   // Planks sit below the brass compass. The arrows remain readable from above.
+   m.lathe([[1.146,1.378],[1.218,1.401],[1.26,1.38]],(i,j)=>j?beam:gold,16);
+   for(let i=-6;i<=6;i++){
+     const x=i*.198;
+     m.block(x,1.26,0,.197,.053,Math.sqrt(1.337**2-(Math.abs(x)+.075)**2)*2,pick(deck,i+6),null,.004);
+   }
+   m.ring(0,1.308,.088,.973,.033,gold,[tau/4,0,0],30,5);
+   m.ring(0,1.306,.088,.826,.021,wall,[tau/4,0,0],30,5);
+   for(let i=0;i<4;i++)m.at([0,1.303,.088],[-tau/4,0,i*tau/4],()=>{
+     m.plate([[0,1.062],[.126,.712],[0,.458],[-.126,.712]],.037,.039,i?p.dye:gold,.003,.013);
+   });
+   both(s=>m.at([s*.965,0,.841],[0,0,0],()=>{
+     m.rod([0,1.176,0],[0,1.701,0],.096,log,8);
+     m.rod([0,1.531,0],[0,1.652,0],.143,brass,8);
+     m.gem(0,1.773,0,.114,.189,p.gem);
+     m.ring(0,1.796,0,.175,.018,gold,[0,s*.341,.219],12,4);
+   }));
+   m.at([0,0,-.871],[0,0,0],()=>{
+     m.block(0,1.556,0,1.544,.609,.691,wall);
+     m.block(0,1.583,.346,1.398,.279,.053,ink);
+     for(let i=-3;i<4;i++)m.block(i*.183,1.592,.372,.134,.21,.032,lamp);
+     pitched(m,p,.925,.442,1.834,.517,false);
+     for(let i=-1;i<2;i++)m.block(i*.718,1.601,.338,.061,.684,.086,log);
+   });
+   m.joint('compass',[0,1.34,.09],()=>{
+     m.lathe([[-.026,.418],[.052,.38],[.108,.254],[.161,.211]],(i,j)=>j===1?p.dye:brass,10);
+     m.gem(0,.317,0,.144,.284,p.gem);
+     m.ring(0,.327,0,.299,.019,wall,[.7,.07,0],20,5);
+     m.ring(0,.327,0,.346,.032,gold,[-.819,.152,.386],20,5);
+   });
+   const pos=[-.928,0,-.797];
+   m.at(pos,[0,0,0],()=>{
+     m.rod([0,1.122,0],[0,2.83,0],.057,log,8,.032);
+     m.gem(0,2.872,0,.072,.113,gold);
+     m.joint('sock',[.043,2.67,0],()=>{
+       m.pipe([[0,0,0,.176],[.213,.033,0,.164],[.411,.014,0,.142],[.605,-.026,0,.121],
+         [.826,-.039,0,.093],[1.041,-.013,0,.076]],(i,j)=>j%2?wall:p.dye,10);
+       m.ring(0,0,0,.174,.02,gold,[0,tau/4,0],12,4);
+     });
+   });
+ }
  function mine(m){
    const ore=['d57717m','f79d21m','ffc237m','ffe67am','fff3bdm'];
    for(let i=0;i<8;i++){
@@ -293,6 +354,11 @@ const PineTowns=(()=>{
  }
  function pose(obj,t,phase=0){
    const bones=obj.poseMap;
+   if(bones?.compass)bones.compass.rotation.y=.8*t+phase;
+   if(bones?.sock){
+     bones.sock.rotation.z=.081+.083*Math.sin(t*2.61+phase);
+     bones.sock.rotation.y=.118+.27*Math.sin(t*1.293+phase);
+   }
    if(bones?.flag)bones.flag.rotation.y=Math.sin(t*3.6+phase)*.28+.104;
    if(bones?.vanes)bones.vanes.rotation.z=.272-t*.79;
    if(bones?.crystal){
@@ -300,8 +366,8 @@ const PineTowns=(()=>{
     bones.crystal.position.y=1.103+Math.sin(t*2.64)*.061;
    }
  }
- const forms={base:hall,barracks:quarters,farm:mill,camp,tower,mine,beacon};
- const heights={base:4.24,camp:2.084,barracks:2.612,farm:1.672,tower:3.592,mine:1.377,beacon:1.71};
+ const forms={base:hall,barracks:quarters,port,farm:mill,camp,tower,mine,beacon};
+ const heights={base:4.24,camp:2.084,port:2.98,barracks:2.612,farm:1.672,tower:3.592,mine:1.377,beacon:1.71};
  function build(k,side,tier=1){
    const m=new Sculpt();
    forms[k](m,teams[side]||teams[2],tier);

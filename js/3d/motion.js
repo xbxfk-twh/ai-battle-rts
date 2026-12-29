@@ -2,10 +2,10 @@
 const PineMotion=(()=>{
  const {sin,cos,PI,min,max}=Math,tau=PI*2;
  const cap=x=>min(1,max(x,0)),ease=x=>{const f=cap(x);return f*f*(3-2*f)};
- const offsets={worker:2.15,guard:2.33,bow:2.51,giant:2.35,rider:3.13,vanguard:2.57,sage:2.47,wolf:1.28,bear:1.65};
+ const offsets={worker:2.15,guard:2.33,bow:2.51,giant:2.35,rider:3.13,vanguard:2.57,sage:2.47,wolf:1.28,bear:1.65,kite:2.116,drake:2.574,whale:2.304};
  // A cycle is a complete left/right stride. The referee measures speed in
  // cells per tick. Gait cadence stays independent of miniature display scale.
- const cadence={worker:1.84,guard:1.51,bow:1.58,giant:1.24,rider:1.74,vanguard:1.66,sage:1.18,wolf:1.76,bear:1.26};
+ const cadence={worker:1.84,guard:1.51,bow:1.58,giant:1.24,rider:1.74,vanguard:1.66,sage:1.18,wolf:1.76,bear:1.26,kite:1.18,drake:.851,whale:.33};
  // Match the rearward speed of a planted foot to ground travel. Approximate
  // the linear centre of each step, then ease into the limit of the limb.
  function travel(sine,pace,limit){
@@ -33,6 +33,7 @@ const PineMotion=(()=>{
   // Normalized contact occurs at .48. Blend the wind-up and follow-through separately.
   const ready=attack?ease(strike/.31)*(1-ease((strike-.31)/.182)):0;
   const hit=attack?ease((strike-.301)/.179)*(1-ease((strike-.54)/.454)):0;
+  if(PineFlight.air(k))return PineFlight.pose(k,t,walk,phase,ready,hit,turn,pos);
   const rider=k==='rider',giant=k==='giant',mage=k==='sage',bow=k==='bow',hero=k==='vanguard',miner=k==='worker';
   const reach=rider?.371:k==='wolf'?.218:k==='bear'?.21:giant?.226:.253;
   const gait=(cycles??cadence[k]*t)*tau+phase,step=sin(gait)*walk;

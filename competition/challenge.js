@@ -7,7 +7,7 @@ const site='https://xbxfk-twh.github.io/ai-battle-rts/';
 function social(puzzle) {
   const title=puzzle?'只改一个参数，能让 AI 翻盘吗？ · 松谷前线':'松谷前线 · AI 大战 RTS | Pinefront AI Open';
   const description=puzzle?'主城都倒了，红隼还剩三座矿站。只改一个参数，帮新兵在三张地图上逆转。':
-    '亲自指挥蓝军对战五位 AI，复盘 3D 比赛，或带自己的 JavaScript 选手上场。';
+    '指挥风鸢拦截烬翼，或用云鲸轰开防线。亲自对战五位 AI，也可以带自己写的程序上场。';
   return `<meta property="og:type" content="website">
 <meta property="og:site_name" content="Pinefront · 松谷前线">
 <meta property="og:title" content="${title}">
@@ -15,13 +15,13 @@ function social(puzzle) {
 <meta property="og:url" content="${site}${puzzle?'challenge.html':''}">
 <meta property="og:image" content="${site}assets/duel.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="松谷前线的星祈、霆锋和重装兵 · Pinefront RTS in 3D">
+<meta property="og:image:alt" content="风鸢与烬翼在松谷上空交锋 · Aerial combat in Pinefront RTS">
 <meta name="twitter:card" content="summary_large_image">`;
 }
 
 // Private practice schedules do not necessarily include the three house games.
 function render({games,repo,season}) {
-  if(season!==6||!missions.every(m=>games.some(g=>g.challenge&&g.href===m.href&&g.winner===1)))return '';
+  if(season!==7||!missions.every(m=>games.some(g=>g.challenge&&g.href===m.href&&g.winner===1)))return '';
   const css=name=>fs.readFileSync(path.join(__dirname,'../js/ui',name+'.css'),'utf8');
   if(!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repo))throw Error('Invalid repository');
   const {scripts,replay}=require('./runtime');
@@ -39,7 +39,7 @@ ${social(true)}
 <main>
 <header>
   <a class="brand" href="index.html"><h1 data-en="Pinefront">松谷前线</h1>
-    <div data-en="TACTICS · SEASON 06">AI 大战 RTS · 第 06 赛季</div></a>
+    <div data-en="TACTICS · SEASON 07">AI 大战 RTS · 第 07 赛季</div></a>
   <nav><a id="duel" href="play.html" data-en="Play vs AI">人机对战</a><a href="index.html" data-en="Standings">回到赛场</a><button id="language" data-en="中文">EN</button></nav>
 </header>
 <div class="desk">

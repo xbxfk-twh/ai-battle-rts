@@ -10,31 +10,53 @@ const PinePilot=(()=>{
   const {types,dist,HZ}=game;
   const ours=u=>u.side===0;
   const cost=k=>k==='upgrade'?game.upgrade.cost:types[k].cost;
-  const canTrain=(b,k)=>!b.left&&(b.kind==='base'?['worker','vanguard','sage','upgrade']:
-    b.kind==='barracks'?['guard','bow','rider','giant']:[]).includes(k);
-  function training(s,b,k) {
+  const canTrain=(b,k)=>!b.left&&(k==='upgrade'?b.kind==='base':game.producer(k)===b.kind);
+  // Eligibility controls the queue. Temporary shortages never erase a queued order.
+  function blocked(s,b,k) {
     if(!b||!ours(b)||!canTrain(b,k))return '需要已完工的生产建筑';
     const team=s.teams[0],spec=types[k];
     if(k==='upgrade'&&(b.tier===2||b.upgrade))return '已经升级';
+    if(spec?.tier>team.tier)return '二级主城解锁云鲸';
     if(spec?.hero){
       if(s.units.some(u=>ours(u)&&u.kind===k))return '该英雄已出战';
       if(!team.heroes[k]&&Object.keys(team.heroes).length>=team.tier)return '二级主城解锁第二位英雄';
     }
-    if(b.training||b.upgrade)return '生产中';
-    if(team.gold<cost(k))return '等待金币';
-    if(spec?.pop+team.pop>team.cap)return '等待人口，建造农舍';
+    if(spec?.hero&&b.training?.kind===k)return '该英雄正在训练';
     return '';
   }
+  function training(s,b,k) {
+    return blocked(s,b,k)||waiting(s,b,k);
+  }
+  function waiting(s,b,k) {
+    if(b.training||b.upgrade)return '生产中';
+    const team=s.teams[0],gold=cost(k)-team.gold,pop=(types[k]?.pop||0)+team.pop-team.cap;
+    const missing=[];
+    if(gold>0)missing.push(gold+' 金');
+    if(pop>0&&types[k]?.pop)missing.push(pop+' 人口');
+    return missing.length?'缺 '+missing.join('、'):'';
+  }
   const nearest=(list,p)=>list.reduce((a,b)=>a&&dist(a,p)<=dist(b,p)?a:b,null);
+  // Only visible contacts enter the warning system. A persistent contact
+  // should not keep replacing build confirmations or player feedback.
+  function airRaid(prev,s) {
+    const inbound=(f,u)=>u?.side===1&&types[u.kind]?.air&&f.buildings.some(b=>
+      ours(b)&&dist(b,u)<=10&&(b.kind==='base'||b.kind==='camp'||b.kind==='port'||b.kind==='barracks'));
+    return s.units.find(u=>inbound(s,u)&&!inbound(prev,prev.units.find(v=>v.id===u.id)));
+  }
   // Fan out near the destination. Put the front line on the far side of
   // the formation. Obstacles come only from the player's revealed map.
   function formation(s,units,p,op){
     if(!units.length)return [];
-    const free=[];
-    for(let r=0;r<=6&&free.length<units.length;r++) {
-      for(let y=p.y-r;y<=p.y+r;y++)for(let x=p.x-r;x<=p.x+r;x++) {
+    const flyers=units.filter(u=>types[u.kind].air);
+    if(flyers.length&&flyers.length!==units.length)
+      return formation(s,units.filter(u=>!types[u.kind].air),p,op).concat(formation(s,flyers,p,op));
+    // Keep large wings readable and leave room for an escort to turn.
+    // Even in a corner there are 16 landing cells for at most 13 aircraft.
+    const free=[],gap=flyers.length?2:1;
+    for(let r=0;r<=6&&free.length<units.length;r+=gap) {
+      for(let y=p.y-r;y<=p.y+r;y+=gap)for(let x=p.x-r;x<=p.x+r;x+=gap) {
         if(dist({x,y},p)!==r||!s.terrain[y]?.[x])continue;
-        if(!s.mines.some(m=>m.x===x&&m.y===y)&&!s.buildings.some(b=>dist(b,{x,y})<=types[b.kind].r))free.push({x,y});
+        if(flyers.length||!s.mines.some(m=>m.x===x&&m.y===y)&&!s.buildings.some(b=>dist(b,{x,y})<=types[b.kind].r))free.push({x,y});
       }
     }
     const d=q=>(p.x-q.x)**2+(p.y-q.y)**2;
@@ -78,8 +100,9 @@ const PinePilot=(()=>{
       this.pending.clear();
     }
     enqueue(s,b,k){
-      const reason=training(s,b,k),q=this.line(b.id);
-      if(reason&&!['生产中','等待金币','等待人口，建造农舍'].includes(reason))return reason;
+      const reason=blocked(s,b,k);
+      if(reason)return reason;
+      const q=this.line(b.id);
       if(types[k]?.hero&&!s.teams[0].heroes[k]){
         const heroes=new Set(Object.keys(s.teams[0].heroes));
         for(const name of [...q,b.training?.kind])if(types[name]?.hero)heroes.add(name);
@@ -157,9 +180,9 @@ const PinePilot=(()=>{
       for(const [id,q] of this.queue){
         const b=actors.get(id);
         if(!b){this.queue.delete(id);continue}
-        const k=q[0],why=training(s,b,k);
-        if(!why)out.push(k==='upgrade'?['upgrade',id]:['train',id,k]);
-        else if(!['生产中','等待金币','等待人口，建造农舍'].includes(why))this.cancel(id,0);
+        const k=q[0];
+        if(blocked(s,b,k))this.cancel(id,0);
+        else if(!waiting(s,b,k))out.push(k==='upgrade'?['upgrade',id]:['train',id,k]);
       }
       for(const id of this.manual)if(!actors.has(id))this.manual.delete(id);
       if(this.auto){
@@ -215,6 +238,6 @@ const PinePilot=(()=>{
       return this.orders.resolve(blue,row?.[0]===tick?row[1]:[]);
     }
   }
-  return {Orders,Battle,formation,training,cost,castable,recall,nearest};
+  return {Orders,Battle,formation,training,cost,castable,recall,nearest,airRaid};
 })();
 if(typeof module!=='undefined')module.exports=PinePilot;

@@ -8,7 +8,7 @@ const PinePuzzle=(()=>{
     {size:'medium',seed:52,bot:'starter',zh:'双湖',en:'Lakes',biome:1},
     {size:'large',seed:52,bot:'starter',zh:'河谷',en:'Valley',biome:2},
     {size:'small',seed:51,bot:'starter',zh:'林地',en:'Woods',biome:0}
-  ].map(m=>({...m,href:'matches6/'+[m.size,m.seed,m.bot,'kestrel'].join('-')+'.html'}));
+  ].map(m=>({...m,href:'matches7/'+[m.size,m.seed,m.bot,'kestrel'].join('-')+'.html'}));
   function options(m) {
     const base=bots.parameters(m.bot);
     return Object.entries(bots.duellists[m.bot].space).flatMap(([key,choices])=>

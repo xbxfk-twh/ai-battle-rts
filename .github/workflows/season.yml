@@ -55,7 +55,7 @@ jobs:
           node-version: '24'
       - run: node scripts/audit-public.cjs
       - run: npm ci --prefix competition --ignore-scripts
-      - run: node --test --test-concurrency=1 arena.test.js league.test.js competition/season.test.js competition/runner.test.js competition/renderer.test.js competition/command.test.js
+      - run: node --test --test-concurrency=1 arena.test.js league.test.js competition/season.test.js competition/runner.test.js competition/renderer.test.js competition/command.test.js competition/flight.test.js
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist

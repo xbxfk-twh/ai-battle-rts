@@ -2,9 +2,13 @@
 // The gallery and the match instantiate the very same geometry and skeletons.
 const PineGallery=(()=>{
  const T=THREE,{tau}=Forge;
- const cast=['vanguard','sage','guard','bow','rider','giant','worker','wolf','bear'];
- const sites=['base','barracks','farm','tower','camp','mine','beacon'];
+ const cast=['vanguard','sage','kite','drake','whale','guard','bow','rider','giant','worker','wolf','bear'];
+ const sites=['base','port','barracks','farm','tower','camp','mine','beacon'];
  const lore={
+   kite:['空军  ·  侦察截击','Air  ·  Interceptor','风鸢先看见敌人。让它沿敌军侧翼巡逻，截击落单的烬翼，或从主城上空飞过，找到后方矿场。','The white wings scout ahead. Patrol a flank to catch a lone Emberwing or fly over the keep to find the mines behind it.'],
+   drake:['空军  ·  对地溅射','Air  ·  Splash damage','颈下的火囊在俯冲前亮起。朝挤在一起的弓手喷火，随后退回风鸢身后。它无法还击空中目标。','Emberwings dive at clustered ground troops. Flame spills onto adjacent foes. Pull back behind your Windkites if an interceptor arrives.'],
+   whale:['空军  ·  攻城','Air  ·  Siege','升到二本后，空港能放飞云鲸。吊舱底下的重炮只瞄准建筑。让它贴着山脊绕向敌人最后一座农舍。','Upgrade the keep to launch a Cloudwhale. Its underslung cannon only hits structures. Slip past the fighting and find the last farm.'],
+   port:['空港  ·  训练','Town  ·  Skyport','看风向袋，圆台就是起飞点。风鸢和烬翼开局就能训练，升级主城后解锁云鲸。可将集结点放在屋顶上。','A brass compass marks the flight deck. Train Windkites and Emberwings immediately, then upgrade your keep for Cloudwhales. Rally above rooftops.'],
    vanguard:['英雄  ·  近战','Hero  ·  Melee','白鬃在队伍最前方。巨剑劈开密集的前排，雷陨追击退入后方的弓手。','A white mane at the head of the line. Cleave through a tight front, then call down a storm on the archers behind.'],
    sage:['英雄  ·  支援','Hero  ·  Support','月环悬在长发后，法杖上的星球指向伤员。她能为前线疗伤，也能撑起保护全队的星界。','A halo of moons and a moving orrery. She heals the wounded and shelters her companions inside Sanctuary.'],
    guard:['步兵  ·  拦截','Infantry  ·  Intercept','窄剑配鸢盾，盾上刻着家乡的冷杉。让近卫守在两翼，拦住冲向弓手的骑兵。','A fir tree marks each kite shield. Cover the flanks and cut off riders before they reach the archers.'],
@@ -126,7 +130,7 @@ const PineGallery=(()=>{
    const item=(attr,label,pressed)=>'<button '+attr+(pressed==null?'':' aria-pressed="'+pressed+'"')+'>'+label+'</button>';
    function options(){
      const a=rules.types[kind]||{},unit=!!PineUnits.actors[kind];
-     const acts=[text('待机','Idle'),text('行走','Walk'),kind==='worker'?text('采矿','Mine'):text('攻击','Attack')];
+     const acts=[a.air?text('悬停','Hover'):text('待机','Idle'),a.air?text('飞行','Fly'):text('行走','Walk'),kind==='worker'?text('采矿','Mine'):text('攻击','Attack')];
      if(a.hero)acts.push(text('施法','Cast'));
      $('.pg-actions').innerHTML=(unit?acts.map((s,i)=>item('data-act="'+i+'"',s,mode===i)).join(''):'')+
        item('data-pause',paused?text('继续','Play'):text('定格','Pause'),paused);
@@ -154,8 +158,8 @@ const PineGallery=(()=>{
    function choose(k){
      if(!arr.includes(k))return;
      kind=k;mode=0;paused=spinning=false;tier=1;t=0;zoom=1;
-     yaw={giant:-.386,bow:-.599,wolf:.811,bear:.776,rider:1.093}[kind]??.442;
-     angle=PineUnits.actors[k]?.184:.414;
+     yaw={kite:.636,drake:.691,whale:.989,port:-.479,giant:-.386,bow:-.599,wolf:.811,bear:.776,rider:1.093}[kind]??.442;
+     angle=PineFlight.air(k)?.479:PineUnits.actors[k]?.184:.414;
      refresh();
    }
    function list(sitesOnly){

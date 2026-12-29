@@ -12,6 +12,7 @@
   const names = new Map([['player','我方'],['guest','自选 AI'],['rush','疾风'],['forge','铁砧'],['flank','游隼'],
     ['kestrel','红隼'],['bastion','堡垒'],['starter','新兵'],['ember','赤矛'],['tide','潮汐']]);
   const kinds = {worker:'工人',guard:'近卫',bow:'弓手',giant:'重装兵',rider:'骑兵',
+    kite:'风鸢',drake:'烬翼',whale:'云鲸',port:'空港',
     vanguard:'霆锋',sage:'星祈',base:'主城',barracks:'兵营',tower:'箭塔',camp:'矿站',farm:'农舍',wolf:'野狼',bear:'棕熊'};
   const spells={cleave:'裂地斩',storm:'雷陨',mend:'星雨',sanctuary:'星界'};
   const heroes={vanguard:{aura:'鼓舞 · 攻击 +2',basic:'cleave',ult:'storm'},
@@ -23,7 +24,7 @@
   const radar=$('#radar'), windowRect=$('#radar polygon'), scales=[1,1.5,2,3,4,5,6,8,10,12,15,18,22,26];
   let log, rules, frames, draw, time, end, playing, last, shown, hover, pinned, reports, shots, casts, lastShot;
   let allFrames, directing=false, perspective=-1, director, titles;
-  let orbit=0,pitch=0,turning,dirty=false;
+  let orbit=0,pitch=0,turning,dirty=false,clean=false,flyby=null,stopFall;
   let W,H,z=1,ox=0,oy=0,drag,following,lastTap,codex;
   const findEntity=(s,id)=>id==null?null:
     s.units.find(u=>u.id===id) || s.buildings.find(u=>u.id===id) ||
@@ -112,17 +113,26 @@
     });
   }
 
-  function watch(shot) {
+  function watch(shot,at) {
     select(null);
     // Include the caster and the edge of the impact area in a 2:1 viewport.
     const r=Pine.spells?.[shot.skill]?.radius||0;
     const dx=(shot.fromX??shot.x)-shot.x, dy=(shot.fromY??shot.y)-shot.y;
     const width=Math.max(shot.span?shot.span*.574:14,Math.abs(dx)+2*r+4,1.56*Math.abs(dy)+3.17*r+4);
-    scale(W/width,[shot.x+.5+dx/2,shot.y+.5+dy/2]);
+    const anchor=[shot.x+.5+dx/2,shot.y+.5+dy/2];
+    if(shot.air){
+      const view=draw.encounter(shot);
+      orbit=view.orbit;pitch=view.pitch;
+      flyby=lastShot=shot;
+      scale(W/view.span,[view.x,view.z]);
+    }else{
+      if(lastShot?.air)orbit=pitch=0;
+      scale(W/width,anchor);
+    }
     if (Number($('#speed').value)>1) $('#speed').value='1';
     lastShot=shot;
     $('#cast').hidden=true;
-    show(shot.tick-(shot.skill?10:25));
+    show(at??shot.tick-(shot.air?9:shot.skill?10:25));
     setPlaying(true);
   }
   function nextShot(list) {
@@ -131,6 +141,7 @@
     else watch(list.find(h=>h.tick>time) || list[0]);
   }
   $('#clash').onclick=()=>nextShot(shots);
+  $('#flight').onclick=()=>nextShot(director.flights);
   $('#spells').onclick=()=>nextShot(casts);
 
   function journal(open) {
@@ -172,17 +183,19 @@
     return [(x-r.left)/r.width,(y-r.top)/r.height];
   }
   const world=uv=>draw.world(uv);
-  const view=()=>({x:ox,y:oy,w:W/z,h:H/z,orbit,pitch});
+  const view=()=>({x:ox,y:oy,w:W/z,h:H/z,orbit,pitch,clean});
   const point=e=>world(fraction(e.clientX,e.clientY));
   function pan(x,y) {
-    ox=clamp(x,0,W-W/z);
-    oy=clamp(y,0,H-H/z);
+    const margin=(following||lastShot?.air||directing&&time>=director?.finish?.start)&&z>1?Math.min(4,W/z*.36):0;
+    ox=clamp(x,-margin,W-W/z+margin);
+    oy=clamp(y,-margin,H-H/z+margin);
     draw.view(view());
     if(z>1)windowRect.setAttribute('points',[[0,0],[1,0],[1,1],[0,1]].map(p=>world(p).join(',')).join(' '));
     dirty=true;
   }
   new ResizeObserver(()=>{dirty=true}).observe(viewport);
   function rotate(dir) {
+    flyby=null;
     if(z===1)scale(W/19);
     if(dir)orbit+=dir*Math.PI/6;
     else orbit=pitch=0;
@@ -201,6 +214,9 @@
       if (heroes[u.kind]) {
         const r=W*.022;
         marks[u.side]+=p+'m0 -'+r+'l'+r+' '+r+' -'+r+' '+r+' -'+r+' -'+r+'Z';
+      } else if(rules.types[u.kind]?.air) {
+        const r=W*.014;
+        marks[u.side]+=p+'m0 -'+r+'l'+r+' '+r*1.7+' -'+r+' -'+r*.5+' -'+r+' '+r*.5+'Z';
       } else dots[u.side]+=p+'h.01';
     }
     radar.querySelectorAll('.heroes').forEach((p,i)=>p.setAttribute('d',marks[i]));
@@ -228,6 +244,7 @@
     if (wasFull && shown) overview(shown);
   }
   function select(id) {
+    flyby=null;
     if(directing)setDirector(false);
     const changed=(id??null)!==(pinned??null);
     pinned=id;
@@ -336,7 +353,7 @@
         Pine.dist(w,u)<=rules.types[u.kind].r+1).length;
       if (n) return s.teams[u.side].gold<rules.construction.repairGold?'缺金 · 暂停修复':n+' 人修复中';
     }
-    if (!u.order) return {base:'主城守备',barracks:'等待训练',tower:'自动警戒',camp:'接收黄金',
+    if (!u.order) return {base:'主城守备',barracks:'等待训练',port:'等待起飞',tower:'自动警戒',camp:'接收黄金',
       farm:'人口上限 +'+rules.types.farm?.supply}[u.kind];
     const [op,a,b]=u.order;
     if (op==='mine') return u.cargo?'运送 '+u.cargo+' 金':u.work?'采矿 '+Math.floor(100*u.work/rules.harvest)+'%':'前往金矿 #'+a;
@@ -407,12 +424,9 @@
       }
     }
     const [x,y]=position(u), r=(rules.types[u.kind]?.r || 0)+.6;
-    if (following && z>1) {
-      const a=center ? .5 : .4, b=1-a;
-      const nx=clamp(ox,x-b*W/z,x-a*W/z), ny=clamp(oy,y-b*H/z,y-a*H/z);
-      if (nx!==ox || ny!==oy) pan(nx,ny);
-    }
-    const [sx,sy]=draw.project(x,y);
+    const air=rules.types[u.kind]?.air;
+    if(following&&center&&z>1)pan(...draw.follow(u,time,W/z,orbit,pitch));
+    const [sx,sy]=air&&!center&&draw.anchor(u.id)||draw.project(x,y,air?2.34:0);
     if (sx<0 || sx>1 || sy<0 || sy>1) return select(null);
     if (pinned) showOrders(s,u,x,y);
     Object.assign(marker.style,{left:sx*100+'%',top:sy*100+'%',width:2*r*z/W*100+'%'});
@@ -440,7 +454,7 @@
     info.querySelector('b').textContent=u.kind&&u.hp==null?'位置已知':u.kind?'生命 '+u.hp+' / '+(u.maxHp??rules.types[u.kind].hp)+
       (u.shield?'　盾 '+u.shield:''):'剩余 '+u.gold+' 金';
     info.querySelector('span').textContent=describe(u,s)+(tracking && u.shield?' · 盾 '+u.shield:'');
-    const ground=u.order&&rules.vision&&({'#':'高地 · 视野 +3',T:'林地 · 远程减伤 2','~':'浅水 · 每步 +0.1 秒'})[s.terrain[u.y][u.x]];
+    const ground=air?'飞行 · 不受地形加成或阻碍':u.order&&rules.vision&&({'#':'高地 · 视野 +3',T:'林地 · 远程减伤 2','~':'浅水 · 每步 +0.1 秒'})[s.terrain[u.y][u.x]];
     info.querySelector('small').textContent=tracking?skillStatus(u):ground||'';
   }
   follow.onclick=()=>{
@@ -476,6 +490,7 @@
   };
   canvas.onpointermove=e=>{
     if(turning){
+      flyby=null;
       orbit=turning.orbit-(e.clientX-turning.x)*.009;
       pitch=clamp(turning.pitch+(e.clientY-turning.y)*.005,-.241,.721);
       pan(ox,oy);return;
@@ -496,6 +511,9 @@
     if(turning?.id===e.pointerId){turning=null;return}
     if (!pointers.delete(e.pointerId)) return;
     if (pointers.size) return beginDrag(true);
+    if(!drag.moved&&clean&&e.type==='pointerup'){
+      scenery(false);drag=null;return;
+    }
     if (!drag.moved && e.type==='pointerup') {
       const p=point(e), pad=e.pointerType==='touch'?Math.min(2,7*W/z/viewport.clientWidth):0;
       const twice=lastTap && e.timeStamp-lastTap.time<350 &&
@@ -511,7 +529,7 @@
     }
     drag=null;
   };
-  $('#journal').onclick=()=>journal(events.hidden);
+  $('#journal').onclick=()=>{if(clean)scenery(false);journal(events.hidden)};
 
   function markHero(id) {
     for (const button of document.querySelectorAll('.hero'))
@@ -592,13 +610,25 @@
   function show(t,continuous=false) {
     time=Math.max(0,Math.min(t,end));
     const s=frames[Math.floor(time)];
-    if (directing) direct();
+    if(clean&&time===end)scenery(false);
+    // Cut back to live action after a flyby instead of lingering on empty terrain.
+    // Panning, rotating or picking a unit hands the camera back to the viewer.
+    if(flyby&&(time<flyby.tick-9||time>flyby.tick+18)){
+      lastShot=null;
+      orbit=pitch=0;
+      setDirector(true);
+    }else if (directing) direct();
     if(following&&pinned){
       const u=findEntity(s,pinned);
-      if(u){const [x,y]=position(u);pan(x-W/(2*z),y-H/(2*z))}
+      if(u)pan(...draw.follow(u,time,W/z,orbit,pitch));
     }
-    draw(time,view());dirty=false;
-    audio?.frame(frames,time,{x:ox,y:oy,w:W/z,h:H/z},continuous,Number($('#speed').value));
+    stopFall?.();stopFall=null;
+    const closing=continuous&&time===end&&!!director.finish;
+    draw(time+(time===end&&!closing?7:0),view());dirty=false;
+    const result=$('#result'),hidden=time<end||closing;
+    if(result.hidden!==hidden)result.hidden=hidden;
+    if(closing)stopFall=PineWatch.settle(end,t=>draw(t,view()),()=>{$('#result').hidden=false});
+    audio?.frame(frames,time,{...view(),project:draw.project},continuous,Number($('#speed').value));
     if (hover || pinned || !info.hidden) inspect(s);
     if (shown===s) return;
     shown=s;
@@ -637,7 +667,6 @@
       const data=hidden?['–',workers,own.length-workers,s.buildings.filter(b=>b.side===i&&!b.remembered).length]:[a.gold,workers,own.length-workers,a.buildings??s.buildings.filter(b=>b.side===i && !b.left).length];
       team.querySelectorAll('.stats b').forEach((el,j)=>el.textContent=data[j]);
     });
-    $('#result').hidden=time<end;
     if (time===end || !playing) setPlaying(false,continuous && time===end);
   }
   function postState(f) {
@@ -648,11 +677,13 @@
   }
   function direct() {
     const q=director.camera(time);
-    const x=q.x+.5,y=q.y+.5,span=q.span*.617;
+    const take=time>=director.finish?.start&&draw.encounter(director.finish,{orbit,pitch});
+    const x=take?take.x:q.x+.5,y=take?take.z:q.y+.5,span=take?take.span:q.span*.617;
     if(Math.abs(W/z-span)>.025)scale(W/span,[x,y]);
     else pan(x-W/(2*z),y-H/(2*z));
   }
   function setDirector(on) {
+    if(on&&flyby)orbit=pitch=0;
     if(on)select(null);
     directing=on;
     $('#director').setAttribute('aria-pressed',on);
@@ -660,6 +691,15 @@
     if(on)direct();
   }
   $('#director').onclick=()=>setDirector(!directing);
+  function finish(){
+    if(log.version<7||end<10*Pine.HZ)return;
+    orbit=pitch=0;
+    lastShot=flyby=null;
+    setDirector(true);
+    show(end-10*Pine.HZ);
+    setPlaying(true);
+  }
+  $('#finish').onclick=finish;
   $('#review').onclick=()=>{
     if(time<end||log.version<7)return;
     PineReview.show({frames:allFrames,types:rules.types,names:titles,clock,
@@ -695,6 +735,7 @@
     casts=reports.filter(e=>e.skill);
     $('#spells').hidden=!casts.length;
     $('#clash').hidden=!shots.length;
+    $('#flight').hidden=!director.flights.length;
     $('#chapters').replaceChildren(...shots.map(shot=>{
       const b=document.createElement('button');
       b.style.left=100*shot.tick/end+'%';
@@ -723,6 +764,7 @@
       title[1]='红方 · '+title[1];
     }
     audio?.play(false);
+    scenery(false);
     log=record;
     rules=nextRules;
     titles=title;
@@ -781,6 +823,7 @@
       result.reason==='timeout'?'时间到，双方均有建筑存留':
       result.reason==='base'?'主城被摧毁':'时间到，双方战力 '+result.score.join(' / ');
     $('#review').hidden=log.version<7;
+    $('#finish').hidden=log.version<7||end<10*Pine.HZ;
     $('#result strong').textContent=result.winner<0?'平局':title[result.winner]+' 获胜';
     $('#result span').textContent=why+'　·　'+clock(end);
     alert.hidden=true;
@@ -806,6 +849,15 @@
   $('#back').onclick=()=>show(time-50);
   seek.oninput=()=>{ lastShot=null; show(Number(seek.value)); };
   const stage=$('#stage');
+  function scenery(on){
+    if(on&&time===end)return;
+    clean=on;
+    if(on)journal(false);
+    stage.classList.toggle('scenery',clean);
+    $('#clean').setAttribute('aria-pressed',clean);
+    dirty=true;
+  }
+  $('#clean').onclick=()=>scenery(!clean);
   $('#full').onclick=async()=>{
     if (document.fullscreenElement) return document.exitFullscreen();
     // iPhone and embedded browsers can restrict fullscreen to video elements.
@@ -823,7 +875,7 @@
   }
   $('#copy-time').onclick=async()=>{
     const url=new URL(location.href);
-    url.hash=PineWatch.bookmark(lastMatch?PineLab.link(lastMatch):'',time,perspective);
+    url.hash=PineWatch.bookmark(lastMatch?PineLab.link(lastMatch):'',time,perspective,flyby);
     const label=clock(time);
     try{
       await navigator.clipboard.writeText(url.href);
@@ -879,6 +931,7 @@
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
         e.target.closest('#workshop,#debrief,#codex,.sound-panel,select,textarea,input:not([type=range])')) return;
     if (e.code==='Space' && e.target.matches('button:focus-visible')) return;
+    if(e.key==='Escape'&&clean){scenery(false);return}
     if (e.key==='Escape') { journal(false); select(null); stage.classList.remove('expanded'); return; }
     if (e.code==='Space') toggle();
     else if (e.key==='+' || e.key==='=') zoom(1);
@@ -889,6 +942,8 @@
     else if (e.key.toLowerCase()==='c') setDirector(!directing);
     else if (e.key.toLowerCase()==='v' && rules.vision) $('#sight').click();
     else if (e.key.toLowerCase()==='x' && casts.length) nextShot(casts);
+    else if (e.key.toLowerCase()==='z' && director.flights.length) nextShot(director.flights);
+    else if (e.key.toLowerCase()==='i' && !e.repeat) scenery(!clean);
     else if (['w','a','s','d'].includes(e.key.toLowerCase())) {
       select(null);
       if (z===1) scale(2);
@@ -953,14 +1008,18 @@
   const embedded=$('#recording');
   lastMatch=custom?null:PineLab.parse(location.hash);
   load(custom||(lastMatch?Bots.demo(lastMatch.seed,lastMatch.players,lastMatch.size,lastMatch.params):
-    embedded?JSON.parse(embedded.textContent):Bots.demo(51,['ember','tide'],'medium')));
+    embedded?JSON.parse(embedded.textContent):Bots.demo(53,['ember','tide'],'medium')));
   shareable(!custom);
   const stamp=PineWatch.timestamp(location.hash);
   if(stamp&&stamp.tick<=end) {
     if(stamp.side>=0&&allFrames[0].beacons)lens(stamp.side);
     $('#speed').value='1';
-    show(stamp.tick);
+    const flight=director.flights.find(f=>f.tick===stamp.air);
+    if(flight)watch(flight,stamp.tick);
+    else show(stamp.tick);
   }
+  if(location.hash==='#flyby'&&director.flights.length)watch(PineWatch.lead(director.flights));
+  if(location.hash==='#finish')finish();
   if(location.hash==='#lab')lab.open();
   if(/^#models(\/\w+)?$/.test(location.hash))gallery({kind:location.hash.split('/')[1]});
   if(location.hash==='#highlight'&&director.feature)show(Math.max(0,director.feature.tick-5*Pine.HZ));
