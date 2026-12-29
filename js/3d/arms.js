@@ -116,11 +116,30 @@ const Armory=(()=>{
    m.joint('cord',[.006,0,-.26],()=>{
     both(d=>m.rod([0,d*.708,0],[0,0,-.172],.005,'e9e4c1',4));
    });
-   m.joint('arrow',[.036,.039,0],()=>{
-    m.rod([0,0,-.70],[0,0,.226],.009,brass,6);
-    m.rod([0,0,.21],[0,0,.355],.035,shine,5,.001);
-    m.at([0,0,-.686],[Math.PI/2,0,0],()=>both(d=>m.plate([[-.005,0],[.045*d,.018],[.034*d,.135],[0,.125]],0,.007,p.light,.002,.001)));
-   });
+   m.joint('arrow',[.036,.039,0],()=>arrow(m,p));
+ }
+ // The nocked arrow and the airborne one share the same local tip and vanes.
+ function arrow(m,p){
+   m.rod([0,0,-.7],[0,0,.226],.014,'ad6034',7);
+   m.rod([0,0,.16],[0,0,.245],.021,brass,7);
+   m.rod([0,0,.206],[0,0,.355],.044,shine,5,.001);
+   for(let i=0;i<3;i++){
+     m.at([0,0,-.68],[0,0,tau*i/3+.196],()=>{
+       m.at([0,0,0],[Math.PI/2,0,0],()=>{
+         m.plate([[.005,0],[.064,.024],[.047,.127],[0,.167]],0,.007,i?p.light:p.silk,.002,.001);
+       });
+     });
+   }
+ }
+ const forward=Forge.v(0,0,1),tangent=Forge.v(0,0,0);
+ function fly(o,start,end,q){
+   const arc=Math.min(.76,start.distanceTo(end)*.211);
+   tangent.subVectors(end,start);tangent.y+=arc*(1-2*q);
+   tangent.normalize();
+   o.quaternion.setFromUnitVectors(forward,tangent);
+   o.scale.setScalar(PineUnits.actors.bow);
+   o.position.lerpVectors(start,end,q).addScaledVector(tangent,-.355*o.scale.z);
+   o.position.y+=arc*q*(1-q);
  }
  function staff(m,p){
   m.rod([0,-.914,0],[0,.716,0],.03,'553056m',9,.041);
@@ -142,5 +161,5 @@ const Armory=(()=>{
   });
   m.diamond(0,.617,.047,.062,.115,p.gem,.009);
  }
- return {shield,sword,hammer,lance,pick,longbow,staff,pine,studs,leaf};
+ return {shield,sword,hammer,lance,pick,longbow,arrow,fly,staff,pine,studs,leaf};
 })();

@@ -46,20 +46,53 @@ function renderer(canvas,frames,ruleSet){
    if(color)m.setColorAt(m.count,color);
    m.count++;
  }
- function scaffolding(){
-   const m=new Forge.Sculpt();
-   for(const d of [-1,1]){
-     for(const a of [-1,1])m.block(.496*d,.436,.474*a,.053,.941,.052,'5c3521');
-     for(const y of [.265,.666]){
-       m.block(.506*d,y,0,.041,.043,1.103,'bd7841');
-       m.block(0,y,.487*d,1.066,.061,.052,'8b512e');
-     }
-     m.block(0,.372,d*.517,1.215,.046,.038,'ecb064',[0,0,.592*d]);
-   }
-   return own(m.baked().geometry);
+ const scaffold=[],quivers=[];
+ const starts=new WeakMap(),tip=new T.Vector3();
+ let archer;
+ function elevation(x,z,end){
+   const run=Math.hypot(end.x-x,end.z-z);
+   const rise=end.h+land.height(end.x,end.z)-land.height(x,z)-.879;
+   return min(.69,max(-.27,Math.atan2(rise+min(.76,.211*run),run)));
  }
- let scaffold;
+ // A projectile is independent of the shooter's recovery, movement and
+ // visibility. Evaluate the nock at release even when seeking mid-flight.
+ function launch(e,state){
+   if(starts.has(e))return starts.get(e);
+   const u=frames[Math.floor(e.release)]?.units.find(p=>p.id===e.a.id)||e.a;
+   const {x,z,walk,yaw,cycles}=state.motion(u,max(0,e.release));
+   const o=archer??=PineStudio.make('bow');
+   PineMotion.pose(o,'bow',e.release/Pine.HZ,walk,.48,false,0,false,
+     Math.abs(u.id)*.483,cycles,rules.types.bow.step,elevation(x,z,e.end));
+   o.position.set(x,land.height(x,z),z);o.rotation.set(0,yaw,0,'YXZ');
+   o.scale.setScalar(PineUnits.actors.bow);
+   const p=o.poseMap.gear1.localToWorld(new T.Vector3(.036,.039,.623));
+   starts.set(e,p);return p;
+ }
+ function shoot(state,time,unit){
+   // At map zoom even a broadhead would be subpixel. Keep the high-contrast
+   // line there. Close views get depth-tested arrows aligned with each bow.
+   if(unit<58)return;
+   for(const e of state.events){
+     if(e.type!=='hit'||e.a.kind!=='bow'||time<e.release||time>=e.tick)continue;
+     const side=e.a.side;
+     let m=quivers[side];
+     if(!m){
+       const shape=new Forge.Sculpt();
+       Armory.arrow(shape,teams[side]);
+       m=quivers[side]=own(new T.InstancedMesh(own(shape.baked().geometry),Forge.enamel,96));
+       m.frustumCulled=false;m.count=0;m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+       details.push(m);scene.add(m);
+     }
+     if(m.count>=m.instanceMatrix.count)continue;
+     const {x,z,h}=e.end;
+     tip.set(x,land.height(x,z)+h,z);
+     Armory.fly(matrix,launch(e,state),tip,(time-e.release)/(e.tick-e.release));
+     matrix.updateMatrix();m.setMatrixAt(m.count++,matrix.matrix);
+     (state.arrows??=new Set()).add(e);
+   }
+ }
  function release(rec){
+   PineTowns.construct(rec.model,1);
    PineStudio.disposeActor(rec.model);rec.brace?.removeFromParent();
  }
  function get(key,k,side,tier,spent){
@@ -126,7 +159,8 @@ function renderer(canvas,frames,ruleSet){
        rec.outline.visible=!far;
        facing=stride.yaw;
        if(air)bank=stride.bank||0;
-       PineMotion.pose(o,k,t,stride.walk,action?.phase??-2,work,state.cast.get(id),u.cargo,phase,stride.cycles,spec.step);
+       const pitch=k==='bow'&&action?.end?elevation(x,z,action.end):0;
+       PineMotion.pose(o,k,t,stride.walk,action?.phase??-2,work,state.cast.get(id),u.cargo,phase,stride.cycles,spec.step,pitch);
        if(fall){
          lean=-fall*1.411;
          scale*=1-.82*fall**3;
@@ -137,11 +171,11 @@ function renderer(canvas,frames,ruleSet){
      }else{
        facing=spent?phase:side===1?-.136:side===0?.094:.298;
        PineTowns.pose(o,t,phase);
+       const progress=u.left?1-u.left/spec.build:1;
+       if(spec?.build)PineTowns.construct(o,progress);
        if(u.left){
-         const progress=1-u.left/spec.build;
-         above=-(1-progress)*h*scale*.869;
          if(!rec.brace){
-           rec.brace=new T.Mesh(scaffold??=scaffolding(),terrainMat);
+           rec.brace=new T.Mesh(scaffold[side]??=own(PineTowns.scaffolding(side)),terrainMat);
            scene.add(rec.brace);
          }
          rec.brace.visible=true;rec.brace.position.set(x,y,z);rec.brace.rotation.y=facing;
@@ -187,6 +221,7 @@ function renderer(canvas,frames,ruleSet){
    for(const u of all)place(u);
    for(const e of state.fallen)place(e.u,max(.001,(time-e.tick)/7));
    for(const [id,rec] of actors)if(!visible.has(id)){release(rec);actors.delete(id)}
+   shoot(state,time,unit);
    for(const m of details){
      m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;
      if(m.instanceColor)m.instanceColor.needsUpdate=true;
@@ -253,7 +288,7 @@ function renderer(canvas,frames,ruleSet){
    return picked;
  };
  draw.dispose=()=>{
-   signals.dispose();land.dispose();
+   signals.dispose();land.dispose();PineStudio.disposeActor(archer);
    for(const rec of actors.values())release(rec);
    sun.shadow.dispose();
    for(const resource of owned)resource.dispose();

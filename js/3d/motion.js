@@ -19,7 +19,7 @@ const PineMotion=(()=>{
    const hip=Math.atan2(-forward,down)-Math.atan2(lower*sin(knee),upper+lower*cos(knee));
    return [hip,knee];
  }
- function pose(obj,k,t,walk=0,strike=-2,work=false,cast=0,cargo=false,phase=0,cycles,stepTicks){
+ function pose(obj,k,t,walk=0,strike=-2,work=false,cast=0,cargo=false,phase=0,cycles,stepTicks,pitch=0){
   const b=obj.poseMap;
   if(!b)return;
   const turn=(id,x=0,y=0,z=0)=>b[id].rotation.set(x,y,z,'YXZ');
@@ -72,7 +72,7 @@ const PineMotion=(()=>{
   turn('hips',0,-step*.053,step*.009);
   const twistBody=bow?-.211-.931*aim:rider?.016+hit*.166-ready*.234:.027-ready*.605+hit*.627;
   turn('body',.025+walk*(mage?.018:.073)+(bow?-.046*aim:hit*(mage?.088:rider?.141:.249)-ready*.132)+(miner?.107:giant?.049:0),-step*(mage?.017:rider?.036:.095)+twistBody,(hero||mage?0:.006*sine)+.036*hit);
-  turn('head',-.078+sin(t*2+.4)*.031-walk*.066+hit*.028,step*.085+sin(t*1.21+phase)*.052-twistBody*(bow?.843:.772),-.016*sine);
+  turn('head',-.078+sin(t*2+.4)*.031-walk*.066+hit*.028-aim*pitch*.656,step*.085+sin(t*1.21+phase)*.052-twistBody*(bow?.843:.772),-.016*sine);
   if(b.eye1){
     const blink=(t+phase*1.546)%4.893;
     const open=.094+.906*ease(Math.abs(blink-3.141)*11.91);
@@ -158,17 +158,18 @@ const PineMotion=(()=>{
    }
   }
   if(b.arrow){
-   if(aim>0)drawBow(b,aim,ready);
+   if(aim>0)drawBow(b,aim,ready,pitch);
    b.cord.scale.z=1+2.337*ready;
-   b.arrow.scale.setScalar(hit>.11?.0001:1);
+   b.arrow.scale.setScalar(attack&&strike>=.48&&strike<.947?.0001:1);
    pos('arrow',0,0,.268-ready*.402);
   }
  }
  // Two-link reach in torso space. The fingertips follow the nock while the
- // front arm extends. Keep the arrow level as the archer turns sideways.
- function drawBow(b,weight,pull){
+ // front arm extends and raises the bow towards airborne targets.
+ function drawBow(b,weight,pull,pitch){
    const {v}=Forge,down=v(0,-1,0);
-   const front=v(.683,.428,.227),axis=v(.92,0,.392);
+   const slope=sin(pitch),run=cos(pitch);
+   const front=v(.236+.447*run,.428+.469*slope,.227*run),axis=v(.92*run,slope,.392*run);
    for(const s of [1,-1]){
      const arm=b['arm'+s],lower=b['elbow'+s],target=front.clone();
      if(s<0){target.addScaledVector(axis,-.427-.398*pull);target.y+=.044}
@@ -181,7 +182,7 @@ const PineMotion=(()=>{
      const fore=new THREE.Quaternion().setFromUnitVectors(down,d.multiplyScalar(len).sub(elbow).normalize());
      arm.quaternion.slerp(upper,weight);
      lower.quaternion.slerp(upper.invert().multiply(fore),weight);
-     if(s>0)b.gear1.quaternion.slerp(fore.invert().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,1.168,-.143))),weight);
+     if(s>0)b.gear1.quaternion.slerp(fore.invert().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch,1.168,-.143,'YXZ'))),weight);
    }
  }
  // Physical, rotating rings beneath the caster. Ground targeting and impact

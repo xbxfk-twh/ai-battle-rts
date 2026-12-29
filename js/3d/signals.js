@@ -49,6 +49,14 @@ const PineSignals=(()=>{
        walk:linear(p.walk,q.walk),yaw:linear(p.yaw,q.yaw),cycles:linear(p.cycles,q.cycles),bank:linear(p.bank||0,q.bank||0),
        altitude:linear(p.altitude||0,q.altitude||0)};
    }
+   // Include the last physical hit location even when the camera has culled
+   // the model, or a lethal impact removes it from the next frame.
+   function contact(u){
+     const p=poses.get(u)?.point,k=u.kind;
+     if(p)return {x:p.x,z:p.z,h:(p.altitude||0)+PineUnits.actors[k]*PineMotion.offsets[k]*.595};
+     const scale=k==='tower'?.779:k==='farm'?.877:1;
+     return {x:u.x+.5,z:u.y+.5,h:((PineTowns.heights[k]||1.44)+(u.tier===2?.556:0))*scale*.49};
+   }
    function add(event,before,after){
      for(let j=floor((event.tick-before)/10);j<=floor((event.tick+after)/10);j++){
        if(!buckets.has(j))buckets.set(j,[]);
@@ -71,7 +79,8 @@ const PineSignals=(()=>{
        const a=prev.get(from),b=prev.get(to);
        if(!a||!b||a.remembered||b.remembered)continue;
        const shot=ranged(a.kind);
-       add({type:'hit',tick:i,release:i-(shot?2.69:0),shot,a,b},8,8);
+       const end=shot?contact(current.get(to)||b):null;
+       add({type:'hit',tick:i,release:i-(shot?2.69:0),shot,a,b,end},8,8);
      }
      for(const e of f.effects||[])if(e.tick===i)add({type:'spell',...e},5,14);
      for(const u of prev.values()){
@@ -98,7 +107,7 @@ const PineSignals=(()=>{
        }else if(e.type==='hit'){
          const k=e.a.kind,period=k==='giant'?10.3:k==='rider'?7.4:8.514;
          const phase=.48+(tick-e.release)/period;
-         if(phase>=0&&phase<1)actions.set(e.a.id,{phase,target:e.b});
+         if(phase>=0&&phase<1)actions.set(e.a.id,{phase,target:e.b,end:e.end});
          if(age>=0&&age<3.6)hurt.set(e.b.id,age/3.6);
          if(age>=-3.3&&age<5.4)events.push(e);
        }else{
@@ -181,8 +190,8 @@ const PineSignals=(()=>{
    function shot(e,t,items){
      const k=e.a.kind,fire=k==='drake',bomb=k==='whale',wind=k==='kite';
      const target=items.find(p=>p.u.id===e.b.id);
-     const x=target?.x??e.b.x+.5,z=target?.z??e.b.y+.5;
-     const h=target?target.h+target.size*(target.u.left!=null?.49:.595):.704;
+     const x=target?.x??e.end?.x??e.b.x+.5,z=target?.z??e.end?.z??e.b.y+.5;
+     const h=target?target.h+target.size*(target.u.left!=null?.49:.595):e.end?.h??.704;
      const [bx,by]=project(x,z,h);
      if(bx<-W*.5||bx>W*1.5||by<-H||by>H*2)return;
      const magic=k==='sage',color=magic||wind?'#85eefc':fire?'#ff8134':'#ffcf66';
@@ -393,7 +402,7 @@ const PineSignals=(()=>{
      g.lineJoin='round';g.lineCap='round';
      for(const e of state.events){
        const age=time-e.tick;
-       if(e.type==='hit')shot(e,age,items);
+       if(e.type==='hit'){if(!state.arrows?.has(e))shot(e,age,items)}
        else if(e.type==='spell')spell(e,rules,age);
        else if(e.type==='fall'){
          const q=age/7;

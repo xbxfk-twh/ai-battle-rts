@@ -9,8 +9,8 @@ const {types}=require('../js/core/game');
 // tournament judge. No entrant code is loaded into this context.
 const files=stage.filter(file=>!/\/(?:studio|stage|land)\.js$/.test(file));
 const source=files.map(file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8')).join('\n');
-const {T,forge,units,towns,motion,lens,signals}=vm.runInNewContext(source+
-  '\n;({T:THREE,forge:Forge,units:PineUnits,towns:PineTowns,motion:PineMotion,lens:PineLens,signals:PineSignals})');
+const {T,forge,units,towns,motion,lens,signals,arms}=vm.runInNewContext(source+
+  '\n;({T:THREE,forge:Forge,units:PineUnits,towns:PineTowns,motion:PineMotion,lens:PineLens,signals:PineSignals,arms:Armory})');
 const finite=a=>a.every(Number.isFinite);
 
 function checkShape(built){
@@ -27,6 +27,94 @@ function checkShape(built){
   assert.ok(skinIndex.array.every(i=>i<joints.length));
   for(let i=0;i<position.count;i++)assert.equal(skinWeight.getX(i),1);
 }
+test('a scaffold shows its owner before the first course is complete',()=>{
+  const blue=towns.scaffolding(0),red=towns.scaffolding(1);
+  for(const g of [blue,red])checkShape({geometry:g,joints:[]});
+  assert.deepEqual(blue.attributes.position.array,red.attributes.position.array);
+  assert.notDeepEqual(blue.attributes.color.array,red.attributes.color.array);
+  for(const g of [blue,red])g.dispose();
+});
+
+test('construction lays stone before roofs and survives backward seeks on a shared template',()=>{
+  for(const k of ['farm','barracks','camp','tower','port']){
+    const shape=towns.build(k,0),base=shape.geometry;
+    const a=forge.create(shape),b=forge.create(shape);
+    const orig=base.attributes.position.array.slice();
+    const high=base.boundingBox.max.y;
+    towns.construct(a,0);
+    assert.notEqual(a.geometry,base);
+    assert.ok(a.geometry.attributes.position.array.every(v=>v===0),k+' starts on bare ground');
+    towns.construct(a,.325);
+    const attr=a.geometry.attributes.position,early=attr.array.slice();
+    const extent=p=>{
+      let hi=0,lo=0;
+      for(let i=1;i<p.length;i+=3){hi=Math.max(hi,p[i]);lo=Math.min(lo,p[i])}
+      return [lo,hi];
+    };
+    const [bottom,top]=extent(early);
+    assert.ok(bottom<=.01&&top>.1&&top<high*.58,k+' at one third should be a foundation');
+    assert.ok(early.every(Number.isFinite));
+    const dirty=attr.version;
+    towns.construct(a,.325);
+    assert.equal(attr.version,dirty,k+' paused or abandoned');
+    towns.construct(b,.771);
+    assert.notEqual(b.geometry,a.geometry);
+    assert.ok(extent(b.geometry.attributes.position.array)[1]>top);
+    assert.deepEqual(a.geometry.attributes.position.array,early,k+' independent scaffolds');
+    towns.construct(a,.962);
+    towns.construct(a,.325);
+    assert.deepEqual(a.geometry.attributes.position.array,early,k+' reverse');
+    assert.deepEqual(base.attributes.position.array,orig,k+' template');
+    let released=0;
+    a.geometry.addEventListener('dispose',()=>released++);
+    towns.construct(a,1);
+    assert.equal(a.geometry,base);
+    assert.equal(released,1);
+    towns.construct(b,1);
+    assert.equal(b.geometry,base);
+    a.skeleton?.dispose();b.skeleton?.dispose();base.dispose();
+  }
+});
+
+test('a released arrow clears the bow and follows the same arc to a flying target on seek',()=>{
+  const sculpt=new forge.Sculpt();
+  arms.arrow(sculpt,forge.teams[0]);
+  const arrow=sculpt.baked();
+  checkShape(arrow);
+  assert.ok(Math.abs(arrow.geometry.boundingBox.max.z-.355)<.001);
+  const unit=forge.create(units.build('bow',0));
+  function aim(phase,angle){
+    motion.pose(unit,'bow',.476,0,phase,false,false,false,0,0,types.bow.step,angle);
+    snapshot(unit);
+    const bones=unit.poseMap;
+    return [bones.gear1.getWorldDirection(new T.Vector3()).y,bones.arrow.scale.z];
+  }
+  const down=aim(.479,0),up=aim(.479,.56);
+  assert.ok(up[0]>down[0]+.411);
+  assert.equal(up[1],1);
+  assert.ok(aim(.48,.56)[1]<.001);
+  assert.deepEqual(aim(.479,.56),up);
+  const frames=Array.from({length:10},(_,i)=>({units:[
+    {id:1,x:2,y:6,kind:'bow',side:0,order:['attack',2]},
+    ...(i===9?[]:[{id:2,x:6,y:6,kind:'whale',side:1}])
+  ],creeps:[],buildings:[],hits:i===9?[[1,2]]:[]}));
+  const view=signals.timeline(frames,{types}),hit=view(7).events[0];
+  assert.ok(hit.end.h>2.91);
+  const a=new T.Vector3(3.1,.81,6.5),b=new T.Vector3(hit.end.x,hit.end.h,hit.end.z);
+  const model=new T.Object3D(),sample=q=>{
+    arms.fly(model,a,b,q);
+    model.updateMatrixWorld(true);
+    return model.localToWorld(new T.Vector3(0,0,.355));
+  };
+  assert.ok(sample(0).distanceTo(a)<1e-6);
+  const middle=sample(.5);
+  assert.ok(middle.y>(a.y+b.y)/2);
+  assert.ok(sample(1).distanceTo(b)<1e-6);
+  assert.deepEqual(sample(.5),middle);
+  assert.deepEqual(view(6.5).events[0].end,hit.end);
+  arrow.geometry.dispose();unit.geometry.dispose();unit.skeleton.dispose();
+});
+
 function snapshot(model){
   model.updateMatrixWorld(true);model.skeleton.update();
   const bones=Array.from(model.skeleton.boneMatrices);

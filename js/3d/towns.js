@@ -368,10 +368,95 @@ const PineTowns=(()=>{
  }
  const forms={base:hall,barracks:quarters,port,farm:mill,camp,tower,mine,beacon};
  const heights={base:4.24,camp:2.084,port:2.98,barracks:2.612,farm:1.672,tower:3.592,mine:1.377,beacon:1.71};
+ function scaffolding(side){
+   const m=new Sculpt(),p=teams[side];
+   for(const d of [-1,1]){
+     for(const a of [-1,1])m.block(.496*d,.436,.474*a,.053,.941,.052,'5c3521');
+     for(const y of [.265,.666]){
+       m.block(.506*d,y,0,.041,.043,1.103,'bd7841');
+       m.block(0,y,.487*d,1.066,.061,.052,'8b512e');
+     }
+     m.block(0,.372,d*.517,1.215,.046,.038,'ecb064',[0,0,.592*d]);
+     // Team cloth remains readable before the first painted roof tile is laid.
+     for(const a of [-1,1])m.block(.496*d,.847,.474*a,.061,.149,.062,p.dye,null,0);
+     m.at([0,0,d*.548],[0,d===1?0:Math.PI,0],()=>{
+       m.plate([[-.126,.717],[.126,.717],[.101,.321],[0,.231],[-.107,.321]],0,.029,p.dark,.002,.003);
+       m.plate([[-.12,.711],[.12,.711],[.101,.378],[0,.286],[-.101,.378]],.012,.021,p.dye,.002,.003);
+       m.plate([[-.106,.654],[.104,.654],[.103,.622],[-.103,.622]],.023,.01,gold,.001,.002);
+       Armory.pine(m,0,.494,.028,.074,p.silk);
+     });
+   }
+   return m.baked().geometry;
+ }
+ // A solid grows from its own footing. Collapsing the vertices of a later
+ // part to one point hides it in both the WebGL and the software rasterizer.
+ // Keep the finished mesh immutable: many buildings can use the same kit.
+ const courses=new WeakMap(),sites=new WeakMap();
+ class Structure extends Sculpt {
+   starts=[];
+   skin(...a){
+     if(!this.panel)this.starts.push(this.xyz.length);
+     super.skin(...a);
+   }
+   plate(...a){
+     this.starts.push(this.xyz.length);
+     this.panel=true;super.plate(...a);this.panel=false;
+   }
+   baked(){
+     const out=super.baked(),g=out.geometry,p=g.attributes.position.array;
+     const h=g.boundingBox.max.y;
+     const ranges=[];
+     for(let i=0;i<this.starts.length;i++){
+       const a=this.starts[i],b=this.starts[i+1]??p.length;
+       if(a===b)continue;
+       let low=Infinity,high=-Infinity;
+       for(let j=a+1;j<b;j+=3){
+         low=Math.min(low,p[j]);high=Math.max(high,p[j]);
+       }
+       // Moving details such as the mill sails need a supporting wall.
+       const moving=g.attributes.skinIndex?.getX(a/3);
+       const begin=moving?.946:Math.max(0,low/h*.92);
+       const end=moving?.986:Math.max(begin+.027,high/h*.92);
+       ranges.push({a,b,low,begin,end});
+     }
+     courses.set(g,ranges);return out;
+   }
+ }
+ function construct(model,fraction){
+   let site=sites.get(model);
+   if(fraction>=1){
+     if(site){
+       model.geometry.dispose();model.geometry=site.original;sites.delete(model);
+     }
+     return;
+   }
+   if(!site){
+     const original=model.geometry,parts=courses.get(original);
+     if(!parts)return;
+     site={original,parts};
+     model.geometry=original.clone();sites.set(model,site);
+   }
+   if(site.at===fraction)return;
+   const p=model.geometry.attributes.position,src=site.original.attributes.position.array;
+   for(const {a,b,low,begin,end} of site.parts){
+     if(fraction<=begin){
+       if(site.at===undefined||site.at>begin)p.array.fill(0,a,b);
+     }else if(fraction>=end){
+       if(site.at<end)p.array.set(src.subarray(a,b),a);
+     }else{
+       const u=(fraction-begin)/(end-begin);
+       for(let i=a;i<b;i+=3){
+         p.array[i]=src[i];p.array[i+2]=src[i+2];
+         p.array[i+1]=low+(src[i+1]-low)*u;
+       }
+     }
+   }
+   site.at=fraction;p.needsUpdate=true;
+ }
  function build(k,side,tier=1){
-   const m=new Sculpt();
+   const m=k==='base'||k==='mine'||k==='beacon'?new Sculpt():new Structure();
    forms[k](m,teams[side]||teams[2],tier);
    return m.baked();
  }
- return {build,pose,heights};
+ return {build,pose,heights,construct,scaffolding};
 })();
