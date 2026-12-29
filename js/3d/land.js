@@ -86,6 +86,7 @@ const PineLand=(()=>{
    const items=[];
    const clear=(x,z)=>sites.some(o=>max(abs(o.x+.5-x),abs(o.y+.5-z))<(o.kind==='base'?2:.873));
    function place(id,x,z,r,light=1){
+     if(s.openField&&(id===5||id===6)&&!outside(x,z))[x,z,r]=PineGrove.gravel(x,z,r);
      items.push([id,x,height(x,z)-.029,z,r,random()*6.28,light]);
      if(id>6)return;
      const tree=id<5,w=r*(tree?.338:.471);

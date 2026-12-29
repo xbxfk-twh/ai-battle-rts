@@ -9,8 +9,8 @@ const {types}=require('../js/core/game');
 // tournament judge. No entrant code is loaded into this context.
 const files=stage.filter(file=>!/\/(?:studio|stage|land)\.js$/.test(file));
 const source=files.map(file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8')).join('\n');
-const {T,forge,units,towns,motion,lens,signals,arms}=vm.runInNewContext(source+
-  '\n;({T:THREE,forge:Forge,units:PineUnits,towns:PineTowns,motion:PineMotion,lens:PineLens,signals:PineSignals,arms:Armory})');
+const {T,forge,units,towns,motion,lens,signals,arms,grove}=vm.runInNewContext(source+
+  '\n;({T:THREE,forge:Forge,units:PineUnits,towns:PineTowns,motion:PineMotion,lens:PineLens,signals:PineSignals,arms:Armory,grove:PineGrove})');
 const finite=a=>a.every(Number.isFinite);
 
 function checkShape(built){
@@ -27,6 +27,101 @@ function checkShape(built){
   assert.ok(skinIndex.array.every(i=>i<joints.length));
   for(let i=0;i<position.count;i++)assert.equal(skinWeight.getX(i),1);
 }
+test('walkable gravel clears straight and diagonal travel without leaving its cell',()=>{
+  // Use the actual granite meshes. A conservative bound covers every in-plane rotation.
+  let radius=0,top=0;
+  for(const id of [5,6]){
+    const p=grove.geometry(id).attributes.position;
+    for(let j=0;j<p.count;j++){
+      radius=Math.max(radius,Math.hypot(p.getX(j),p.getZ(j)));
+      top=Math.max(top,p.getY(j));
+    }
+  }
+  const points=[[9.464,42.752],[.001,.001],[.5,.5],[12,79.999]];
+  const rand=grove.rng(53);
+  for(let i=0;i<300;i++)points.push([rand()*160,rand()*96]);
+  for(const [x,z] of points){
+    const [a,b,k]=grove.gravel(x,z,1.087);
+    assert.equal(Math.floor(a),Math.floor(x));
+    assert.equal(Math.floor(b),Math.floor(z));
+    const dx=Math.abs(a-Math.floor(x)-.5),dz=Math.abs(b-Math.floor(z)-.5);
+    assert(Math.min(dx,dz,Math.abs(dx-dz)*Math.SQRT1_2)-k*radius>.028);
+    assert(Math.hypot(dx,dz)-k*radius>.35);
+    assert(k*top<.15);
+  }
+});
+
+test('foundations rise smoothly from level stone, including assists, stalls and rewinds',()=>{
+  for(const k of ['farm','camp','tower','barracks','port']){
+    const spec=types[k],u={kind:k,id:82,left:spec.build};
+    const more=[{...u,left:u.left-2}],remembered=[{...more[0],remembered:true}];
+    assert.equal(towns.progress(u,spec,.5,[u]),0);
+    assert.equal(towns.progress(u,spec,.5),0);
+    assert.equal(towns.progress(u,spec,.5,remembered),0);
+    assert.equal(towns.progress({...u,remembered:true},spec,.5,more),0);
+    assert.equal(towns.progress(u,spec,.5,[{...more[0],id:75}]),0);
+    assert(Math.abs(towns.progress(u,spec,.5,more)-1/spec.build)<1e-9);
+    const shape=towns.build(k,0),model=forge.create(shape);
+    const points=[];
+    for(const f of [.003,.006,.009,.012,.018,.024,.032,.041,.054,.08]){
+      towns.construct(model,f);
+      const p=model.geometry.attributes.position;
+      let top=-1,low=1;
+      for(let i=0;i<p.count;i++){top=Math.max(top,p.getY(i));low=Math.min(low,p.getY(i))}
+      assert(top>.039,k+' clears dirt');
+      assert(top+1e-6>=(points.at(-1)||0),k+' never sinks');
+      if(f<.01)assert(low<-.055,k+' seated below the grass');
+      points.push(top);
+    }
+    towns.construct(model,.003);
+    const again=model.geometry.attributes.position;
+    let peak=0;
+    for(let i=0;i<again.count;i++)peak=Math.max(peak,again.getY(i));
+    assert.equal(peak,points[0]);
+    towns.construct(model,1);model.skeleton?.dispose();shape.geometry.dispose();
+  }
+});
+
+test('mill uprights and floor do not share a depth during partial construction',()=>{
+  const shape=towns.build('farm',0),model=forge.create(shape);
+  const {position,normal}=shape.geometry.attributes;
+  // S7, Twin Lakes. During this fraction a linear lift used to draw every
+  // flat cap at one height, making planks flash through the slab on camera.
+  for(const step of [4.18,4.31,4.53,4.72]){
+    towns.construct(model,step/types.farm.build);
+    const floor=[],posts=[],p=model.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+      if(normal.getY(i)<.999||p.getY(i)<=0)continue;
+      const target=position.getY(i);
+      if(target>.12&&target<.15)floor.push(p.getY(i));
+      if(target>.7&&target<.8)posts.push(p.getY(i));
+    }
+    assert.ok(posts.length&&floor.length);
+    assert.ok(Math.min(...posts)>Math.max(...floor)+.005);
+  }
+  towns.construct(model,1);model.skeleton?.dispose();shape.geometry.dispose();
+});
+
+test('a new worksite stops an old ruin without erasing unrelated casualties',()=>{
+  const empty=tick=>({tick,units:[],buildings:[],hits:[],creeps:[]});
+  const frames=Array.from({length:9},(_,i)=>empty(i));
+  const house=(id,kind,x)=>({id,x,y:51,kind,left:0,side:0});
+  const old=house(72,'camp',30),far=house(70,'camp',25),farm=house(53,'farm',36);
+  frames[0].buildings=[old,far,farm];
+  frames[0].units=[{kind:'guard',id:80,x:30,y:51}];
+  frames[3].buildings=[{...house(147,'farm',31),left:79}];
+  frames[4].buildings=[{...house(148,'camp',36),left:110}];
+  const feed=frames.slice(0,3),sample=signals.timeline(feed,{types});
+  const ids=t=>Array.from(sample(t).fallen,e=>e.u.id);
+  assert.deepEqual(ids(2.9),[80,72,70,53]);
+  feed.push(...frames.slice(3));
+  assert.deepEqual(ids(3),[80,70,53]);
+  assert.deepEqual(ids(4.4),[80,70,147]);
+  assert(!ids(5.8).includes(72));
+  assert.deepEqual(ids(1),[80,72,70,53]);
+  assert(!sample(3.5).events.some(e=>e.type==='fall'&&e.u.id===72));
+});
+
 test('a scaffold shows its owner before the first course is complete',()=>{
   const blue=towns.scaffolding(0),red=towns.scaffolding(1);
   for(const g of [blue,red])checkShape({geometry:g,joints:[]});

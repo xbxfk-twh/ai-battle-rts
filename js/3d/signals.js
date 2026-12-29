@@ -64,6 +64,9 @@ const PineSignals=(()=>{
      }
    }
    const list=s=>[...s.units,...s.creeps,...s.buildings];
+   // When a plot is reused, finish the old collapse at the first occupied
+   // frame. Store the cut on the event so that seeking and live play agree.
+   const ruins=[],radius=u=>rules?.types?.[u.kind]?.r||0;
    let prev=new Map(),cursor=0;
    function extend(){
     while(cursor<frames.length){
@@ -84,8 +87,16 @@ const PineSignals=(()=>{
      }
      for(const e of f.effects||[])if(e.tick===i)add({type:'spell',...e},5,14);
      for(const u of prev.values()){
-       if(!current.has(u.id)&&!u.remembered&&!f.lost?.includes(u.id))
-         add({type:'fall',u,tick:i},0,7);
+       if(current.has(u.id)||u.remembered||f.lost?.includes(u.id))continue;
+       const e={type:'fall',u,tick:i,until:i+6.9};
+       add(e,0,7);
+       if(u.left!==undefined)ruins.push(e);
+     }
+     for(let j=ruins.length-1;j>=0;j--){
+       const e=ruins[j],a=e.u;
+       if(i<e.until&&f.buildings.some(b=>!b.remembered&&
+          max(abs(a.x-b.x),abs(a.y-b.y))<=radius(a)+radius(b)))e.until=i;
+       if(i>=e.until)ruins.splice(j,1);
      }
      prev=current;
     }
@@ -103,7 +114,7 @@ const PineSignals=(()=>{
      for(const e of buckets.get(floor(tick/10))||[]){
        const age=tick-e.tick;
        if(e.type==='fall'){
-         if(age>=0&&age<6.9){fallen.push(e);events.push(e)}
+         if(age>=0&&tick<e.until){fallen.push(e);events.push(e)}
        }else if(e.type==='hit'){
          const k=e.a.kind,period=k==='giant'?10.3:k==='rider'?7.4:8.514;
          const phase=.48+(tick-e.release)/period;

@@ -70,6 +70,14 @@ const PineGrove=(()=>{
      });
    }
  }
+ // Stand gravel between the eight lines joining neighbouring cell centres.
+ // At offsets a, b=(sqrt(2)-1)a both the straight and the diagonal have b
+ // units of clearance. A rock's horizontal radius is at most .854 at scale 1.
+ function gravel(x,z,s){
+   const u=Math.floor(x)+.5,v=Math.floor(z)+.5;
+   const a=.49,b=a*(Math.SQRT2-1),side=Math.abs(x-u)>Math.abs(z-v);
+   return [u+(x<u?-1:1)*(side?a:b),v+(z<v?-1:1)*(side?b:a),.116+.086*Math.min(1,s)];
+ }
  function geometry(id){
    if(!cache.has(id)){
      const m=new Sculpt(),rand=rng(id*1234+8);
@@ -98,5 +106,5 @@ const PineGrove=(()=>{
      mesh.computeBoundingSphere();group.add(mesh);
    }
  }
- return {rng,geometry,scatter};
+ return {rng,geometry,gravel,scatter};
 })();

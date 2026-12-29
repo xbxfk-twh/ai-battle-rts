@@ -10,8 +10,10 @@ const PineTowns=(()=>{
    m.block(0,h*.71,0,w*.982,h*.61,d*.98,'918779',null,.068);
    for(let i=0;i<4;i++){
      const a=i*tau/4,v=i%2?w:d,u=i%2?d:w,n=Math.round(u/.38);
+     // Raised edging. Stop the side courses at the front/back corner stones.
+     const step=(i%2?u*.926-.15:u-.13)/n;
      m.at([0,0,0],[0,a,0],()=>{
-       for(let j=0;j<n;j++)m.block(((j+.5)/n-.5)*(u-.17),h*.68,v*.463,(u-.17)/n-.008,h*.67,.142,stones[1+(i+j*3)%3],null,.019);
+       for(let j=0;j<n;j++)m.block((j+.5-n/2)*step,h*.73,v*.463,step-.008,h*.67,.142,stones[1+(i+j*3)%3],null,.019);
      });
    }
  }
@@ -417,10 +419,18 @@ const PineTowns=(()=>{
        const moving=g.attributes.skinIndex?.getX(a/3);
        const begin=moving?.946:Math.max(0,low/h*.92);
        const end=moving?.986:Math.max(begin+.027,high/h*.92);
-       ranges.push({a,b,low,begin,end});
+       ranges.push({a,b,low,high,begin,end});
      }
      courses.set(g,ranges);return out;
    }
+ }
+ // Only interpolate labour that was actually visible. In a live match the
+ // next observation may not exist yet, or the site may have left sight.
+ function progress(site,spec,phase,next){
+   if(!site.left)return 1;
+   const later=phase&&!site.remembered&&next?.find(b=>b.id===site.id);
+   const gain=later&&!later.remembered&&later.left<site.left?site.left-later.left:0;
+   return 1-(site.left-gain*phase)/spec.build;
  }
  function construct(model,fraction){
    let site=sites.get(model);
@@ -438,16 +448,27 @@ const PineTowns=(()=>{
    }
    if(site.at===fraction)return;
    const p=model.geometry.attributes.position,src=site.original.attributes.position.array;
-   for(const {a,b,low,begin,end} of site.parts){
+   for(const {a,b,low,high,begin,end} of site.parts){
      if(fraction<=begin){
        if(site.at===undefined||site.at>begin)p.array.fill(0,a,b);
      }else if(fraction>=end){
        if(site.at<end)p.array.set(src.subarray(a,b),a);
      }else{
        const u=(fraction-begin)/(end-begin);
+       // A linear lift puts the caps of every growing solid on exactly
+       // the same plane. Raise uprights slightly ahead of shallow courses.
+       const ease=high-low>.3?.5:-.6;
+       let floor=low,scale=u+ease*u*(1-u);
+       // Bed the lowest course in the slope while it is rising.
+       if(a===0&&low<0&&high>low){
+         const depth=high-low;
+         floor-=.08*(1-u*u);
+         const top=low+depth*u+Math.min(.074,depth*.62)*(1-u)**1.5;
+         scale=(top-floor)/depth;
+       }
        for(let i=a;i<b;i+=3){
          p.array[i]=src[i];p.array[i+2]=src[i+2];
-         p.array[i+1]=low+(src[i+1]-low)*u;
+         p.array[i+1]=floor+(src[i+1]-low)*scale;
        }
      }
    }
@@ -458,5 +479,5 @@ const PineTowns=(()=>{
    forms[k](m,teams[side]||teams[2],tier);
    return m.baked();
  }
- return {build,pose,heights,construct,scaffolding};
+ return {build,pose,heights,construct,scaffolding,progress};
 })();

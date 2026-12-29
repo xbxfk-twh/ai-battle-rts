@@ -145,7 +145,7 @@ function renderer(canvas,frames,ruleSet){
      const action=state.actions.get(id),hit=state.hurt.get(id);
      const hero=!!u.level,work=!u.walk&&(u.work>0||['repair','build'].includes(u.order?.[0]));
      const h=mobile?PineMotion.offsets[k]:spent?.541:PineTowns.heights[k]+(tier===2?.556:0);
-     let facing=0,lean=0,bank=0,above=altitude;
+     let facing=0,lean=0,bank=0,above=altitude,shade=1;
      let scale=mobile?PineUnits.actors[k]:k==='tower'?.779:k==='farm'?.877:spent?.921:1;
      if(mobile){
        o.renderOrder=3;
@@ -171,24 +171,26 @@ function renderer(canvas,frames,ruleSet){
      }else{
        facing=spent?phase:side===1?-.136:side===0?.094:.298;
        PineTowns.pose(o,t,phase);
-       const progress=u.left?1-u.left/spec.build:1;
+       const progress=u.left?PineTowns.progress(u,spec,time%1,fall?null:frames[Math.floor(time)+1]?.buildings):1;
+       shade=(1-fall)*min(1,.211+progress*17);
+       if(fall)above-=h*fall*.914;
        if(spec?.build)PineTowns.construct(o,progress);
        if(u.left){
          if(!rec.brace){
            rec.brace=new T.Mesh(scaffold[side]??=own(PineTowns.scaffolding(side)),terrainMat);
            scene.add(rec.brace);
          }
-         rec.brace.visible=true;rec.brace.position.set(x,y,z);rec.brace.rotation.y=facing;
+         rec.brace.castShadow=rec.brace.receiveShadow=!u.remembered;
+         rec.brace.visible=true;rec.brace.position.set(x,y+above,z);rec.brace.rotation.y=facing;
          rec.brace.scale.set(size*2.139,.609+progress*h*.591,size*2.026);
        }
-       if(fall)above-=h*fall*.914;
      }
      o.visible=true;
      o.castShadow=!u.remembered&&!spent;
      o.position.set(x,y+above,z);o.rotation.set(lean,facing,bank,'YXZ');o.scale.setScalar(scale);
      o.material=u.remembered?ghosts:spent?terrainMat:hit!=null&&hit<.281?flash:Forge.enamel;
      const radius=air?1.738*scale:(mobile?(k==='rider'?.987:k==='bear'?.952:.734)*scale:size*1.285);
-     if(!air)decal(shadows,x,y+.027,z,radius,radius*.849);
+     if(!air)decal(shadows,x,y+.027,z,radius*shade,radius*.849*shade);
      else if(!r.shadowMap.enabled)decal(flightShade,x,y+.027,z,radius,radius*.494);
      if(hero||k==='beacon'){
        const r=hero?.809:.824,pulse=sin(t*3.246+phase);
